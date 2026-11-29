@@ -18,7 +18,7 @@ K-CppUltimateAssist はこの往復をキー 1 つにする Visual Studio 用の
 !!! note "名前を変えました"
     0.27.0 で、K-CppAssist から K-CppUltimateAssist に名前を変えました。メニュー・ステータスバー・ダイアログでは、短く「K-Cpp:」と出ます。上書きでインストールすれば、設定はそのまま引き継ぎます（ログは今までどおり `%LOCALAPPDATA%\K-CppAssist\vsix.log` です）。
 
-<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.35.0.vsix" download>K-CppUltimateAssist 0.35.0 をダウンロード（.vsix、約 879 KB）</a></p>
+<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.35.1.vsix" download>K-CppUltimateAssist 0.35.1 をダウンロード（.vsix、約 879 KB）</a></p>
 
 Visual Studio 2026（Community・Professional・Enterprise）で動きます。2022 にも入れられます。Windows の x64 が対象です。ダウンロードした `.vsix` をダブルクリックして、画面の指示に従ってインストールし、Visual Studio を再起動します。新しいバージョンに更新するときも同じ手順で上書きできます。アンインストールは Visual Studio の「拡張機能の管理」から行います。
 
@@ -880,6 +880,7 @@ vcpkg が見つからないと、窓に入れ方の案内が出ます。
 
 | バージョン | 内容 |
 | --- | --- |
+| 0.35.1 | バグ修正 3 件。(1) 中身のある 1 行のクラス（`class A { int x; };`）にメンバーを足すと、宣言がクラスの外に入るのを直した（この形では作らない）。(2) `name = "a b";` のように空白を含む文字列を右辺にすると、右辺が途中で切れて、型の推定が外れる・定数の宣言がコンパイルできなくなるのを直した。(3) `5000000000` を `int` と推定していたのを、値が収まる型（`long long`、`unsigned int` など）にした。 |
 | 0.35.0 | 内部の整理。純粋なテキスト処理を `KCppAssist.Core` プロジェクトに分けた（VS なしでテストできる部分）。電球の提供元・コマンドの登録・長い関数（Diagnoser・CtorGen・SwitchGen・PimplGen・BuildLogParser）を小さな関数に分け、クラス本体のアクセス指定の走査を 1 か所にまとめた。握りつぶしていた例外を、出力ウィンドウのログに残すようにした。リリースの手順は `tools/release.ps1` にまとめた。機能は変わらない |
 | 0.34.2 | 定数（`static constexpr`）を置く位置を、オプションで選べるようにした（型・using の直後 / 区画の一番上 / メンバー変数の直前） |
 | 0.34.1 | 未定義の変数の電球に、宣言のしかたを足した。ローカル変数のほかに、private メンバー変数・public メンバー変数・private 定数・public 定数（`static constexpr`。値は宣言へ移して、代入の行は消す）から選べる。メンバーを足す位置は、型 → 定数 → コンストラクター → 関数 → メンバー変数の並びを必ず守り、空行も、前後の宣言と種類が違うときだけ入れる |
