@@ -80,6 +80,11 @@ static class Tests
         }
 
         // ---- 文の切り出し ----
+        // 右辺の文字列リテラルに空白があっても、右辺の頭がずれない
+        Eq("rhs string with space", At("void F() {\n  na|me = \"hello world\";\n}").Rhs, "\"hello world\"");
+        Eq("rhs string concat with space", At("void F() {\n  na|me = \"a b\" + s;\n}").Rhs, "\"a b\" + s");
+        Eq("rhs after comment", At("void F() {\n  na|me = /* c */ 5;\n}").Rhs, "5");
+        Eq("rhs after line comment", At("void F() {\n  na|me = // c\n 5;\n}").Rhs, "5");
         var a = At("void A::F() {\n  stri|de_ = 3;\n}");
         Eq("single", a == null ? null : a.Name + "=" + a.Rhs, "stride_=3");
         a = At("void A::F() {\n  stride_ = 3;|\n}");

@@ -38,8 +38,25 @@ namespace KCppAssist
             if (!head.Success) return null;
 
             // Head の末尾の空白は、Mask で空白にされた文字列リテラルまで飲み込むので、元の text で空白を飛ばし直す
-            int rhsStart = head.Index + head.Length;
-            while (rhsStart > head.Index && text[rhsStart - 1] != '=' && char.IsWhiteSpace(m[rhsStart - 1]) && !char.IsWhiteSpace(text[rhsStart - 1])) rhsStart--;
+            // 「=」の次から、元の text の空白とコメントだけを飛ばす(文字列リテラルの中の空白で止まらないように、1 文字ずつ読む)
+            int rhsStart = head.Index + head.Value.IndexOf('=') + 1;
+            while (rhsStart < text.Length)
+            {
+                char tc = text[rhsStart];
+                if (char.IsWhiteSpace(tc)) { rhsStart++; continue; }
+                if (tc == '/' && rhsStart + 1 < text.Length && text[rhsStart + 1] == '/')
+                {
+                    while (rhsStart < text.Length && text[rhsStart] != '\n') rhsStart++;
+                    continue;
+                }
+                if (tc == '/' && rhsStart + 1 < text.Length && text[rhsStart + 1] == '*')
+                {
+                    int ce = text.IndexOf("*/", rhsStart + 2, System.StringComparison.Ordinal);
+                    rhsStart = ce < 0 ? text.Length : ce + 2;
+                    continue;
+                }
+                break;
+            }
             int end = StatementEnd(m, rhsStart);
             if (end <= rhsStart) return null;
             // この文にカーソルがない(次の文の頭より前に切れた)ときは対象にしない
