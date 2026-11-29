@@ -55,13 +55,28 @@ namespace KCppAssist
             Match m;
             if (rhs == "true" || rhs == "false") return "bool";
             if (rhs == "nullptr") return "std::nullptr_t";
-            if (Regex.IsMatch(rhs, @"^-?\d+$")) return "int";
-            if (Regex.IsMatch(rhs, @"^-?\d+[uU]$")) return "unsigned int";
+            ulong num;
+            m = Regex.Match(rhs, @"^-?(\d+)([uU]?)$");
+            if (m.Success)
+            {
+                // 接尾辞のない 10 進数は、int に収まらなければ long long(MSVC の long は 32 ビット)。u 付きは unsigned int か unsigned long long
+                if (!ulong.TryParse(m.Groups[1].Value, out num)) return null;
+                if (m.Groups[2].Length > 0) return num <= uint.MaxValue ? "unsigned int" : "unsigned long long";
+                return num <= int.MaxValue ? "int" : num <= long.MaxValue ? "long long" : null;
+            }
             if (Regex.IsMatch(rhs, @"^-?\d+([uU][lL]{2}|[lL]{2}[uU])$")) return "unsigned long long";
             if (Regex.IsMatch(rhs, @"^-?\d+[lL]{2}$")) return "long long";
             if (Regex.IsMatch(rhs, @"^-?\d+[uU][lL]$")) return "unsigned long";
             if (Regex.IsMatch(rhs, @"^-?\d+[lL]$")) return "long";
-            if (Regex.IsMatch(rhs, @"^-?0[xX][0-9a-fA-F]+$")) return "int";
+            m = Regex.Match(rhs, @"^-?0[xX]([0-9a-fA-F]+)$");
+            if (m.Success)
+            {
+                // 接尾辞のない 16 進数は、int → unsigned int → long long → unsigned long long の順に、収まる最初の型
+                if (!ulong.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.HexNumber, null, out num)) return null;
+                if (num <= int.MaxValue) return "int";
+                if (num <= uint.MaxValue) return "unsigned int";
+                return num <= long.MaxValue ? "long long" : "unsigned long long";
+            }
             if (Regex.IsMatch(rhs, @"^-?(\d+\.\d*|\.\d+)([eE][-+]?\d+)?[fF]$") || Regex.IsMatch(rhs, @"^-?\d+[fF]$") || Regex.IsMatch(rhs, @"^-?\d+[eE][-+]?\d+[fF]$")) return "float";
             if (Regex.IsMatch(rhs, @"^-?(\d+\.\d*|\.\d+)([eE][-+]?\d+)?$") || Regex.IsMatch(rhs, @"^-?\d+[eE][-+]?\d+$")) return "double";
             if (Regex.IsMatch(rhs, @"^'(\\.|[^'\\])'$")) return "char";

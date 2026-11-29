@@ -80,6 +80,15 @@ static class Tests
         }
 
         // ---- 文の切り出し ----
+        // 整数リテラルは、値が収まる型にする
+        Eq("lit int max", TypeInference.FromExpression("2147483647"), "int");
+        Eq("lit over int", TypeInference.FromExpression("2147483648"), "long long");
+        Eq("lit 5e9", TypeInference.FromExpression("5000000000"), "long long");
+        Eq("lit 5e9u", TypeInference.FromExpression("5000000000u"), "unsigned long long");
+        Eq("lit hex int", TypeInference.FromExpression("0x7FFFFFFF"), "int");
+        Eq("lit hex uint", TypeInference.FromExpression("0xFFFFFFFF"), "unsigned int");
+        Eq("lit hex long long", TypeInference.FromExpression("0x1FFFFFFFF"), "long long");
+        Eq("lit hex ull", TypeInference.FromExpression("0xFFFFFFFFFFFFFFFF"), "unsigned long long");
         // 右辺の文字列リテラルに空白があっても、右辺の頭がずれない
         Eq("rhs string with space", At("void F() {\n  na|me = \"hello world\";\n}").Rhs, "\"hello world\"");
         Eq("rhs string concat with space", At("void F() {\n  na|me = \"a b\" + s;\n}").Rhs, "\"a b\" + s");
