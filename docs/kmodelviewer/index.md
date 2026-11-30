@@ -10,9 +10,9 @@ KModelViewer は、`.mdl` をダブルクリックだけで見られる DirectX 
 
 ## ダウンロード
 
-<p><a class="md-button md-button--primary" href="KModelViewer-Setup-0.2.0.exe" download>KModelViewer 0.2.0 をダウンロード（インストーラー、約 47 MB）</a></p>
+<p><a class="md-button md-button--primary" href="KModelViewer-Setup-0.2.1.exe" download>KModelViewer 0.2.1 をダウンロード（インストーラー、約 47 MB）</a></p>
 
-Windows 10 以降の x64 が対象です。Shader Model 6.6 に対応した GPU とドライバーが必要です。ダウンロードした `KModelViewer-Setup-0.2.0.exe` を実行して、画面の指示に進みます。管理者権限は要りません（ユーザーごとのインストールです）。初回の起動で、`.glb` `.gltf` `.fbx` `.obj` の既定のアプリにするかを聞かれます。`.mdl` は、ほかのツールと取り合いにならないように、関連付けの対象にしていません。
+Windows 10 以降の x64 が対象です。Shader Model 6.6 に対応した GPU とドライバーが必要です。ダウンロードした `KModelViewer-Setup-0.2.1.exe` を実行して、画面の指示に進みます。管理者権限は要りません（ユーザーごとのインストールです）。初回の起動で、`.glb` `.gltf` `.fbx` `.obj` `.mdl` の既定のアプリにするかを聞かれます。インストーラーの「ファイルの関連付け」にチェックを入れても同じです。
 
 ## .mdl を開く
 
@@ -57,5 +57,6 @@ kmv_convert Jammo.mdl --format glb -o Jammo.glb
 
 | 版 | 内容 |
 |---|---|
+| 0.2.1 | FBX のスキン メッシュが、つぶれて表示される不具合を修正（単位が cm の FBX など、ルートに拡大縮小が付いたモデル）。`.mdl` も既定のアプリの関連付けに追加 |
 | 0.2.0 | `.mdl`（ゲームプログラミング授業の形式）の読み込みと書き出しに対応。`kmv_convert` が日本語のパスを開けない不具合を修正 |
 | 0.1.0 | 最初の版（glTF・FBX・OBJ の表示と、GLB への書き出し） |
