@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <CommandTable xmlns="http://schemas.microsoft.com/VisualStudio/2005-10-18/CommandTable" xmlns:xs="http://www.w3.org/2001/XMLSchema">
 
   <Extern href="stdidcmd.h" />
@@ -156,13 +156,6 @@
           <ButtonText>ファイル名をまとめて変える (Name / Alt+N)</ButtonText>
         </Strings>
       </Button>
-      <Button guid="guidKCppAssistCmdSet" id="CmdErrorLog" priority="0x0107" type="Button">
-        <Parent guid="guidKCppAssistCmdSet" id="KCppAssistSubA" />
-        <CommandFlag>TextChanges</CommandFlag>
-        <Strings>
-          <ButtonText>K-ErrorLog (エラーログ)を開く</ButtonText>
-        </Strings>
-      </Button>
       <Button guid="guidKCppAssistCmdSet" id="CmdVcpkg" priority="0x0104" type="Button">
         <Parent guid="guidKCppAssistCmdSet" id="KCppAssistSubA" />
         <CommandFlag>TextChanges</CommandFlag>
@@ -235,7 +228,6 @@
       <IDSymbol name="CmdSettings" value="0x0103" />
       <IDSymbol name="CmdInclude" value="0x0104" />
       <IDSymbol name="CmdSync" value="0x0105" />
-      <IDSymbol name="CmdErrorLog" value="0x0107" />
       <IDSymbol name="CmdRename" value="0x0108" />
       <IDSymbol name="CmdCreate" value="0x0106" />
       <IDSymbol name="CmdMove" value="0x0109" />

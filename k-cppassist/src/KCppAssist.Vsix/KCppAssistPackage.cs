@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel.Design;
@@ -34,12 +34,13 @@ namespace KCppAssist
     [ProvideMenuResource("Menus.ctmenu", 1)]
     [ProvideOptionPage(typeof(OptionsPage), "K-CppUltimateAssist", "全般", 0, 0, true)]
     [ProvideToolWindow(typeof(KCppAssist.Vcpkg.VcpkgToolWindow), Style = VsDockStyle.Float, Transient = true, Width = 1500, Height = 950)]
-    [ProvideToolWindow(typeof(KCppAssist.ErrorLog.ErrorLogToolWindow), Style = VsDockStyle.Tabbed, Window = "34E76E81-EE4A-11D0-AE2E-00A0C90FFFC3")]
     [ProvideAutoLoad(VSConstants.UICONTEXT.SolutionExists_string, PackageAutoLoadFlags.BackgroundLoad)]
     [ProvideAutoLoad(VSConstants.UICONTEXT.NoSolution_string, PackageAutoLoadFlags.BackgroundLoad)]
     [Guid(PackageGuid)]
     public sealed partial class KCppAssistPackage : AsyncPackage
     {
+        private EnvDTE80.DTE2 _dte;
+
         public const string PackageGuid = "b2f6c1a8-3d47-4e09-9a5c-81e7d0f4b362";
         internal const string CmdSetGuid = "e5a93d17-0c82-4b6f-a1d4-6f27b8c30e95";
         private static readonly Guid CmdSet = new Guid(CmdSetGuid);
@@ -78,7 +79,6 @@ namespace KCppAssist
             [0x0106] = "宣言・定義の相手を作る (Resolve / Alt+R)",
             [0x0109] = "関数を ヘッダー ⇄ cpp に移す (Move / Alt+M)",
             [0x0108] = "ファイル名をまとめて変える (Name / Alt+N)",
-            [0x0107] = "K-ErrorLog (エラーログ)を開く",
             [0x0103] = L.T("K-Cpp: 設定..."),
             [0x0116] = "K-Cpp: vcpkg パッケージ...",
         };
@@ -158,7 +158,6 @@ namespace KCppAssist
                 AddCmd(commands, CmdAccessor, () => RunAccessor());
                 AddCmd(commands, CmdInclude, () => RunInclude());
                 AddCmd(commands, CmdSync, () => RunSync());
-                AddCmd(commands, CmdErrorLog, () => ShowWindow(true, true));
                 AddCmd(commands, CmdRename, () => RunRename());
                 AddCmd(commands, CmdCreate, () => RunCreate());
                 AddCmd(commands, CmdMove, () => RunMove());
@@ -175,7 +174,7 @@ namespace KCppAssist
             catch (Exception ex) { Log("migrate keys failed: " + ex.Message); }
             try { ((OptionsPage)GetDialogPage(typeof(OptionsPage))).MigrateDefaults(); }
             catch (Exception ex) { Log("migrate defaults failed: " + ex.Message); }
-            await InitializeErrorLogAsync();
+            _dte = await GetServiceAsync(typeof(EnvDTE.DTE)) as EnvDTE80.DTE2;
             await InitializeRenameAsync();
             Safe.Sink = Log;   // 握りつぶした例外を vsix.log に残す
             Log("package initialized");

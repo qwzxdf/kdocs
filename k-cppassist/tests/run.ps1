@@ -17,14 +17,6 @@ if ($LASTEXITCODE -ne 0) { throw 'compile failed' }
 & $out
 $code = $LASTEXITCODE
 
-# 2. Error log (all of ErrorLog\Core; the settings stub lives in ErrorLogTests.cs)
-$outLog = Join-Path ([System.IO.Path]::GetTempPath()) 'kcppassist-errorlog-tests.exe'
-$logFiles = Get-ChildItem (Join-Path $src 'ErrorLog\Core') -Filter *.cs | ForEach-Object FullName
-& $csc -nologo "-out:$outLog" -langversion:latest (Join-Path $PSScriptRoot 'ErrorLogTests.cs') @logFiles (Join-Path $coreDir 'Lang.cs') (Join-Path $coreDir 'LangData.cs') (Join-Path $coreDir 'Safe.cs')
-if ($LASTEXITCODE -ne 0) { throw 'errorlog compile failed' }
-& $outLog | Select-Object -Last 1
-if ($LASTEXITCODE -ne 0) { $code = 1 }
-
 # 3. File rename sync (RenameSync only; no VS dependency)
 $outRen = Join-Path ([System.IO.Path]::GetTempPath()) 'kcppassist-rename-tests.exe'
 & $csc -nologo "-out:$outRen" -langversion:latest (Join-Path $PSScriptRoot 'RenameTests.cs') (Join-Path $coreDir 'RenameSync.cs') (Join-Path $coreDir 'StdHeaders.cs') (Join-Path $coreDir 'NewFileGen.cs') (Join-Path $coreDir 'CppText.cs') (Join-Path $coreDir 'Safe.cs')

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel.Design;
 using System.Windows;
@@ -70,7 +70,6 @@ namespace KCppAssist
                 H("クラス", "生成", "コピー禁止・ムーブ可、== と <=>、std::formatter、std::hash、JSON、cereal、Natvis、定義のない関数をまとめて作る、クラスを 名前.h / .cpp に移す"),
                 H("その他", "enum・D3D・デバッグ出力", "enum の ToString / FromString、入力レイアウト、定数バッファの詰め物、変数の値を出す行 (// KDBG)")),
             new HelpSection("🛠", "ほか",
-                H("自動", "エラーログ (K-ErrorLog)", "ビルド後のエラーを読みやすく並べ、縮小変換は [クリックで修正] できる"),
                 H("自動", "引数の個数チェック", "make_unique / make_shared / new の引数の個数が合わないと、波線を引く"),
                 H("設定", "拡張機能 → K-Cpp: 設定", "キーの変更、各機能の ON/OFF")),
         };

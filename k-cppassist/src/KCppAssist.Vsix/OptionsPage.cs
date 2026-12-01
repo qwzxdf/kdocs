@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
@@ -210,81 +210,6 @@ namespace KCppAssist
         [LocDisplayName("直す前に確認する")]
         [LocDescription("True(既定)のとき、自動で直す前に、何を何に直すかを見せるダイアログを出します(相手・#include・CMake と、クラス名を直すかを、項目ごとに選べます)。False なら、確認せずに、ダイアログの初期値どおりに直します(相手・#include・CMake と、ファイル名と同じだったクラス名)。ダイアログの「次から確認しない」に印を付けて反映すると、False になります。")]
         public bool RenameConfirm { get; set; } = true;
-
-        [LocCategory("エラーログ")]
-        [LocDisplayName("先頭に「まず一番上から」の案内を出す")]
-        [LocDescription("エラーが複数あるとき、先頭に、一番上のエラーから直す案内を出します。")]
-        public bool ErrorLogShowOrderAdvice { get; set; } = true;
-
-        [LocCategory("エラーログ")]
-        [LocDisplayName("連鎖の可能性を示す")]
-        [LocDescription("True のとき、上のエラーの影響で出ていそうなエラーに、「連鎖の可能性」と書きます。")]
-        public bool ErrorLogShowCascade { get; set; } = true;
-
-        [LocCategory("エラーログ")]
-        [LocDisplayName("直し方の例を出す")]
-        [LocDescription("True のとき、主なエラーに、修正前と修正後のコードの例を出します。")]
-        public bool ErrorLogShowExamples { get; set; } = true;
-
-        [LocCategory("エラーログ")]
-        [LocDisplayName("一度に出すエラーの数の上限")]
-        [LocDescription("これを超えるエラーは、省略します(「原文」表示では、全部読めます)。")]
-        public int ErrorLogMaxItems { get; set; } = 400;
-
-        [LocCategory("エラーログ")]
-        [LocDisplayName("エラーログを使う")]
-        [LocDescription("False にすると、ビルドが終わってもエラーログを作りません(窓も自動では開きません)。")]
-        public bool ErrorLogEnabled { get; set; } = true;
-
-        [LocCategory("エラーログ")]
-        [LocDisplayName("エラーがあるとき、窓を自動で前に出す")]
-        [LocDescription("True のとき、ビルドが終わってエラーがあれば、窓を前に出します(入力は奪いません)。False(既定)のときは、拡張機能 メニューから開きます。")]
-        public bool ErrorLogAutoShow { get; set; } = false;
-
-        [LocCategory("エラーログ")]
-        [LocDisplayName("原因を探す (.lib とソースの検索)")]
-        [LocDescription("True のとき、未解決の外部シンボル(LNK2019 など)について、ソリューションの .lib とソースを探して、原因を言い当てます。時間がかかるときは False にしてください。")]
-        public bool ErrorLogFindLibs { get; set; } = true;
-
-        [LocCategory("エラーログ")]
-        [LocDisplayName("探す時間の上限 (秒)")]
-        [LocDescription("原因を探す処理の、1 回あたりの時間の上限です。")]
-        public int ErrorLogSearchSeconds { get; set; } = 6;
-
-        [LocCategory("エラーログ")]
-        [LocDisplayName("読む .lib の数の上限")]
-        [LocDescription("原因を探すとき、読む .lib の数の上限です。")]
-        public int ErrorLogMaxLibs { get; set; } = 800;
-
-        [LocCategory("エラーログ")]
-        [LocDisplayName("型名を短くする")]
-        [LocDescription("True のとき、std::basic_string<char, …> を std::string のように、読みやすい形にします。")]
-        public bool ErrorLogShortenTypes { get; set; } = true;
-
-        [LocCategory("エラーログ")]
-        [LocDisplayName("ヒントを出す")]
-        [LocDescription("True のとき、エラー コードごとの見出しの下に、対処のヒントを出します。")]
-        public bool ErrorLogShowHints { get; set; } = true;
-
-        [LocCategory("エラーログ (窓の初期値)")]
-        [LocDisplayName("警告も表示")]
-        [LocDescription("窓を開いたときの、「警告も表示」の初期値です。")]
-        public bool ErrorLogShowWarnings { get; set; } = false;
-
-        [LocCategory("エラーログ (窓の初期値)")]
-        [LocDisplayName("経路を全部表示")]
-        [LocDescription("窓を開いたときの、「経路を全部表示」の初期値です。")]
-        public bool ErrorLogFullTrace { get; set; } = false;
-
-        [LocCategory("エラーログ (窓の初期値)")]
-        [LocDisplayName("原文を併記")]
-        [LocDescription("窓を開いたときの、「原文を併記」の初期値です。")]
-        public bool ErrorLogAttachRaw { get; set; } = false;
-
-        [LocCategory("エラーログ (窓の初期値)")]
-        [LocDisplayName("原文")]
-        [LocDescription("窓を開いたときの、「原文」(整理せずに色だけ付ける)の初期値です。")]
-        public bool ErrorLogRawMode { get; set; } = false;
 
         private const string KeyHelp = "「Alt+Q」「Ctrl+Alt+M」のように書きます。空にすると、キーを外します。OK を押すと、Visual Studio のキー割り当てに反映されます。";
 
