@@ -33,4 +33,5 @@ C++ の入門書や cppreference のようなリファレンスは、「何が�
 - [外部ライブラリ](libs/index.md)
 - [K-HLSL](khlsl/index.md)（Visual Studio 拡張機能）
 - [K-CppUltimateAssist](kcppassist/index.md)（Visual Studio 拡張機能）
+- [K-ChildAttach](kchildattach/index.md)（Visual Studio 拡張機能。子プロセスに自動でアタッチ）
 - [KModelViewer](kmodelviewer/index.md)（モデル ビューア。.mdl の入出力に対応）

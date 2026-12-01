@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CommandTable xmlns="http://schemas.microsoft.com/VisualStudio/2005-10-18/CommandTable" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+
+  <Extern href="stdidcmd.h" />
+  <Extern href="vsshlids.h" />
+
+  <Commands package="guidKChildAttachPackage">
+
+    <Groups>
+      <Group guid="guidKChildAttachCmdSet" id="KChildAttachGroup" priority="0x0620">
+        <Parent guid="guidVsMainMenu" id="IDM_EXTENSIONS_MENU" />
+      </Group>
+    </Groups>
+
+    <Buttons>
+      <!-- 拡張機能メニューの、オン・オフの切り替え(オンのときチェックが付く) -->
+      <Button guid="guidKChildAttachCmdSet" id="CmdToggle" priority="0x0100" type="Button">
+        <Parent guid="guidKChildAttachCmdSet" id="KChildAttachGroup" />
+        <CommandFlag>TextChanges</CommandFlag>
+        <Strings>
+          <ButtonText>K-ChildAttach: 子プロセスに自動でアタッチ</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidKChildAttachCmdSet" id="CmdSettings" priority="0x0101" type="Button">
+        <Parent guid="guidKChildAttachCmdSet" id="KChildAttachGroup" />
+        <Strings>
+          <ButtonText>K-ChildAttach の設定...</ButtonText>
+        </Strings>
+      </Button>
+    </Buttons>
+
+  </Commands>
+
+  <Symbols>
+    <GuidSymbol name="guidVsMainMenu" value="{D309F791-903F-11D0-9EFC-00A0C911004F}">
+      <IDSymbol name="IDM_EXTENSIONS_MENU" value="0x0091" />
+    </GuidSymbol>
+
+    <GuidSymbol name="guidKChildAttachPackage" value="{54f4a3b2-d92b-4aa1-bef4-4f4dded41bdd}" />
+
+    <GuidSymbol name="guidKChildAttachCmdSet" value="{59638230-4fe7-4e8b-9daa-d6dbb798954f}">
+      <IDSymbol name="KChildAttachGroup" value="0x1000" />
+      <IDSymbol name="CmdToggle" value="0x0100" />
+      <IDSymbol name="CmdSettings" value="0x0101" />
+    </GuidSymbol>
+  </Symbols>
+
+</CommandTable>

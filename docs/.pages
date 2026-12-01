@@ -18,6 +18,7 @@ nav:
   - 外部ライブラリ: libs
   - K-HLSL: khlsl
   - K-CppUltimateAssist: kcppassist
+  - K-ChildAttach: kchildattach
   - KModelViewer: kmodelviewer
   - 用語集: glossary.md
   - ...
