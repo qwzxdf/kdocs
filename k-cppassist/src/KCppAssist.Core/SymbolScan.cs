@@ -61,6 +61,12 @@ namespace KCppAssist
             /// <summary>関数: 同じ名前の関数が、別の namespace にもある。修飾のない呼び出しは、同じ namespace の中のものだけを確かとする。</summary>
             public bool NameClash;
 
+            /// <summary>
+            /// メンバー: Family の外のクラスにも、同じ名前のメンバー関数がある。
+            /// テンプレート引数で修飾した呼び出し(T::Func)は、これが false のときだけ確かとする(T が何になるかは分からないため)。
+            /// </summary>
+            public bool NameElsewhere;
+
             /// <summary>name が、プロジェクトのどこかで定義されているクラスか(Bases がなければ、分からないので false)。</summary>
             public bool IsClass(string name) { return Bases != null && name != null && Bases.ContainsKey(name); }
 
@@ -850,7 +856,25 @@ namespace KCppAssist
                     if (chain == null) continue;
                     var parts = chain.Split(new[] { "::" }, StringSplitOptions.RemoveEmptyEntries);
                     string qual = parts.Length >= 2 ? parts[parts.Length - 2] : null;
-                    if (member) { if (qual != null && ctx.Family.Contains(qual)) list.Add(new Ref { Start = p, Certain = true }); }
+                    if (member)
+                    {
+                        if (qual == null) continue;
+                        // using P = Player; / typedef Player P; の別名は、元のクラスに読み替える
+                        string real = ctx.Family.Contains(qual) || ctx.IsClass(qual) ? qual : AliasTarget(m, qual, p) ?? qual;
+                        if (ctx.Family.Contains(real)) { list.Add(new Ref { Start = p, Certain = true }); continue; }
+                        if (ctx.IsClass(real)) continue;                   // 別のクラスのメンバー
+                        // 関数の名前は、呼び出しか &T::Func のときだけ(T::type のような型の名前を拾わない)
+                        bool used = call || At(m, Prev(m, cs)) == '&';
+                        if (d.Kind == Kind.Method && !used) continue;
+                        // テンプレート引数(template <typename T> の T)。T が何かは呼ぶ側で決まるので、
+                        // ほかのクラスに同じ名前のメンバーがなければ確か、あれば「あいまい」にする
+                        if (TemplateParamsAt(m, p).Contains(real))
+                            list.Add(new Ref { Start = p, Certain = d.Kind == Kind.Method && !ctx.NameElsewhere });
+                        else if (used && ctx.Bases != null && real != "std" && !Reserved.Contains(real)
+                                 && !scopes.Any(x => !x.IsClass && x.Name != null && x.Chain().Contains(real)))
+                            list.Add(new Ref { Start = p, Certain = false });   // 見つからない型(別の場所の別名、外のライブラリ)
+                        continue;
+                    }
                     else if (qual == null ? d.Chain.Count == 0 : d.Chain.Count > 0 && d.Chain[d.Chain.Count - 1] == qual)
                     {
                         if (call) list.Add(new Ref { Start = p, Certain = true });
@@ -956,6 +980,79 @@ namespace KCppAssist
                 if (end > 0) list.Add(Tuple.Create(j, end, x.Groups[1].Value));
             }
             return list;
+        }
+
+        private static readonly Regex TemplateHead = new Regex(@"\btemplate\s*<", RegexOptions.Compiled);
+        private static readonly Regex TypeParam = new Regex(@"\b(?:typename|class)\s*(?:\.\.\.)?\s*([A-Za-z_]\w*)\s*(?:=[\s\S]*)?$", RegexOptions.Compiled);
+
+        /// <summary>
+        /// p から見えるテンプレート引数(型)の名前。p を囲む関数・クラスの前の「template &lt;typename T, class U&gt;」の T と U。
+        /// m は CppText.Mask した文字(コメントと文字列は消えている)。
+        /// </summary>
+        public static HashSet<string> TemplateParamsAt(string m, int p)
+        {
+            var set = new HashSet<string>();
+            if (m.IndexOf("template", StringComparison.Ordinal) < 0) return set;
+            foreach (Match x in TemplateHead.Matches(m))
+            {
+                if (x.Index >= p) break;
+                // 対応する「>」を探す(引数の既定値の中の <> と () も数える)
+                int open = x.Index + x.Length - 1, depth = 0, close = -1;
+                for (int i = open; i < m.Length; i++)
+                {
+                    char c = m[i];
+                    if (c == '<' || c == '(') depth++;
+                    else if (c == '>' || c == ')') { if (--depth == 0) { close = i; break; } }
+                    else if (c == ';' || c == '{' || c == '}') break;
+                }
+                if (close < 0 || close >= p) continue;
+                // このテンプレートが掛かる宣言の範囲: 次の「;」まで(宣言だけ)か、最初の「{」に対応する「}」まで(本体)
+                int j = close + 1, paren = 0, end = -1;
+                for (; j < m.Length; j++)
+                {
+                    char c = m[j];
+                    if (c == '(') paren++;
+                    else if (c == ')') paren--;
+                    else if (c == ';' && paren == 0) { end = j; break; }
+                    else if (c == '{' && paren == 0) { end = FunctionScan.MatchClose(m, j, '{', '}'); break; }
+                }
+                if (end < 0 || p > end) continue;
+                // 引数を、深さ 0 の「,」で分ける
+                string inner = m.Substring(open + 1, close - open - 1);
+                int d = 0, from = 0;
+                for (int i = 0; i <= inner.Length; i++)
+                {
+                    char c = i < inner.Length ? inner[i] : ',';
+                    if (c == '<' || c == '(') d++;
+                    else if (c == '>' || c == ')') d--;
+                    else if (c == ',' && d == 0)
+                    {
+                        var tp = TypeParam.Match(inner.Substring(from, i - from).Trim());
+                        if (tp.Success) set.Add(tp.Groups[1].Value);
+                        from = i + 1;
+                    }
+                }
+            }
+            return set;
+        }
+
+        /// <summary>
+        /// p より前にある「using name = X;」「typedef X name;」の X の最後の名前(ns::Player なら Player)。なければ null。
+        /// テンプレートの別名(using P = Box&lt;T&gt;)は、扱わない。
+        /// </summary>
+        public static string AliasTarget(string m, string name, int p)
+        {
+            if (m.IndexOf(name, StringComparison.Ordinal) < 0) return null;
+            string n = Regex.Escape(name);
+            string found = null;
+            var re = new Regex(@"\busing\s+" + n + @"\s*=\s*(?:typename\s+)?(?:::)?(?:\w+\s*::\s*)*(\w+)\s*;"
+                             + @"|\btypedef\s+(?:const\s+)?(?:typename\s+)?(?:struct\s+|class\s+)?(?:::)?(?:\w+\s*::\s*)*(\w+)\s+" + n + @"\s*;");
+            foreach (Match x in re.Matches(m))
+            {
+                if (x.Index >= p) break;
+                found = x.Groups[1].Success ? x.Groups[1].Value : x.Groups[2].Value;     // あとのものが勝つ
+            }
+            return found;
         }
 
         private static bool OwnerDeclares(string text, string owner, string name, Context ctx)

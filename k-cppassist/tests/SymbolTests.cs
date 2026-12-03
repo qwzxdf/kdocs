@@ -56,6 +56,7 @@ static class SymbolTests
                 foreach (var s in FunctionScan.Scan(f))
                     if (s.Name == d.Name && (s.Class == null || (!s.InClass && !ctx.IsClass(s.Class))) && SyncPlan.ChainScore(s.Chain, d.Chain) == 0) ctx.NameClash = true;
         if (d.Class != null) ctx.Family = SymbolScan.BuildFamily(d.Class, d.Kind == SymbolScan.Kind.Method, bases, declares);
+        if (d.Class != null) ctx.NameElsewhere = declares.Any(c => !ctx.Family.Contains(c));
         ctx.ClassTexts = cls => files.Where(f => f.Contains("class " + cls) || f.Contains("struct " + cls));
         if (d.Kind == SymbolScan.Kind.Method && !d.Sig.InClass)
             foreach (string f in files)
@@ -274,6 +275,24 @@ static class SymbolTests
                 "void f() {\n  auto p = &T::Run;\n  std::thread t(&T::Run, this);\n}"),
             "class T {\n  void Tick();\n};" + "\n====\n" +
             "void f() {\n  auto p = &T::Tick;\n  std::thread t(&T::Tick, this);\n}");
+        Check("template parameter: T::Func (only one class has the name)",
+            Member("Make",
+                "class Player {\n public:\n  static Player* |Create();\n};",
+                "template <typename T>\nT* Spawn() {\n  return T::Create();\n}\ntemplate <class T, int N = 3>\nclass Pool {\n  void Fill() { auto f = &T::Create; T::Create(); }\n};\ntemplate <class T>\nvoid Pool2<T>::Refill() {\n  T::Create();\n}\nvoid g() {\n  U::Create();\n}"),
+            "class Player {\n public:\n  static Player* Make();\n};" + "\n====\n" +
+            "template <typename T>\nT* Spawn() {\n  return T::Make();\n}\ntemplate <class T, int N = 3>\nclass Pool {\n  void Fill() { auto f = &T::Make; T::Make(); }\n};\ntemplate <class T>\nvoid Pool2<T>::Refill() {\n  T::Make();\n}\nvoid g() {\n  U::?Create();\n}");
+        Check("template parameter: T::Func (another class has the same name)",
+            Member("Make",
+                "class Player {\n public:\n  static Player* |Create();\n};",
+                "class Enemy {\n public:\n  static Enemy* Create();\n};\ntemplate <typename T>\nT* Spawn() {\n  return T::Create();\n}"),
+            "class Player {\n public:\n  static Player* Make();\n};" + "\n====\n" +
+            "class Enemy {\n public:\n  static Enemy* Create();\n};\ntemplate <typename T>\nT* Spawn() {\n  return T::?Create();\n}");
+        Check("alias: using P = Player; P::Func",
+            Member("Make",
+                "class Player {\n public:\n  static Player* |Create();\n};",
+                "class Enemy {\n public:\n  static Enemy* Create();\n};\nusing P = Player;\ntypedef Enemy E;\nvoid g() {\n  P::Create();\n  E::Create();\n}"),
+            "class Player {\n public:\n  static Player* Make();\n};" + "\n====\n" +
+            "class Enemy {\n public:\n  static Enemy* Create();\n};\nusing P = Player;\ntypedef Enemy E;\nvoid g() {\n  P::Make();\n  E::Create();\n}");
 
         // ---- 関数 ----
         Check("free function",

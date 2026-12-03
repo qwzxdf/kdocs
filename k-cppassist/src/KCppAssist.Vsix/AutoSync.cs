@@ -46,7 +46,16 @@ namespace KCppAssist
             public string Text;              // 変える前の中身
             public bool HasBody;
             public FunctionScan.Sig Sig;     // 変える前の関数(相手を選ぶ手がかり。位置は古い)
+            public bool Reported;            // 「見つからない」を、もう知らせた(待っている間、何度も出さない)
         }
+
+        /// <summary>相手へ写した結果。Pending は、変える前の引数を残して、あとでもう一度試す。</summary>
+        private enum Outcome { Done, Pending, GaveUp }
+
+        /// <summary>写せなかったときに、入力がなくても試し直す回数と間隔。</summary>
+        private const int MaxRetries = 6;
+        private const int RetryMs = 600;
+        private int retries;
 
         private readonly IWpfTextView view;
         private readonly SignatureSyncListener owner;
@@ -111,6 +120,7 @@ namespace KCppAssist
             if (e.EditTag is string && (string)e.EditTag == SymbolService.EditTag && !view.HasAggregateFocus) { baseline = null; return; }
             if (baseline == null) baseline = Build(e.Before);
             lastChange = DateTime.UtcNow;
+            retries = 0;
             Arm(Delay);
         }
 
@@ -161,20 +171,36 @@ namespace KCppAssist
             foreach (Item b in baseline)
             {
                 SnapshotSpan span = b.Inner.GetSpan(snap);
-                var cs = sigs.FirstOrDefault(s => s.Open == span.Start.Position - 1 && s.Close == span.End.Position && s.Name == b.Name && s.Class == b.Class);
+                // 同じ括弧の関数を探す。名前は比べない(名前と引数を続けて変えたとき、引数の変更を落とさないため)
+                var cs = sigs.FirstOrDefault(s => s.Open == span.Start.Position - 1 && s.Close == span.End.Position && s.Class == b.Class);
                 if (cs == null) continue;
                 if (SignatureSync.Norm(span.GetText()) != SignatureSync.Norm(b.Text)) changed.Add(new KeyValuePair<Item, FunctionScan.Sig>(b, cs));
             }
             if (changed.Count == 0) { baseline = Build(snap); return; }
 
+            var keep = new List<Item>();
             foreach (var c in changed.Take(3))
             {
                 SnapshotSpan span = c.Key.Inner.GetSpan(snap);
-                await SyncOneAsync(c.Key, span.GetText());
+                if (await SyncOneAsync(c.Key, c.Value, span.GetText()) == Outcome.Pending) keep.Add(c.Key);
             }
             // 写したのは snap の時点の引数。調べている間に打った分は、次の回に差分として写すので、baseline は snap で作る
             // (いまの文字で作ると、その分が「変わっていない」ことになり、相手へ写らない)
-            baseline = Build(snap);
+            var next = Build(snap);
+            // 写せなかった関数は、変える前の引数と名前を残す。ここで捨てると、相手は古い引数のまま、二度と追いつかない
+            // (書きかけの引数、名前の変更がまだ相手に届いていない、閉じたファイルの書き換えを待っている、など)
+            foreach (Item k in keep)
+            {
+                SnapshotSpan ks = k.Inner.GetSpan(snap);
+                Item n = next.FirstOrDefault(x => x.Sig.Open == ks.Start.Position - 1 && x.Sig.Close == ks.End.Position);
+                if (n == null) continue;
+                n.Text = k.Text;
+                n.Sig = k.Sig;
+                n.Reported = k.Reported;
+            }
+            baseline = next;
+            // 入力が止まっても、名前の変更が相手に届くのを待って、少しの間だけ試し直す
+            if (keep.Count > 0 && retries < MaxRetries) { retries++; Arm(Math.Max(Delay, RetryMs)); }
         }
 
         /// <summary>相手を開いたあとで、作業中のファイルをアクティブに戻す。</summary>
@@ -188,12 +214,12 @@ namespace KCppAssist
             catch (Exception ex) { KCppAssistPackage.Log("return to work failed: " + ex.Message); }
         }
 
-        private async Task SyncOneAsync(Item b, string curInner)
+        private async Task<Outcome> SyncOneAsync(Item b, FunctionScan.Sig cur, string curInner)
         {
             // 引数の途中に #if があるものは、枝の選び方ごとの型の並びで相手を探す(書き換えはしない)
             var oldKeys = SignatureSync.KeyVariants(b.Text);
             var newKeys = SignatureSync.KeyVariants(curInner);
-            if (oldKeys.Count == 0 || newKeys.Count == 0) return;    // 書きかけ
+            if (oldKeys.Count == 0 || newKeys.Count == 0) return Outcome.Pending;    // 書きかけ(打ち終わったら、変える前の引数から写す)
             bool editedHasIf = SignatureSync.HasDirectives(b.Text) || SignatureSync.HasDirectives(curInner);
 
             var opt = SyncService.Options;
@@ -207,24 +233,33 @@ namespace KCppAssist
             });
             await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
 
-            string label = (b.Class == null ? "" : b.Class + "::") + b.Name;
-            var targets = SyncService.FindTargets(files, wantDef, b.Sig, owner.Adapters);
+            string label = (b.Class == null ? "" : b.Class + "::") + cur.Name;
             Func<SyncService.Target, List<List<string>>> keysOf = t => SignatureSync.KeyVariants(t.Inner);
-
+            // 相手は、いまの名前で探す。名前も変えていて、相手がまだ古い名前のまま(名前の変更が届く前)なら、古い名前でも探す
+            FunctionScan.Sig lookup = cur;
+            var targets = SyncService.FindTargets(files, wantDef, cur, owner.Adapters);
             var matches = SyncPlan.MatchesAny(targets, t => t.Score, keysOf, oldKeys);
+            if (matches.Count == 0 && b.Sig.Name != cur.Name)
+            {
+                var byOld = SyncService.FindTargets(files, wantDef, b.Sig, owner.Adapters);
+                var m2 = SyncPlan.MatchesAny(byOld, t => t.Score, keysOf, oldKeys);
+                targets = targets.Concat(byOld).ToList();
+                if (m2.Count > 0) { matches = m2; lookup = b.Sig; }
+            }
             if (matches.Count == 0)
             {
-                if (targets.Any(t => SyncPlan.SameKeysAny(keysOf(t), newKeys))) return;       // もう合っている
-                IncludeService.Status(L.F("{0} の{1}が見つからないので、引数を写せませんでした", label, (wantDef ? L.T("定義") : L.T("宣言"))));
-                return;
+                if (targets.Any(t => SyncPlan.SameKeysAny(keysOf(t), newKeys))) return Outcome.Done;       // もう合っている
+                if (!b.Reported) IncludeService.Status(L.F("{0} の{1}が見つからないので、引数を写せませんでした", label, (wantDef ? L.T("定義") : L.T("宣言"))));
+                b.Reported = true;
+                return Outcome.Pending;
             }
-            if (matches.Count > 1) { IncludeService.Status(L.F("{0} の{1}が複数あるので、引数を写せませんでした (Alt+S で選べます)", label, (wantDef ? L.T("定義") : L.T("宣言")))); return; }
+            if (matches.Count > 1) { IncludeService.Status(L.F("{0} の{1}が複数あるので、引数を写せませんでした (Alt+S で選べます)", label, (wantDef ? L.T("定義") : L.T("宣言")))); return Outcome.GaveUp; }
 
             var t0 = matches[0];
             if (editedHasIf || SignatureSync.HasDirectives(t0.Inner))
             {
                 IncludeService.Status(L.F("{0} の引数の途中に #if があるので、自動では書き換えません。{1} は手で合わせてください", label, Path.GetFileName(t0.File)));
-                return;
+                return Outcome.GaveUp;
             }
             var oldList = SignatureSync.SplitParams(b.Text);
             var newList = SignatureSync.SplitParams(curInner);
@@ -235,14 +270,14 @@ namespace KCppAssist
                 // 相手が開いていなければ、開いて書き換える(開くと相手がアクティブになるので、あとで作業中のファイルへ戻す)
                 buf = SyncService.OpenForEdit(t0.File, owner.Adapters);
                 opened = true;
-                if (buf == null) { IncludeService.Status(L.F("{0} を開けませんでした。Alt+S で {1} の引数を写せます", Path.GetFileName(t0.File), label)); return; }
+                if (buf == null) { IncludeService.Status(L.F("{0} を開けませんでした。Alt+S で {1} の引数を写せます", Path.GetFileName(t0.File), label)); return Outcome.GaveUp; }
             }
             var cpList = SignatureSync.SplitParams(t0.Inner);
             if (cpList == null || buf.CurrentSnapshot.Length != t0.Text.Length)
             {
                 // 閉じていたファイルを、ディスクから読んだ文字(エンコードの読み違いなど)と、エディターで開いた文字がずれた。
                 // 開いたあとの文字で、相手を探し直す(以前は、ここで黙って止まっていた)
-                var again = SyncPlan.MatchesAny(SyncService.FindTargets(new[] { t0.File }, wantDef, b.Sig, owner.Adapters), t => t.Score, keysOf, oldKeys);
+                var again = SyncPlan.MatchesAny(SyncService.FindTargets(new[] { t0.File }, wantDef, lookup, owner.Adapters), t => t.Score, keysOf, oldKeys);
                 if (again.Count == 1 && SignatureSync.SplitParams(again[0].Inner) != null && again[0].Buffer != null && again[0].Buffer.CurrentSnapshot.Length == again[0].Text.Length)
                 {
                     t0 = again[0];
@@ -254,7 +289,7 @@ namespace KCppAssist
                     if (opened) ReturnToWork();
                     IncludeService.Status(L.F("{0} の引数を {1} に写せませんでした。Alt+S で合わせられます", label, Path.GetFileName(t0.File)));
                     KCppAssistPackage.Log("sync: target text mismatch " + t0.File);
-                    return;
+                    return Outcome.Pending;
                 }
             }
             string newInner = SignatureSync.Rebuild(oldList, newList, cpList, !wantDef, t0.Inner);
@@ -266,6 +301,7 @@ namespace KCppAssist
             var written = SignatureSync.SplitParams(newInner);
             if (!wantDef && written != null && SignatureSync.DefaultsOutOfOrder(written)) warn = L.T("(注意: 既定値のある引数のあとに、既定値のない引数があります)");
             IncludeService.Status(L.F("{0} の引数を {1} に写しました{2}", label, Path.GetFileName(t0.File), warn));
+            return Outcome.Done;
         }
     }
 }

@@ -179,6 +179,8 @@ namespace KCppAssist
             {
                 var declares = new HashSet<string>(scans.Values.SelectMany(x => x).Where(s => s.Class != null).Select(s => s.Class));
                 a.Ctx.Family = SymbolScan.BuildFamily(d.Class, d.Kind == SymbolScan.Kind.Method, bases, declares);
+                // 同じ名前のメンバー関数を、ほかのクラスも持っているか(T::Func を確かとしてよいかの判断に使う)
+                a.Ctx.NameElsewhere = declares.Any(c => !a.Ctx.Family.Contains(c));
                 if (d.Kind == SymbolScan.Kind.Method && (d.Sig == null || !d.Sig.InClass))
                     foreach (string t in a.Ctx.TextsOf(d.Class))
                     {
