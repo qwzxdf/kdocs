@@ -22,7 +22,13 @@ $note = ([IO.File]::ReadAllText((Resolve-Path $NoteFile), $utf8)).Trim()
 if ($note.Length -eq 0) { throw 'note is empty' }
 
 function Read-Text($p) { [IO.File]::ReadAllText($p, $utf8) }
-function Write-Text($p, $s) { [IO.File]::WriteAllText($p, $s, $utf8) }
+# keep the BOM if the file had one (C# sources with Japanese text are saved with a BOM)
+function Write-Text($p, $s)
+{
+    $bom = $false
+    if (Test-Path $p) { $h = [IO.File]::ReadAllBytes($p); $bom = $h.Length -ge 3 -and $h[0] -eq 0xEF -and $h[1] -eq 0xBB -and $h[2] -eq 0xBF }
+    [IO.File]::WriteAllText($p, $s, (New-Object System.Text.UTF8Encoding($bom)))
+}
 
 # 1. version in the manifest and in the package attribute
 $mf = Join-Path $src 'source.extension.vsixmanifest'
@@ -81,10 +87,11 @@ if ($LASTEXITCODE -ne 0) { throw 'check_docs failed' }
 if (-not $NoCommit)
 {
     & git -C $repo add -A 'docs/kcppassist' 'k-cppassist'
-    $msg = "K-CppUltimateAssist ${Version}: " + $note.Substring(0, [math]::Min(60, $note.Length)) + "`n`nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
+    $msg = "K-CppUltimateAssist ${Version}: " + $note.Substring(0, [math]::Min(60, $note.Length)) + "`n`nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
     $msgFile = Join-Path ([IO.Path]::GetTempPath()) 'kcppassist-release-msg.txt'
     Write-Text $msgFile $msg
-    & git -C $repo commit -q -F $msgFile
+    # commit only these paths (other files may already be staged for unrelated work)
+    & git -C $repo commit -q -F $msgFile -- 'docs/kcppassist' 'k-cppassist'
     if ($LASTEXITCODE -ne 0) { throw 'commit failed' }
     if (-not $NoPush) { & git -C $repo push -q origin main; if ($LASTEXITCODE -ne 0) { throw 'push failed' } }
 }
