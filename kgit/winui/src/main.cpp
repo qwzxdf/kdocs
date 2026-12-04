@@ -27,6 +27,7 @@
 #include <winrt/Microsoft.UI.Xaml.Controls.h>
 #include <winrt/Microsoft.UI.Xaml.Input.h>
 #include <winrt/Microsoft.UI.Xaml.Markup.h>
+#include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
 #include <winrt/Microsoft.UI.Xaml.Media.h>
 #include <winrt/Microsoft.UI.Xaml.Shapes.h>
 #include <winrt/Microsoft.UI.Xaml.XamlTypeInfo.h>
@@ -37,6 +38,7 @@
 #include <microsoft.ui.xaml.window.h>
 
 #include <algorithm>
+#include <bcrypt.h>
 #include <cstdlib>
 #include <ctime>
 #include <cwchar>
@@ -44,6 +46,7 @@
 #include <functional>
 #include <future>
 #include <map>
+#include <set>
 #include <memory>
 #include <sstream>
 #include <thread>
@@ -148,6 +151,7 @@ struct Globals {
   Ctl::Button editBtn{nullptr}, saveBtn{nullptr}, closeEditBtn{nullptr};
   bool editable = false;
   int paneMode = 0;  // 0 差分、1 競合の解決、2 直接編集
+  std::map<std::string, std::set<std::string>> seenPaths;  // リポジトリごとの、見たことのある変更ファイル
   std::map<int, std::string> pend;  // 差分の上で直接書き換えた行（新しい側の行番号 → 新しい文字列）
   std::string pendPath;             // その行がある、ファイル
   std::string editEol = "\n";
@@ -418,6 +422,7 @@ static void RebuildChanges();
 static void RebuildHistory();
 
 static void KickNumstat();
+static void RunOp(const std::string& label, std::vector<Cmd> cmds, bool full = true, std::function<void()> after = {});
 static void ApplyData(const std::shared_ptr<RepoData>& d, bool full, int seq) {
   if (seq < G.applied) return;
   G.applied = seq;
@@ -433,6 +438,28 @@ static void ApplyData(const std::shared_ptr<RepoData>& d, bool full, int seq) {
   G.loaded = true;
   Refresh();
   KickNumstat();
+  // 初めて見る変更ファイルは、チェックを入れた状態（ステージ済み）にする。外したファイルは、そのまま残る
+  if (G.cur >= 0 && !G.data.status.rebasing && !G.data.status.merging) {
+    auto& seen = G.seenPaths[CurPath()];
+    bool conflict = false;
+    std::vector<std::string> fresh;
+    for (const auto& f : G.data.status.files) {
+      if (f.conflicted) conflict = true;
+      if (seen.insert(f.path).second && (f.unstaged() || f.untracked())) fresh.push_back(f.path);
+    }
+    // 一覧から消えた（コミットされた・戻した）ファイルは、忘れる。あとでまた変えたら、新しい変更として扱う
+    for (auto it = seen.begin(); it != seen.end();) {
+      bool there = false;
+      for (const auto& f : G.data.status.files) if (f.path == *it) { there = true; break; }
+      it = there ? std::next(it) : seen.erase(it);
+    }
+    if (!conflict && !fresh.empty()) {
+      Cmd c = {"add", "--"};
+      for (const auto& p : fresh) c.push_back(p);
+      if (fresh.size() > 200) c = {"add", "-A"};
+      RunOp("ステージ", {c}, false);
+    }
+  }
 }
 
 // 変更ファイルごとの +/- の行数（一覧に出す）。取れたら、一覧だけを描き直す
@@ -486,7 +513,7 @@ static void BackgroundFetch() {
      });
 }
 
-static void RunOp(const std::string& label, std::vector<Cmd> cmds, bool full = true, std::function<void()> after = {}) {
+static void RunOp(const std::string& label, std::vector<Cmd> cmds, bool full, std::function<void()> after) {
   if (G.cur < 0 || G.busy) return;
   G.busy = true;
   G.busyRing.IsActive(true);
@@ -719,20 +746,149 @@ static void OpenCommit(const std::string& hash, const std::string& subj) {
       head("");
       for (const auto& m : kgit::SplitLines(d.message)) head(m);
       head("");
-      head("変更されたファイル：" + std::to_string(d.files.size()) + " 件");
-      for (const auto& f : d.files) head("  " + std::string(1, f.st) + "  " + f.path);
-      head("");
     }
-    auto body = kgit::ParseDiff(kgit::RunGit(p, c).out, 20000);
-    out.insert(out.end(), body.begin(), body.end());
+    // 差分を、ファイルごとに分けて解析する（ファイルの見出しと、先頭の一覧を付けるため）
+    struct Seg { std::string path; std::vector<kgit::DiffLine> lines; int add = 0, del = 0; };
+    std::vector<Seg> segs;
+    {
+      std::string text = kgit::RunGit(p, c).out;
+      std::vector<std::string> cur;
+      std::string curPath;
+      auto flush = [&] {
+        if (cur.empty()) return;
+        std::string joined;
+        for (const auto& ln : cur) joined += ln + '\n';
+        Seg sg;
+        sg.path = curPath;
+        sg.lines = kgit::ParseDiff(joined, 20000);
+        for (const auto& l : sg.lines) { if (l.type == '+') ++sg.add; else if (l.type == '-') ++sg.del; }
+        segs.push_back(std::move(sg));
+        cur.clear();
+      };
+      for (const auto& ln : kgit::SplitLines(text)) {
+        if (ln.rfind("diff --git ", 0) == 0) {
+          flush();
+          size_t b = ln.rfind(" b/");
+          curPath = b == std::string::npos ? ln : ln.substr(b + 3);
+        }
+        cur.push_back(ln);
+      }
+      flush();
+    }
+    auto stOf = [&](const std::string& path) { for (const auto& f : d.files) if (f.path == path) return f.st; return 'M'; };
+    int ta = 0, td = 0;
+    for (const auto& sg : segs) { ta += sg.add; td += sg.del; }
+    head("変更されたファイル：" + std::to_string(segs.size()) + " 件　　+" + std::to_string(ta) + "  \xE2\x88\x92" + std::to_string(td));
+    size_t firstS = out.size();
+    for (const auto& sg : segs) {
+      kgit::DiffLine l;
+      l.type = 'S';
+      l.text = std::string(1, stOf(sg.path)) + '\t' + sg.path + '\t' + std::to_string(sg.add) + '\t' + std::to_string(sg.del);
+      out.push_back(l);
+    }
+    head("");
+    for (size_t k = 0; k < segs.size(); ++k) {
+      out[firstS + k].newNo = (int)out.size();  // 一覧の行から、そのファイルの見出しへ飛ぶ
+      kgit::DiffLine l;
+      l.type = 'F';
+      l.text = out[firstS + k].text;
+      out.push_back(l);
+      out.insert(out.end(), segs[k].lines.begin(), segs[k].lines.end());
+    }
     return out;
   });
 }
 
+// ---------------------------------------------------------------- 作者のアイコン
+static std::string Md5Hex(const std::string& in) {
+  BCRYPT_ALG_HANDLE alg = nullptr;
+  BCRYPT_HASH_HANDLE h = nullptr;
+  std::string out;
+  if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_MD5_ALGORITHM, nullptr, 0) == 0) {
+    unsigned char dig[16] = {};
+    if (BCryptCreateHash(alg, &h, nullptr, 0, nullptr, 0, 0) == 0) {
+      BCryptHashData(h, (PUCHAR)in.data(), (ULONG)in.size(), 0);
+      BCryptFinishHash(h, dig, 16, 0);
+      BCryptDestroyHash(h);
+      static const char* hex = "0123456789abcdef";
+      for (unsigned char b : dig) { out += hex[b >> 4]; out += hex[b & 15]; }
+    }
+    BCryptCloseAlgorithmProvider(alg, 0);
+  }
+  return out;
+}
+
+// メールアドレスから、アイコンの URL を決める。GitHub の noreply アドレスはユーザー名を取り出して github.com の画像、
+// それ以外は Gravatar（登録がなければ 404 になるので、頭文字の丸のまま）
+static std::wstring AvatarUrl(const std::string& emailRaw) {
+  std::string e = Lower(kgit::Trim(emailRaw));
+  if (e.empty()) return L"";
+  const std::string nr = "@users.noreply.github.com";
+  if (e.size() > nr.size() && e.compare(e.size() - nr.size(), nr.size(), nr) == 0) {
+    std::string user = e.substr(0, e.size() - nr.size());
+    size_t plus = user.find('+');
+    if (plus != std::string::npos) user = user.substr(plus + 1);
+    if (user.empty() || user.find_first_of("/?#& ") != std::string::npos) return L"";
+    return L"https://github.com/" + W(user) + L".png?size=48";
+  }
+  return L"https://www.gravatar.com/avatar/" + W(Md5Hex(e)) + L"?s=48&d=404";
+}
+
 // ---------------------------------------------------------------- 行の組み立て
 static void UpdateSaveBtn();
+static UIElement StatusBadge(const FileChange& f);
+static UIElement FileLine(const kgit::DiffLine& l, bool summary) {
+  std::vector<std::string> f;
+  { std::stringstream ss(l.text); std::string t; while (std::getline(ss, t, '\t')) f.push_back(t); }
+  while (f.size() < 4) f.push_back("");
+  FileChange fc;
+  fc.x = f[0].empty() ? 'M' : f[0][0];
+  fc.y = ' ';
+  fc.path = f[1];
+  Ctl::Grid g;
+  g.ColumnSpacing(10);
+  g.Height(summary ? 40 : 36);
+  g.Padding(ThicknessHelper::FromLengths(8, 0, 8, 0));
+  { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::Auto()); g.ColumnDefinitions().Append(c); }
+  { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); g.ColumnDefinitions().Append(c); }
+  { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::Auto()); g.ColumnDefinitions().Append(c); }
+  auto badge = StatusBadge(fc);
+  Ctl::Grid::SetColumn(badge.as<FrameworkElement>(), 0);
+  g.Children().Append(badge);
+  size_t slash = f[1].find_last_of('/');
+  std::string name = slash == std::string::npos ? f[1] : f[1].substr(slash + 1);
+  std::string dir = slash == std::string::npos ? "" : f[1].substr(0, slash + 1);
+  Ctl::StackPanel sp;
+  sp.Orientation(summary ? Ctl::Orientation::Vertical : Ctl::Orientation::Horizontal);
+  sp.Spacing(8);
+  sp.VerticalAlignment(VerticalAlignment::Center);
+  sp.Children().Append(TB(W(name), 14, true));
+  if (!dir.empty()) sp.Children().Append(TB(W(dir), 11, false, 0.55));
+  Ctl::Grid::SetColumn(sp, 1);
+  g.Children().Append(sp);
+  Ctl::StackPanel st;
+  st.Orientation(Ctl::Orientation::Horizontal);
+  st.Spacing(8);
+  st.VerticalAlignment(VerticalAlignment::Center);
+  if (f[2] != "0") { auto t = TB(W("+" + f[2]), 12, true); t.Foreground(Argb(255, 60, 190, 100)); st.Children().Append(t); }
+  if (f[3] != "0") { auto t = TB(W("−" + f[3]), 12, true); t.Foreground(Argb(255, 230, 80, 70)); st.Children().Append(t); }
+  Ctl::Grid::SetColumn(st, 2);
+  g.Children().Append(st);
+  if (summary) {
+    int target = l.newNo;
+    g.Background(Argb(1, 0, 0, 0));
+    g.Tapped([target](auto&&, auto&&) { g_diff.lv.ScrollIntoView(box_value(target), Ctl::ScrollIntoViewAlignment::Leading); });
+    Ctl::ToolTipService::SetToolTip(g, box_value(L"クリックで、この差分へ移動します"));
+  } else {
+    g.Background(Argb(40, 128, 128, 128));
+    g.Margin(ThicknessHelper::FromLengths(0, 10, 0, 2));
+  }
+  return g;
+}
+
 static UIElement DiffRow(int i) {
   const auto& l = G.diffLines[(size_t)i];
+  if (l.type == 'S' || l.type == 'F') return FileLine(l, l.type == 'S');
   Ctl::Grid g;
   for (double w : {48.0, 48.0}) { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::FromPixels(w)); g.ColumnDefinitions().Append(c); }
   Ctl::ColumnDefinition rest;
@@ -1060,6 +1216,17 @@ static UIElement HistoryRow(int i) {
     it.Foreground(Argb(255, 255, 255, 255));
     it.HorizontalAlignment(HorizontalAlignment::Center);
     av.Child(it);
+    // 写真は、取れたときだけ、頭文字の丸と差し替える（取れなければ、頭文字のまま）
+    std::wstring url = G.set.avatars ? AvatarUrl(c.email) : L"";
+    if (!url.empty()) {
+      Media::Imaging::BitmapImage bi;
+      bi.DecodePixelWidth(48);
+      Media::ImageBrush ib;
+      ib.ImageSource(bi);
+      ib.Stretch(Media::Stretch::UniformToFill);
+      bi.ImageOpened([av, ib, it](auto&&, auto&&) { av.Background(ib); it.Visibility(Visibility::Collapsed); });
+      bi.UriSource(winrt::Windows::Foundation::Uri(url));
+    }
     av.VerticalAlignment(VerticalAlignment::Center);
     Ctl::Grid::SetColumn(av, 1);
     g.Children().Append(av);
@@ -1706,6 +1873,7 @@ static fire_and_forget ShowSettings() {
   auto autoPull = toggle(L"新しい変更があれば、安全なときだけ自動で Pull する（手元に変更がなく、早送りできるときだけ）", G.set.autoPull);
   auto startup = toggle(L"Windows の起動時に、バックグラウンドで Fetch と Pull をする", kg::IsStartupRegistered());
   auto fetchOpen = toggle(L"リポジトリを開いたとき、自動で Fetch する", G.set.fetchOnOpen);
+  auto avatars = toggle(L"コミットした人のアイコンを取ってくる（メールアドレスから、GitHub / Gravatar へ問い合わせます）", G.set.avatars);
   auto stageAll = toggle(L"ステージが空のとき、コミットは変更をすべて対象にする", G.set.stageAllIfEmpty);
   auto pullMode = combo(L"手動の Pull のしかた", {L"早送りだけ（安全）", L"リベース", L"マージ"}, G.set.pullMode);
   p.Children().Append(TB(L"同期するリポジトリ", 14, true));
@@ -1726,6 +1894,7 @@ static fire_and_forget ShowSettings() {
   G.set.autoMinutes = kMin[std::clamp(interval.SelectedIndex(), 0, 7)];
   G.set.autoPull = autoPull.IsOn();
   G.set.fetchOnOpen = fetchOpen.IsOn();
+  { bool was = G.set.avatars; G.set.avatars = avatars.IsOn(); if (was != G.set.avatars) RebuildHistory(); }
   G.set.stageAllIfEmpty = stageAll.IsOn();
   G.set.pullMode = std::max(0, pullMode.SelectedIndex());
   for (size_t i = 0; i < checks.size() && i < G.set.repos.size(); ++i) G.set.repos[i].autoSync = checks[i].IsChecked().Value();

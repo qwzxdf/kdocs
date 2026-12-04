@@ -53,6 +53,7 @@ struct RefLabel {
 struct Commit {
   std::string hash;
   std::string author;
+  std::string email;  // 作者のメールアドレス（アイコンの取得に使う）
   std::vector<std::string> parents;
   int64_t time = 0;
   std::string subject;

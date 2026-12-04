@@ -345,6 +345,7 @@ static void ParseLog(const std::string& s, std::vector<Commit>& out) {
     c.time = _atoi64(f[3].c_str());
     ParseDecoration(f[4], c.refs);
     c.subject = f[5];
+    if (f.size() > 6) c.email = f[6];
     out.push_back(std::move(c));
   }
 }
@@ -399,7 +400,7 @@ void LoadRepo(const std::wstring& path, int nCommits, bool full, RepoData& d) {
   if (full) {
     th.emplace_back([&, nCommits] {
       rl = RunGit(path, {"log", "--exclude=refs/stash", "--all", "--topo-order", "-n", std::to_string(nCommits),
-                         "--format=%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s%x1e"});
+                         "--format=%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s%x1f%ae%x1e"});
     });
     th.emplace_back([&] {
       rr = RunGit(path, {"for-each-ref", "--format=%(refname)%1f%(upstream:short)%1f%(HEAD)",
