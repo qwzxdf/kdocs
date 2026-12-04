@@ -20,6 +20,7 @@
 #include <winrt/Windows.System.h>
 #include <winrt/Windows.UI.h>
 #include <winrt/Microsoft.UI.Dispatching.h>
+#include <winrt/Microsoft.UI.Input.h>
 #include <winrt/Microsoft.UI.Text.h>
 #include <winrt/Microsoft.UI.Windowing.h>
 #include <winrt/Microsoft.UI.Xaml.Controls.Primitives.h>
@@ -42,6 +43,7 @@
 #include <fstream>
 #include <functional>
 #include <future>
+#include <map>
 #include <memory>
 #include <sstream>
 #include <thread>
@@ -136,6 +138,11 @@ struct Globals {
   std::vector<int> cIdx, hIdx;
   std::vector<std::string> log;
   Ctl::StackPanel toasts{nullptr};
+  Ctl::StackPanel cEmpty{nullptr}, hEmpty{nullptr}, dEmpty{nullptr};
+  Ctl::TextBlock cEmptyTitle{nullptr}, cEmptySub{nullptr};
+  Ctl::TextBlock diffAdd{nullptr}, diffDel{nullptr}, counter{nullptr}, commitText{nullptr};
+  std::string selHash;
+  std::map<std::string, std::pair<int, int>> numstat;
   std::string lastFailSig;
   int syncMode = 0;
 } G;
@@ -194,6 +201,55 @@ static Ctl::StackPanel IconText(const wchar_t* glyph, const std::wstring& text) 
 
 static Media::SolidColorBrush Argb(uint8_t a, uint8_t r, uint8_t g, uint8_t b) {
   return Media::SolidColorBrush(winrt::Windows::UI::ColorHelper::FromArgb(a, r, g, b));
+}
+
+// 角丸のカード（背景から浮かせる面）。色はテーマに合わせて自動で変わる
+static Ctl::Border Card(UIElement child) {
+  auto b = Markup::XamlReader::Load(
+      L"<Border xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' CornerRadius='8' BorderThickness='1' Padding='8'"
+      L" Background='{ThemeResource CardBackgroundFillColorDefaultBrush}' BorderBrush='{ThemeResource CardStrokeColorDefaultBrush}'/>").as<Ctl::Border>();
+  b.Child(child);
+  return b;
+}
+
+// 上に小さな見出し、下に名前の 2 行（ツールバーのボタン用）
+static Ctl::StackPanel TwoLine(const wchar_t* glyph, const std::wstring& caption, const std::wstring& text, Ctl::TextBlock* textOut = nullptr) {
+  Ctl::StackPanel sp;
+  sp.Orientation(Ctl::Orientation::Horizontal);
+  sp.Spacing(10);
+  sp.Children().Append(Icon(glyph, 18));
+  Ctl::StackPanel v;
+  v.Children().Append(TB(caption, 11, false, 0.6));
+  auto t = TB(text, 14, true);
+  v.Children().Append(t);
+  if (textOut) *textOut = t;
+  sp.Children().Append(v);
+  return sp;
+}
+
+// 空のときに出す案内（大きなアイコンと 2 行）
+static Ctl::StackPanel EmptyState(const wchar_t* glyph, const std::wstring& title, const std::wstring& sub, Ctl::TextBlock* titleOut = nullptr, Ctl::TextBlock* subOut = nullptr) {
+  Ctl::StackPanel sp;
+  sp.HorizontalAlignment(HorizontalAlignment::Center);
+  sp.VerticalAlignment(VerticalAlignment::Center);
+  sp.Spacing(8);
+  sp.IsHitTestVisible(false);
+  auto ic = Icon(glyph, 40);
+  ic.Opacity(0.35);
+  ic.HorizontalAlignment(HorizontalAlignment::Center);
+  sp.Children().Append(ic);
+  auto t = TB(title, 15, true, 0.8);
+  t.HorizontalAlignment(HorizontalAlignment::Center);
+  auto u = TB(sub, 12, false, 0.55);
+  u.TextWrapping(TextWrapping::Wrap);
+  u.TextTrimming(TextTrimming::None);
+  u.TextAlignment(TextAlignment::Center);
+  u.MaxWidth(300);
+  sp.Children().Append(t);
+  sp.Children().Append(u);
+  if (titleOut) *titleOut = t;
+  if (subOut) *subOut = u;
+  return sp;
 }
 
 static Style ResStyle(const wchar_t* key) {
@@ -305,9 +361,15 @@ static std::string Lower(std::string s) {
 struct VList {
   Ctl::ListView lv{nullptr};
   std::function<UIElement(int)> make;
-  void Init(Style itemStyle) {
+  std::function<void(int)> onSelect;
+  bool suppress = false;
+  void Init(Style itemStyle, bool selectable = false) {
     lv = Ctl::ListView();
-    lv.SelectionMode(Ctl::ListViewSelectionMode::None);
+    lv.SelectionMode(selectable ? Ctl::ListViewSelectionMode::Single : Ctl::ListViewSelectionMode::None);
+    if (selectable) lv.SelectionChanged([this](auto&&, auto&&) {
+      int i = lv.SelectedIndex();
+      if (!suppress && i >= 0 && onSelect) onSelect(i);
+    });
     if (itemStyle) lv.ItemContainerStyle(itemStyle);
     // 行の入れ物（ContentControl）だけを XAML で作り、中身は見えるときにコードで作る
     lv.ItemTemplate(Markup::XamlReader::Load(
@@ -320,11 +382,14 @@ struct VList {
       host.Content(make(unbox_value<int>(a.Item())));
     });
   }
-  void Set(int n) {
+  void Set(int n, int select = -1) {
     std::vector<winrt::Windows::Foundation::IInspectable> v;
     v.reserve((size_t)n);
     for (int i = 0; i < n; ++i) v.push_back(box_value(i));
+    suppress = true;  // 作り直しで選択が変わっても、差分を開き直さない
     lv.ItemsSource(single_threaded_vector(std::move(v)));
+    if (select >= 0 && select < n) lv.SelectedIndex(select);
+    suppress = false;
   }
 };
 static VList g_changes, g_history, g_diff;
@@ -343,6 +408,7 @@ static void LoadCur(bool full);
 static void RebuildChanges();
 static void RebuildHistory();
 
+static void KickNumstat();
 static void ApplyData(const std::shared_ptr<RepoData>& d, bool full, int seq) {
   if (seq < G.applied) return;
   G.applied = seq;
@@ -357,6 +423,27 @@ static void ApplyData(const std::shared_ptr<RepoData>& d, bool full, int seq) {
   else { G.data.status = std::move(d->status); G.data.gitDir = d->gitDir; }
   G.loaded = true;
   Refresh();
+  KickNumstat();
+}
+
+// 変更ファイルごとの +/- の行数（一覧に出す）。取れたら、一覧だけを描き直す
+static void KickNumstat() {
+  if (G.cur < 0 || G.data.status.files.empty()) { if (!G.numstat.empty()) { G.numstat.clear(); } return; }
+  int gen = G.gen;
+  std::wstring path = CurW();
+  bool noCommits = G.data.status.noCommits;
+  auto res = std::make_shared<GitResult>();
+  Bg([=] { *res = kgit::RunGit(path, {"diff", noCommits ? "--cached" : "HEAD", "--numstat", "--no-color"}); },
+     [=] {
+       if (gen != G.gen) return;
+       std::map<std::string, std::pair<int, int>> m;
+       for (const auto& line : kgit::SplitLines(res->out)) {
+         size_t t1 = line.find('\t'), t2 = t1 == std::string::npos ? t1 : line.find('\t', t1 + 1);
+         if (t2 == std::string::npos) continue;
+         m[line.substr(t2 + 1)] = {atoi(line.substr(0, t1).c_str()), atoi(line.substr(t1 + 1, t2 - t1 - 1).c_str())};
+       }
+       if (m != G.numstat) { G.numstat = std::move(m); RebuildChanges(); }
+     });
 }
 
 // 起動の Bootstrap（約 120ms）と並べて、先に git を走らせておいた結果
@@ -575,6 +662,11 @@ static void OpenDiffWith(const std::string& title, std::function<std::vector<kgi
          G.diffLines.push_back(l);
        }
        g_diff.Set((int)G.diffLines.size());
+       int a = 0, d = 0;
+       for (const auto& l : G.diffLines) { if (l.type == '+') ++a; else if (l.type == '-') ++d; }
+       G.diffAdd.Text(a ? L"+" + std::to_wstring(a) : L"");
+       G.diffDel.Text(d ? L"\u2212" + std::to_wstring(d) : L"");
+       G.dEmpty.Visibility(Visibility::Collapsed);
      });
 }
 
@@ -587,11 +679,14 @@ static void OpenDiff(const std::string& title, Cmd cmd) {
 
 static void OpenChangeDiff(const FileChange& f) {
   G.selPath = f.path;
+  G.selHash.clear();
   if (f.untracked()) OpenDiff(f.path, {"diff", "--no-index", "--no-color", "--", "NUL", f.path});
   else OpenDiff(f.path, {"diff", G.data.status.noCommits ? "--cached" : "HEAD", "--no-color", "--", f.path});
 }
 
 static void OpenCommit(const std::string& hash, const std::string& subj) {
+  G.selHash = hash;
+  G.selPath.clear();
   bool ws = G.diffIgnoreWs;
   G.lastDiff = [hash, subj] { OpenCommit(hash, subj); };
   OpenDiffWith(hash.substr(0, 7) + "  " + subj, [hash, ws](const std::wstring& p) {
@@ -634,7 +729,23 @@ static UIElement DiffRow(int i) {
     Ctl::Grid::SetColumn(t, col);
     g.Children().Append(t);
   };
-  if (l.type != '@' && l.type != 'h') { num(l.oldNo, 0); num(l.newNo, 1); }
+  if (l.type != '@' && l.type != 'h') {
+    Ctl::Border gut;  // 行番号の列は、少し濃くする
+    gut.Background(Argb(28, 128, 128, 128));
+    Ctl::Grid::SetColumn(gut, 0);
+    Ctl::Grid::SetColumnSpan(gut, 2);
+    g.Children().Append(gut);
+    if (l.type == '+' || l.type == '-') {
+      Ctl::Border bar;  // 追加・削除の行の左端に、色の帯を付ける
+      bar.Width(3);
+      bar.HorizontalAlignment(HorizontalAlignment::Left);
+      bar.Background(l.type == '+' ? Argb(255, 60, 190, 100) : Argb(255, 230, 80, 70));
+      Ctl::Grid::SetColumn(bar, 0);
+      g.Children().Append(bar);
+    }
+    num(l.oldNo, 0);
+    num(l.newNo, 1);
+  }
   std::string prefix = l.type == '+' ? "+ " : l.type == '-' ? "- " : "  ";
   bool plain = l.type == '@' || l.type == 'h';
   auto t = TB(W(plain ? l.text : prefix + l.text), 13, l.type == '@');
@@ -655,6 +766,28 @@ static UIElement DiffRow(int i) {
 static std::string StatusWord(const FileChange& f) {
   char c = f.conflicted ? '!' : f.untracked() ? 'A' : (f.staged() && f.x != ' ' ? f.x : f.y);
   return std::string(1, c);
+}
+
+// 状態を、色つきの小さなアイコンで見せる（追加は緑、変更は黄、削除は赤、改名は青、競合は赤の警告）
+static UIElement StatusBadge(const FileChange& f) {
+  char c = StatusWord(f)[0];
+  const wchar_t* glyph = L"\uE70F";
+  uint8_t r = 229, g = 170, b = 40;
+  if (c == 'A' || c == '?') { glyph = L"\uE710"; r = 60; g = 190; b = 100; }
+  else if (c == 'D') { glyph = L"\uE738"; r = 230; g = 80; b = 70; }
+  else if (c == 'R' || c == 'C') { glyph = L"\uE8AB"; r = 76; g = 139; b = 245; }
+  else if (c == '!') { glyph = L"\uE7BA"; r = 232; g = 80; b = 60; }
+  Ctl::Border bd;
+  bd.Width(22);
+  bd.Height(22);
+  bd.CornerRadius(CornerRadiusHelper::FromUniformRadius(5));
+  bd.Background(Argb(46, r, g, b));
+  auto ic = Icon(glyph, 12);
+  ic.Foreground(Argb(255, r, g, b));
+  ic.HorizontalAlignment(HorizontalAlignment::Center);
+  ic.VerticalAlignment(VerticalAlignment::Center);
+  bd.Child(ic);
+  return bd;
 }
 
 static void FillChangeMenu(Ctl::MenuFlyout m, const FileChange& f) {
@@ -714,6 +847,7 @@ static UIElement ChangeRow(int i) {
   { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::FromPixels(32)); g.ColumnDefinitions().Append(c); }
   { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::FromPixels(22)); g.ColumnDefinitions().Append(c); }
   { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); g.ColumnDefinitions().Append(c); }
+  { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::Auto()); g.ColumnDefinitions().Append(c); }
   Ctl::CheckBox cb;
   cb.MinWidth(0);
   cb.IsChecked(f.staged());
@@ -726,10 +860,8 @@ static UIElement ChangeRow(int i) {
   });
   Ctl::Grid::SetColumn(cb, 0);
   g.Children().Append(cb);
-  auto badge = TB(W(StatusWord(f)), 12, true);
-  badge.HorizontalAlignment(HorizontalAlignment::Center);
-  if (f.conflicted) badge.Foreground(Argb(255, 232, 80, 60));
-  Ctl::Grid::SetColumn(badge, 1);
+  auto badge = StatusBadge(f);
+  Ctl::Grid::SetColumn(badge.as<FrameworkElement>(), 1);
   g.Children().Append(badge);
   // フォルダー（末尾が /）でも、名前が空にならないようにする
   std::string full = f.path;
@@ -745,11 +877,21 @@ static UIElement ChangeRow(int i) {
   sp.Children().Append(TB(W(dir), 12, false, 0.55));
   Ctl::Grid::SetColumn(sp, 2);
   g.Children().Append(sp);
+  auto ns = G.numstat.find(f.path);
+  if (ns != G.numstat.end()) {
+    Ctl::StackPanel st;
+    st.Orientation(Ctl::Orientation::Horizontal);
+    st.Spacing(6);
+    st.VerticalAlignment(VerticalAlignment::Center);
+    if (ns->second.first > 0) { auto t = TB(L"+" + std::to_wstring(ns->second.first), 12, true); t.Foreground(Argb(255, 60, 190, 100)); st.Children().Append(t); }
+    if (ns->second.second > 0) { auto t = TB(L"\u2212" + std::to_wstring(ns->second.second), 12, true); t.Foreground(Argb(255, 230, 80, 70)); st.Children().Append(t); }
+    Ctl::Grid::SetColumn(st, 3);
+    g.Children().Append(st);
+  }
 
   Ctl::MenuFlyout m;
   LazyMenu(m, [f](Ctl::MenuFlyout mm) { FillChangeMenu(mm, f); });
   g.ContextFlyout(m);
-  g.Tapped([f](auto&&, auto&&) { OpenChangeDiff(f); });
   g.Background(Argb(1, 0, 0, 0));  // 透明な所も、押せるようにする
   return g;
 }
@@ -816,8 +958,27 @@ static UIElement HistoryRow(int i) {
   Ctl::Grid g;
   g.ColumnSpacing(8);
   { Ctl::ColumnDefinition cd; cd.Width(GridLengthHelper::Auto()); g.ColumnDefinitions().Append(cd); }
+  { Ctl::ColumnDefinition cd; cd.Width(GridLengthHelper::Auto()); g.ColumnDefinitions().Append(cd); }
   { Ctl::ColumnDefinition cd; cd.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); g.ColumnDefinitions().Append(cd); }
   { Ctl::ColumnDefinition cd; cd.Width(GridLengthHelper::Auto()); g.ColumnDefinitions().Append(cd); }
+  {
+    // 作者の頭文字の丸（色は名前から決める）
+    unsigned h = 0;
+    for (unsigned char ch : c.author) h = h * 31 + ch;
+    Ctl::Border av;
+    av.Width(24);
+    av.Height(24);
+    av.CornerRadius(CornerRadiusHelper::FromUniformRadius(12));
+    av.Background(LaneBrush((int)(h % 8)));
+    std::wstring ini = c.author.empty() ? L"?" : W(c.author).substr(0, 1);
+    auto it = TB(ini, 12, true);
+    it.Foreground(Argb(255, 255, 255, 255));
+    it.HorizontalAlignment(HorizontalAlignment::Center);
+    av.Child(it);
+    av.VerticalAlignment(VerticalAlignment::Center);
+    Ctl::Grid::SetColumn(av, 1);
+    g.Children().Append(av);
+  }
   if (graph) {
     auto gc = GraphCell(c, lanes);
     Ctl::Grid::SetColumn(gc.as<FrameworkElement>(), 0);
@@ -841,13 +1002,12 @@ static UIElement HistoryRow(int i) {
     sp.Children().Append(b);
   }
   sp.Children().Append(TB(W(c.subject), 14));
-  Ctl::Grid::SetColumn(sp, 1);
+  Ctl::Grid::SetColumn(sp, 2);
   g.Children().Append(sp);
-  auto meta = TB(W(c.author + "  " + kgit::FormatRelTime(c.time)), 12, false, 0.55);
-  Ctl::Grid::SetColumn(meta, 2);
+  auto meta = TB(W(kgit::FormatRelTime(c.time)), 12, false, 0.55);
+  Ctl::Grid::SetColumn(meta, 3);
   g.Children().Append(meta);
-  std::string hash = c.hash, subj = c.subject;
-  g.Tapped([hash, subj](auto&&, auto&&) { OpenCommit(hash, subj); });
+  std::string hash = c.hash;
   Ctl::MenuFlyout m;
   LazyMenu(m, [hash](Ctl::MenuFlyout mm) { FillCommitMenu(mm, hash); });
   g.ContextFlyout(m);
@@ -860,7 +1020,14 @@ static void RebuildChanges() {
   G.cIdx.clear();
   const auto& fs = G.data.status.files;
   for (int i = 0; i < (int)fs.size(); ++i) if (G.cFilter.empty() || Lower(fs[(size_t)i].path).find(G.cFilter) != std::string::npos) G.cIdx.push_back(i);
-  g_changes.Set((int)G.cIdx.size());
+  int sel = -1;
+  for (int i = 0; i < (int)G.cIdx.size(); ++i) if (fs[(size_t)G.cIdx[(size_t)i]].path == G.selPath) { sel = i; break; }
+  g_changes.Set((int)G.cIdx.size(), sel);
+  bool empty = G.cIdx.empty();
+  G.cEmpty.Visibility(empty && (G.loaded || G.cur < 0) ? Visibility::Visible : Visibility::Collapsed);
+  if (G.cur < 0) { G.cEmptyTitle.Text(L"リポジトリがありません"); G.cEmptySub.Text(L"上の「リポジトリ」からフォルダーを開くか、クローンしてください。フォルダーをここにドロップしても追加できます"); }
+  else if (!G.cFilter.empty()) { G.cEmptyTitle.Text(L"一致するファイルがありません"); G.cEmptySub.Text(L"絞り込みの文字を変えてみてください"); }
+  else { G.cEmptyTitle.Text(L"変更はありません"); G.cEmptySub.Text(L"作業ツリーはきれいです。ファイルを編集すると、ここに出ます"); }
 }
 
 static void RebuildHistory() {
@@ -875,7 +1042,10 @@ static void RebuildHistory() {
     }
     G.hIdx.push_back(i);
   }
-  g_history.Set((int)G.hIdx.size());
+  int sel = -1;
+  for (int i = 0; i < (int)G.hIdx.size(); ++i) if (cs[(size_t)G.hIdx[(size_t)i]].hash == G.selHash) { sel = i; break; }
+  g_history.Set((int)G.hIdx.size(), sel);
+  G.hEmpty.Visibility(G.hIdx.empty() && G.loaded ? Visibility::Visible : Visibility::Collapsed);
 }
 
 // ---------------------------------------------------------------- リポジトリの切り替え
@@ -888,8 +1058,14 @@ static void SwitchTo(int i) {
   G.data = RepoData();
   G.diffLines.clear();
   G.lastDiff = nullptr;
+  G.selPath.clear();
+  G.selHash.clear();
+  G.numstat.clear();
   g_diff.Set(0);
   G.diffTitle.Text(L"");
+  G.diffAdd.Text(L"");
+  G.diffDel.Text(L"");
+  G.dEmpty.Visibility(Visibility::Visible);
   Refresh();
   LoadCur(true);
   if (G.set.fetchOnOpen) {
@@ -1239,8 +1415,9 @@ static void UpdateBanner() {
 static void UpdateToolbar() {
   bool has = G.cur >= 0 && G.loaded;
   const auto& st = G.data.status;
-  G.repoBtn.Content(box_value(G.cur >= 0 ? H(kg::BaseName(CurPath())) : hstring(L"リポジトリを選ぶ")));
-  G.branchBtn.Content(box_value(has ? H(st.detached ? "(detached)" : st.branch) : hstring(L"ブランチ")));
+  G.repoBtn.Content(TwoLine(L"\uE8F1", L"リポジトリ", G.cur >= 0 ? W(kg::BaseName(CurPath())) : L"選んでください"));
+  G.branchBtn.Content(TwoLine(L"\uE81E", L"ブランチ", has ? W(st.detached ? "(detached)" : st.branch) : L"—"));
+  if (G.commitText) G.commitText.Text(has && !st.detached ? W(st.branch) + L" にコミット" : L"コミット");
   G.branchBtn.IsEnabled(has);
   std::string big = "Fetch", sub = "リモートを確認します";
   const wchar_t* glyph = L"";  // 同期
@@ -1491,14 +1668,14 @@ static Ctl::Grid BuildUi() {
   AddCol(bar, GridLengthHelper::Auto());
   AddCol(bar, GridLengthHelper::Auto());
   G.repoBtn = Ctl::DropDownButton();
-  G.repoBtn.MinWidth(180);
-  G.repoBtn.Content(box_value(L"リポジトリを選ぶ"));
+  G.repoBtn.MinWidth(200);
+  G.repoBtn.Content(TwoLine(L"\uE8F1", L"リポジトリ", L"選んでください"));
   Ctl::ToolTipService::SetToolTip(G.repoBtn, box_value(L"リポジトリの切り替え・追加"));
   Ctl::Grid::SetColumn(G.repoBtn, 0);
   bar.Children().Append(G.repoBtn);
   G.branchBtn = Ctl::DropDownButton();
-  G.branchBtn.MinWidth(160);
-  G.branchBtn.Content(box_value(L"ブランチ"));
+  G.branchBtn.MinWidth(180);
+  G.branchBtn.Content(TwoLine(L"\uE81E", L"ブランチ", L"—"));
   G.branchBtn.IsEnabled(false);
   Ctl::ToolTipService::SetToolTip(G.branchBtn, box_value(L"ブランチの切り替え・作成・マージ"));
   Ctl::Grid::SetColumn(G.branchBtn, 1);
@@ -1549,8 +1726,9 @@ static Ctl::Grid BuildUi() {
   // ---- 本体（左：変更/履歴、右：差分）
   Ctl::Grid body;
   body.Padding(ThicknessHelper::FromLengths(12, 0, 12, 0));
-  body.ColumnSpacing(12);
-  AddCol(body, GridLengthHelper::FromPixels(440));
+  body.ColumnSpacing(0);
+  AddCol(body, GridLengthHelper::FromPixels(460));
+  AddCol(body, GridLengthHelper::FromPixels(12));
   AddCol(body, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
 
   Ctl::Grid left;
@@ -1579,10 +1757,21 @@ static Ctl::Grid BuildUi() {
   Ctl::Grid::SetRow(G.banner, 1);
   left.Children().Append(G.banner);
 
-  g_changes.Init(CompactItemStyle(36, 8));
+  g_changes.Init(CompactItemStyle(38, 8), true);
   g_changes.make = ChangeRow;
-  g_history.Init(CompactItemStyle(38, 4));
+  g_changes.onSelect = [](int i) { if (i < (int)G.cIdx.size()) OpenChangeDiff(G.data.status.files[(size_t)G.cIdx[(size_t)i]]); };
+  g_history.Init(CompactItemStyle(40, 4), true);
   g_history.make = HistoryRow;
+  g_history.onSelect = [](int i) {
+    if (i >= (int)G.hIdx.size()) return;
+    const auto& c = G.data.commits[(size_t)G.hIdx[(size_t)i]];
+    OpenCommit(c.hash, c.subject);
+  };
+  G.cEmpty = EmptyState(L"\uE73E", L"変更はありません", L"", &G.cEmptyTitle, &G.cEmptySub);
+  G.hEmpty = EmptyState(L"\uE81C", L"履歴がありません", L"最初のコミットを作ると、ここに出ます");
+  G.dEmpty = EmptyState(L"\uE8A5", L"差分を表示します", L"左の一覧から、ファイルやコミットを選んでください");
+  G.cEmpty.Visibility(Visibility::Collapsed);
+  G.hEmpty.Visibility(Visibility::Collapsed);
 
   // 変更：絞り込みと「すべて」、一覧、コミット欄
   G.changesPane = Ctl::Grid();
@@ -1610,6 +1799,8 @@ static Ctl::Grid BuildUi() {
   G.changesPane.Children().Append(chead);
   Ctl::Grid::SetRow(g_changes.lv, 1);
   G.changesPane.Children().Append(g_changes.lv);
+  Ctl::Grid::SetRow(G.cEmpty, 1);
+  G.changesPane.Children().Append(G.cEmpty);
   Ctl::StackPanel cp;
   cp.Spacing(6);
   cp.Padding(ThicknessHelper::FromLengths(0, 8, 0, 8));
@@ -1629,7 +1820,15 @@ static Ctl::Grid BuildUi() {
   AddCol(btns, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
   AddCol(btns, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
   G.commitBtn = Ctl::Button();
-  G.commitBtn.Content(IconText(L"", L"コミット"));
+  {
+    Ctl::StackPanel sp;
+    sp.Orientation(Ctl::Orientation::Horizontal);
+    sp.Spacing(8);
+    sp.Children().Append(Icon(L"\uE73E", 14));
+    G.commitText = TB(L"コミット", 14);
+    sp.Children().Append(G.commitText);
+    G.commitBtn.Content(sp);
+  }
   G.commitBtn.HorizontalAlignment(HorizontalAlignment::Stretch);
   if (auto s = ResStyle(L"AccentButtonStyle")) G.commitBtn.Style(s);
   G.commitBtn.IsEnabled(false);
@@ -1646,7 +1845,22 @@ static Ctl::Grid BuildUi() {
   btns.Children().Append(G.commitPushBtn);
   cp.Children().Append(G.summary);
   cp.Children().Append(G.body);
-  cp.Children().Append(G.amend);
+  Ctl::Grid amendRow;
+  AddCol(amendRow, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+  AddCol(amendRow, GridLengthHelper::Auto());
+  Ctl::Grid::SetColumn(G.amend, 0);
+  amendRow.Children().Append(G.amend);
+  G.counter = TB(L"0 / 72", 12, false, 0.5);
+  Ctl::Grid::SetColumn(G.counter, 1);
+  amendRow.Children().Append(G.counter);
+  G.summary.TextChanged([](auto&&, auto&&) {
+    int n = (int)std::wstring(G.summary.Text()).size();
+    G.counter.Text(std::to_wstring(n) + L" / 72");
+    G.counter.Opacity(n > 72 ? 1.0 : 0.5);
+    if (n > 72) G.counter.Foreground(Argb(255, 232, 160, 40));
+    else G.counter.ClearValue(Ctl::TextBlock::ForegroundProperty());
+  });
+  cp.Children().Append(amendRow);
   cp.Children().Append(btns);
   Ctl::Grid::SetRow(cp, 2);
   G.changesPane.Children().Append(cp);
@@ -1663,6 +1877,8 @@ static Ctl::Grid BuildUi() {
   G.historyPane.Children().Append(G.hSearch);
   Ctl::Grid::SetRow(g_history.lv, 1);
   G.historyPane.Children().Append(g_history.lv);
+  Ctl::Grid::SetRow(G.hEmpty, 1);
+  G.historyPane.Children().Append(G.hEmpty);
   G.historyPane.Visibility(Visibility::Collapsed);
   Ctl::Grid::SetRow(G.historyPane, 2);
   left.Children().Append(G.historyPane);
@@ -1672,8 +1888,36 @@ static Ctl::Grid BuildUi() {
     G.changesPane.Visibility(i == 0 ? Visibility::Visible : Visibility::Collapsed);
     G.historyPane.Visibility(i == 1 ? Visibility::Visible : Visibility::Collapsed);
   });
-  Ctl::Grid::SetColumn(left, 0);
-  body.Children().Append(left);
+  auto leftCard = Card(left);
+  Ctl::Grid::SetColumn(leftCard, 0);
+  body.Children().Append(leftCard);
+  // 幅を変えられる仕切り（ドラッグ）
+  Ctl::Border split;
+  split.Background(Argb(1, 0, 0, 0));
+  Ctl::Border line;
+  line.Width(3);
+  line.CornerRadius(CornerRadiusHelper::FromUniformRadius(2));
+  line.HorizontalAlignment(HorizontalAlignment::Center);
+  line.Margin(ThicknessHelper::FromLengths(0, 200, 0, 200));
+  line.Background(Argb(0, 128, 128, 128));
+  split.Child(line);
+  auto drag = std::make_shared<std::pair<double, double>>(0, 0);
+  split.PointerEntered([line](auto&&, auto&&) { line.Background(Argb(110, 128, 128, 128)); });
+  split.PointerExited([line](auto&&, auto&&) { line.Background(Argb(0, 128, 128, 128)); });
+  split.PointerPressed([body, drag, split](auto&&, Inp::PointerRoutedEventArgs const& e) {
+    split.CapturePointer(e.Pointer());
+    drag->first = e.GetCurrentPoint(nullptr).Position().X;
+    drag->second = body.ColumnDefinitions().GetAt(0).ActualWidth();
+  });
+  split.PointerMoved([body, drag, split](auto&&, Inp::PointerRoutedEventArgs const& e) {
+    if (!e.GetCurrentPoint(split).Properties().IsLeftButtonPressed()) return;
+    double w = drag->second + (e.GetCurrentPoint(nullptr).Position().X - drag->first);
+    double total = body.ActualWidth();
+    body.ColumnDefinitions().GetAt(0).Width(GridLengthHelper::FromPixels(std::clamp(w, 300.0, std::max(320.0, total - 360.0))));
+  });
+  split.PointerReleased([split](auto&&, Inp::PointerRoutedEventArgs const& e) { split.ReleasePointerCapture(e.Pointer()); });
+  Ctl::Grid::SetColumn(split, 1);
+  body.Children().Append(split);
 
   // 右：差分
   Ctl::Grid right;
@@ -1683,9 +1927,19 @@ static Ctl::Grid BuildUi() {
   AddCol(dhead, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
   AddCol(dhead, GridLengthHelper::Auto());
   G.diffTitle = TB(L"", 14, true);
-  G.diffTitle.Margin(ThicknessHelper::FromLengths(4, 8, 0, 8));
-  Ctl::Grid::SetColumn(G.diffTitle, 0);
-  dhead.Children().Append(G.diffTitle);
+  G.diffAdd = TB(L"", 13, true);
+  G.diffAdd.Foreground(Argb(255, 60, 190, 100));
+  G.diffDel = TB(L"", 13, true);
+  G.diffDel.Foreground(Argb(255, 230, 80, 70));
+  Ctl::StackPanel dtitle;
+  dtitle.Orientation(Ctl::Orientation::Horizontal);
+  dtitle.Spacing(12);
+  dtitle.Margin(ThicknessHelper::FromLengths(4, 8, 0, 8));
+  dtitle.Children().Append(G.diffTitle);
+  dtitle.Children().Append(G.diffAdd);
+  dtitle.Children().Append(G.diffDel);
+  Ctl::Grid::SetColumn(dtitle, 0);
+  dhead.Children().Append(dtitle);
   G.wsBtn = Ctl::Primitives::ToggleButton();
   G.wsBtn.Content(IconText(L"", L"空白を無視"));
   G.wsBtn.Click([](auto&&, auto&&) { G.diffIgnoreWs = G.wsBtn.IsChecked().Value(); if (G.lastDiff) G.lastDiff(); });
@@ -1697,8 +1951,11 @@ static Ctl::Grid BuildUi() {
   g_diff.make = DiffRow;
   Ctl::Grid::SetRow(g_diff.lv, 1);
   right.Children().Append(g_diff.lv);
-  Ctl::Grid::SetColumn(right, 1);
-  body.Children().Append(right);
+  Ctl::Grid::SetRow(G.dEmpty, 1);
+  right.Children().Append(G.dEmpty);
+  auto rightCard = Card(right);
+  Ctl::Grid::SetColumn(rightCard, 2);
+  body.Children().Append(rightCard);
   Ctl::Grid::SetRow(body, 1);
   root.Children().Append(body);
 
