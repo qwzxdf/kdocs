@@ -148,6 +148,8 @@ struct Globals {
   Ctl::Button editBtn{nullptr}, saveBtn{nullptr}, closeEditBtn{nullptr};
   bool editable = false;
   int paneMode = 0;  // 0 差分、1 競合の解決、2 直接編集
+  std::map<int, std::string> pend;  // 差分の上で直接書き換えた行（新しい側の行番号 → 新しい文字列）
+  std::string pendPath;             // その行がある、ファイル
   std::string editEol = "\n";
   bool editBom = false;
   std::string lastFailSig;
@@ -686,7 +688,10 @@ static void OpenDiff(const std::string& title, Cmd cmd) {
   OpenDiffWith(title, [cmd](const std::wstring& p) { return kgit::ParseDiff(kgit::RunGit(p, cmd).out, 20000); });
 }
 
+static bool SaveInlineNow();
 static void OpenChangeDiff(const FileChange& f) {
+  if (!G.pend.empty()) { if (SaveInlineNow()) SetStatus("書き換えた行を保存しました"); else G.pend.clear(); }
+  G.pendPath = f.path;
   G.selPath = f.path;
   G.selHash.clear();
   G.editable = !f.path.empty() && f.path.back() != '/';
@@ -695,6 +700,7 @@ static void OpenChangeDiff(const FileChange& f) {
 }
 
 static void OpenCommit(const std::string& hash, const std::string& subj) {
+  if (!G.pend.empty()) { if (!SaveInlineNow()) G.pend.clear(); }
   G.selHash = hash;
   G.selPath.clear();
   G.editable = false;
@@ -724,6 +730,7 @@ static void OpenCommit(const std::string& hash, const std::string& subj) {
 }
 
 // ---------------------------------------------------------------- 行の組み立て
+static void UpdateSaveBtn();
 static UIElement DiffRow(int i) {
   const auto& l = G.diffLines[(size_t)i];
   Ctl::Grid g;
@@ -759,6 +766,40 @@ static UIElement DiffRow(int i) {
   }
   std::string prefix = l.type == '+' ? "+ " : l.type == '-' ? "- " : "  ";
   bool plain = l.type == '@' || l.type == 'h';
+  // 作業ツリーのファイルの、追加行・文脈行は、その場で書き換えられる（保存は Ctrl+S）
+  if (G.editable && !plain && l.type != '-' && l.newNo > 0) {
+    Ctl::TextBlock pre = TB(W(prefix), 13, false);
+    pre.FontFamily(mono);
+    pre.VerticalAlignment(VerticalAlignment::Center);
+    Ctl::TextBox tb;
+    int no = l.newNo;
+    std::string orig = l.text;
+    auto it = G.pend.find(no);
+    tb.Text(W(it != G.pend.end() ? it->second : orig));
+    tb.FontFamily(mono);
+    tb.FontSize(13);
+    tb.MinHeight(0);
+    tb.Padding(ThicknessHelper::FromLengths(2, 1, 2, 1));
+    tb.BorderThickness(ThicknessHelper::FromUniformLength(0));
+    tb.Background(Argb(0, 0, 0, 0));
+    tb.IsSpellCheckEnabled(false);
+    tb.AcceptsReturn(false);
+    for (auto key : {L"TextControlBackgroundFocused", L"TextControlBackgroundPointerOver", L"TextControlBackground"})
+      tb.Resources().Insert(box_value(key), Media::SolidColorBrush(Argb(0, 0, 0, 0)));
+    tb.TextChanged([no, orig](auto&& sender, auto&&) {
+      std::string now = kgit::ToUtf8(std::wstring(sender.template as<Ctl::TextBox>().Text()));
+      if (now == orig) G.pend.erase(no); else G.pend[no] = now;
+      UpdateSaveBtn();
+    });
+    Ctl::StackPanel row;
+    row.Orientation(Ctl::Orientation::Horizontal);
+    row.Children().Append(pre);
+    row.Children().Append(tb);
+    Ctl::Grid::SetColumn(row, 2);
+    g.Children().Append(row);
+    if (l.type == '+') g.Background(Argb(46, 60, 190, 80));
+    return g;
+  }
   auto t = TB(W(plain ? l.text : prefix + l.text), 13, l.type == '@');
   t.FontFamily(mono);
   t.TextTrimming(TextTrimming::None);
@@ -1202,6 +1243,7 @@ static void BuildRepoMenu() {
       else { G.data = RepoData(); ++G.gen; G.loaded = false; Refresh(); }
     }, L""));
   }
+  m.Placement(Ctl::Primitives::FlyoutPlacementMode::BottomEdgeAlignedLeft);  // 下に開く
   G.repoBtn.Flyout(m);
 }
 
@@ -1274,6 +1316,7 @@ static void BuildBranchMenu() {
   m.Items().Append(MenuItem(L"タグを付ける…", [] {
     InputDialog(L"タグを付ける", L"タグの名前", L"v1.0.0", L"付ける", [](std::string n) { RunOp("タグを付ける", {{"tag", n}}); });
   }, L""));
+  m.Placement(Ctl::Primitives::FlyoutPlacementMode::BottomEdgeAlignedLeft);  // 下に開く
   G.branchBtn.Flyout(m);
 }
 
@@ -1418,6 +1461,7 @@ static void BuildMoreMenu() {
   m.Items().Append(MenuItem(L"文字コード・改行をそろえる（.editorconfig）…", [] { EncodingDialog(); }, L""));
   m.Items().Append(Ctl::MenuFlyoutSeparator());
   m.Items().Append(MenuItem(L"実行した git のログ", [] { ShowLog(); }, L""));
+  m.Placement(Ctl::Primitives::FlyoutPlacementMode::BottomEdgeAlignedLeft);  // 下に開く
   G.moreBtn.Flyout(m);
 }
 
@@ -1758,11 +1802,12 @@ static void SetPane(int mode) {
   G.editor.Visibility(edit ? Visibility::Visible : Visibility::Collapsed);
   G.wsBtn.Visibility(diff ? Visibility::Visible : Visibility::Collapsed);
   G.editBtn.Visibility(diff && G.editable ? Visibility::Visible : Visibility::Collapsed);
-  G.saveBtn.Visibility(edit ? Visibility::Visible : Visibility::Collapsed);
+  G.saveBtn.Visibility(edit || (diff && !G.pend.empty()) ? Visibility::Visible : Visibility::Collapsed);
   G.closeEditBtn.Visibility(edit ? Visibility::Visible : Visibility::Collapsed);
 }
 
 static void LeaveSpecial() { SetPane(0); }
+static void UpdateSaveBtn() { G.saveBtn.Visibility(G.paneMode == 2 || (G.paneMode == 0 && !G.pend.empty()) ? Visibility::Visible : Visibility::Collapsed); }
 
 static void OpenEditor() {
   if (G.cur < 0 || G.selPath.empty() || !G.editable) return;
@@ -1789,7 +1834,41 @@ static void OpenEditor() {
      });
 }
 
+// 差分の上で書き換えた行を、ファイルに書き戻す（行数は変わらない。改行・BOM は、元のまま）
+static bool SaveInlineNow() {
+  if (G.pend.empty() || G.pendPath.empty()) return true;
+  std::wstring full = FullPath(G.pendPath);
+  std::string text;
+  bool bom = false;
+  if (ReadUtf8File(full, text, bom) != 0) return false;
+  std::string out;
+  size_t pos = 0;
+  int no = 1;
+  while (pos < text.size()) {
+    size_t e = text.find('\n', pos);
+    size_t end = e == std::string::npos ? text.size() : e;
+    size_t cr = (end > pos && text[end - 1] == '\n') ? 1 : 0;
+    auto it = G.pend.find(no);
+    if (it != G.pend.end()) out += it->second; else out.append(text, pos, end - cr - pos);
+    out.append(text, end - cr, (e == std::string::npos ? end : e + 1) - (end - cr));
+    pos = e == std::string::npos ? text.size() : e + 1;
+    ++no;
+  }
+  if (bom) out = "ï»¿" + out;
+  if (!WriteFileBytes(full, out)) return false;
+  G.pend.clear();
+  return true;
+}
+
 static void SaveEditor() {
+  if (G.paneMode == 0 && !G.pend.empty()) {
+    if (!SaveInlineNow()) { Message("保存できませんでした", "ファイルを書き込めませんでした。別のアプリで開いていないか確かめてください。"); return; }
+    SetStatus("保存しました");
+    UpdateSaveBtn();
+    if (G.lastDiff) G.lastDiff();
+    LoadCur(true);
+    return;
+  }
   if (G.paneMode != 2 || G.selPath.empty()) return;
   std::wstring full = FullPath(G.selPath);
   std::string bytes = FromUi(std::wstring(G.editBox.Text()), G.editEol, true);
@@ -2176,9 +2255,9 @@ static Ctl::Grid BuildUi() {
   bar.Children().Append(settings);
   Ctl::Grid::SetRow(bar, 0);
   root.Children().Append(bar);
-  G.repoBtn.Click([](auto&&, auto&&) { BuildRepoMenu(); G.repoBtn.Flyout().ShowAt(G.repoBtn); });
-  G.moreBtn.Click([](auto&&, auto&&) { BuildMoreMenu(); G.moreBtn.Flyout().ShowAt(G.moreBtn); });
-  G.branchBtn.Click([](auto&&, auto&&) { BuildBranchMenu(); G.branchBtn.Flyout().ShowAt(G.branchBtn); });
+  G.repoBtn.Click([](auto&&, auto&&) { BuildRepoMenu(); { Ctl::Primitives::FlyoutShowOptions o; o.Placement(Ctl::Primitives::FlyoutPlacementMode::BottomEdgeAlignedLeft); G.repoBtn.Flyout().ShowAt(G.repoBtn, o); } });
+  G.moreBtn.Click([](auto&&, auto&&) { BuildMoreMenu(); { Ctl::Primitives::FlyoutShowOptions o; o.Placement(Ctl::Primitives::FlyoutPlacementMode::BottomEdgeAlignedLeft); G.moreBtn.Flyout().ShowAt(G.moreBtn, o); } });
+  G.branchBtn.Click([](auto&&, auto&&) { BuildBranchMenu(); { Ctl::Primitives::FlyoutShowOptions o; o.Placement(Ctl::Primitives::FlyoutPlacementMode::BottomEdgeAlignedLeft); G.branchBtn.Flyout().ShowAt(G.branchBtn, o); } });
 
   // ---- 本体（左：変更/履歴、右：差分）
   Ctl::Grid body;
@@ -2482,7 +2561,7 @@ static Ctl::Grid BuildUi() {
   using winrt::Windows::System::VirtualKeyModifiers;
   Accel(root, VirtualKey::Enter, VirtualKeyModifiers::Control, [] { DoCommit(false); });
   Accel(root, VirtualKey::F5, VirtualKeyModifiers::None, [] { LoadCur(true); });
-  Accel(root, VirtualKey::S, VirtualKeyModifiers::Control, [] { if (G.paneMode == 2) SaveEditor(); });
+  Accel(root, VirtualKey::S, VirtualKeyModifiers::Control, [] { if (G.paneMode == 2 || (G.paneMode == 0 && !G.pend.empty())) SaveEditor(); });
   Accel(root, VirtualKey::O, VirtualKeyModifiers::Control, [] { std::string d = PickFolder(); if (!d.empty()) AddRepo(d); });
   Accel(root, VirtualKey::F, VirtualKeyModifiers::Control, [] {
     uint32_t i = 0;
