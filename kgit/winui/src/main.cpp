@@ -389,10 +389,11 @@ struct VList {
   std::function<UIElement(int)> make;
   std::function<void(int)> onSelect;
   bool suppress = false;
-  void Init(Style itemStyle, bool selectable = false) {
+  void Init(Style itemStyle, bool selectable = false, bool multi = false) {
     lv = Ctl::ListView();
-    lv.SelectionMode(selectable ? Ctl::ListViewSelectionMode::Single : Ctl::ListViewSelectionMode::None);
+    lv.SelectionMode(selectable ? (multi ? Ctl::ListViewSelectionMode::Extended : Ctl::ListViewSelectionMode::Single) : Ctl::ListViewSelectionMode::None);
     if (selectable) lv.SelectionChanged([this](auto&&, auto&&) {
+      if (lv.SelectedItems().Size() > 1) return;  // Shift で範囲を選んでいる間は 差分を開き直さない
       int i = lv.SelectedIndex();
       if (!suppress && i >= 0 && onSelect) onSelect(i);
     });
@@ -1787,7 +1788,38 @@ static void OpenInVS(const std::string& rel) {
   ShellExecuteW(nullptr, L"open", exe.c_str(), (L"/Edit \"" + FileOf(rel) + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
 }
 
-static void FillChangeMenu(Ctl::MenuFlyout m, const FileChange& f) {
+// Shift で選んだ複数の変更を、まとめて破棄する（追跡中は HEAD に戻し 新しいファイルは消す）
+static void DiscardMany(const std::vector<FileChange>& fs) {
+  std::vector<std::string> tracked, fresh;
+  for (const auto& x : fs) (x.untracked() ? fresh : tracked).push_back(x.path);
+  std::string body = std::to_string(fs.size()) + " 件の変更を捨てます。";
+  if (!fresh.empty()) body += "\n新しいファイル " + std::to_string(fresh.size()) + " 件は 消えます。";
+  body += "\n元に戻せません。";
+  Confirm("選んだ変更を破棄", body, "すべて破棄する", [tracked, fresh] {
+    std::vector<std::vector<std::string>> ops;
+    if (!tracked.empty()) { std::vector<std::string> a = {"restore", "--source=HEAD", "--staged", "--worktree", "--"}; a.insert(a.end(), tracked.begin(), tracked.end()); ops.push_back(a); }
+    if (!fresh.empty()) { std::vector<std::string> a = {"clean", "-f", "-d", "--"}; a.insert(a.end(), fresh.begin(), fresh.end()); ops.push_back(a); }
+    RunOp("変更を破棄", ops);
+  });
+}
+
+static void FillChangeMenu(Ctl::MenuFlyout m, const FileChange& f, int row = -1) {
+  if (row >= 0 && g_changes.lv.SelectedItems().Size() > 1) {  // 複数を選んだ行の上で 右クリックしたとき
+    std::vector<FileChange> sel;
+    bool inSel = false;
+    for (auto it : g_changes.lv.SelectedItems()) {
+      int k = unbox_value<int>(it);
+      if (k == row) inSel = true;
+      if (k >= 0 && k < (int)G.cIdx.size() && G.cIdx[(size_t)k] >= 0) {
+        const auto& x = G.data.status.files[(size_t)G.cIdx[(size_t)k]];
+        if (!x.conflicted) sel.push_back(x);
+      }
+    }
+    if (inSel && sel.size() > 1) {
+      m.Items().Append(MenuItem(W("選んだ " + std::to_string(sel.size()) + " 件の変更を破棄…"), [sel] { DiscardMany(sel); }, L""));
+      return;
+    }
+  }
   bool untr = f.untracked();
   if (f.conflicted) {
     m.Items().Append(MenuItem(L"手元の版を使う（ours）", [f] { RunOp("手元の版を採用", {{"checkout", "--ours", "--", f.path}, {"add", "--", f.path}}); }, L""));
@@ -1924,7 +1956,11 @@ static UIElement ChangeRow(int i) {
   }
 
   Ctl::MenuFlyout m;
-  LazyMenu(m, [f](Ctl::MenuFlyout mm) { FillChangeMenu(mm, f); });
+  m.Opening([f, i](winrt::Windows::Foundation::IInspectable const& sd, auto&&) {  // 選択の状態で 中身が変わるので 毎回作り直す
+    auto mm = sd.as<Ctl::MenuFlyout>();
+    mm.Items().Clear();
+    FillChangeMenu(mm, f, i);
+  });
   g.ContextFlyout(m);
   g.Background(Argb(1, 0, 0, 0));  // 透明な所も、押せるようにする
   if (!f.path.empty() && f.path.back() != '/') g.DoubleTapped([path](auto&&, auto&&) { OpenInVSCode(path); });  // 既定は VS Code
@@ -4177,7 +4213,7 @@ static Ctl::Grid BuildUi() {
   Ctl::Grid::SetRow(G.banner, 1);
   left.Children().Append(G.banner);
 
-  g_changes.Init(CompactItemStyle(0, 8), true);
+  g_changes.Init(CompactItemStyle(0, 8), true, true);
   g_changes.make = ChangeRow;
   g_changes.onSelect = [](int i) {
     if (i >= (int)G.cIdx.size() || G.cIdx[(size_t)i] < 0) return;

@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>K-Translation</title>
+<style>
+  :root {
+    --bg: #ffffff; --card: #f6f6fb; --text: #1c1b29; --sub: #6b6a80; --line: #e2e1ee;
+    --accent: #6366f1; --accent2: #a855f7; --ok: #16a34a; --err: #dc2626;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #17161f; --card: #201f2b; --text: #ecebf7; --sub: #9b9ab3; --line: #33324a; }
+  }
+  * { box-sizing: border-box; }
+  body { width: 340px; margin: 0; background: var(--bg); color: var(--text); font: 13px/1.5 system-ui, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 10px; padding: 12px 14px;
+           background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; }
+  header img { width: 28px; height: 28px; border-radius: 7px; box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
+  header b { font-size: 15px; letter-spacing: .02em; }
+  header span { margin-left: auto; font-size: 11px; opacity: .85; }
+  main { padding: 12px 14px 14px; }
+  label.f { display: block; margin: 10px 0 4px; font-size: 12px; font-weight: 600; color: var(--sub); }
+  label.f:first-child { margin-top: 0; }
+  select, input[type=password], input[type=text] {
+    width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line);
+    background: var(--card); color: var(--text); font-size: 13px; outline: none; }
+  select:focus, input:focus, textarea:focus { border-color: var(--accent); }
+  textarea { width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--card); color: var(--text);
+             font: 12px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; outline: none; resize: vertical; }
+  .hint { margin-top: 4px; font-size: 11px; color: var(--sub); }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+  .seg button { padding: 6px; border: 0; border-radius: 7px; background: transparent; color: var(--sub); cursor: pointer; font-size: 13px; }
+  .seg button.on { background: var(--bg); color: var(--accent); font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding: 9px 11px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
+  .row small { display: block; color: var(--sub); font-size: 11px; }
+  .sw { position: relative; width: 38px; height: 22px; flex: none; }
+  .sw input { opacity: 0; width: 100%; height: 100%; margin: 0; position: absolute; cursor: pointer; z-index: 1; }
+  .sw i { position: absolute; inset: 0; border-radius: 999px; background: var(--line); transition: .15s; }
+  .sw i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: .15s; }
+  .sw input:checked + i { background: var(--accent); }
+  .sw input:checked + i::after { transform: translateX(16px); }
+  .sw input:disabled + i { opacity: .4; }
+  button.btn { width: 100%; margin-top: 10px; padding: 9px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; border: 0; }
+  #go { color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+  #undo, #pdf { background: var(--card); color: var(--text); border: 1px solid var(--line); font-weight: 600; }
+  #go:disabled { opacity: .6; cursor: default; }
+  #msg { min-height: 1.4em; margin-top: 8px; font-size: 12px; color: var(--sub); }
+  #msg.err { color: var(--err); } #msg.ok { color: var(--ok); }
+  details { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+  summary { cursor: pointer; font-weight: 700; font-size: 12px; color: var(--sub); }
+  .keyrow { display: flex; align-items: center; justify-content: space-between; margin: 10px 0 4px; }
+  .keyrow label { font-size: 12px; font-weight: 600; color: var(--sub); }
+  #help { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--accent); background: transparent; color: var(--accent);
+          font: 700 13px/1 system-ui; cursor: pointer; }
+  #help.on { background: var(--accent); color: #fff; }
+  #guide { display: none; margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); font-size: 12px; }
+  #guide.show { display: block; }
+  #guide h4 { margin: 0 0 6px; font-size: 12px; }
+  #guide ol { margin: 0 0 8px; padding-left: 18px; }
+  #guide li { margin: 3px 0; }
+  #guide .note { color: var(--sub); font-size: 11px; margin: 6px 0 8px; }
+  #guide button { width: 100%; padding: 7px; border-radius: 8px; border: 0; cursor: pointer; font-weight: 700; color: #fff;
+                  background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+  #usage { margin-top: 10px; padding: 9px 11px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); font-size: 11px; color: var(--sub); }
+  #usage .uTitle { margin-bottom: 6px; font-weight: 700; }
+  #usage .bar { height: 6px; margin-bottom: 6px; border-radius: 999px; background: var(--line); overflow: hidden; }
+  #usage .bar i { display: block; width: 0; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .3s; }
+  #usage .bar i.hot { background: var(--err); }
+  #usage .warn { margin-top: 4px; color: var(--err); font-weight: 600; }
+  #usage .lnk { margin-top: 4px; padding: 0; border: 0; background: none; color: var(--accent); font-size: 11px; cursor: pointer; text-decoration: underline; }
+  #stats { margin-top: 8px; font-size: 11px; color: var(--sub); }
+  #clear { margin-top: 4px; padding: 0; border: 0; background: none; color: var(--accent); font-size: 11px; cursor: pointer; text-decoration: underline; }
+</style>
+</head>
+<body>
+  <header>
+    <img src="icons/icon48.png" alt="K">
+    <b>K-Translation</b>
+    <span>Claude / ChatGPT / Gemini</span>
+  </header>
+  <main>
+    <label class="f" for="lang">翻訳先の言語</label>
+    <select id="lang">
+      <option>日本語</option><option>English</option><option>简体中文</option><option>繁體中文</option>
+      <option>한국어</option><option>Español</option><option>Français</option><option>Deutsch</option>
+      <option>Português</option><option>Italiano</option><option>Русский</option><option>Tiếng Việt</option>
+      <option>ไทย</option><option>Bahasa Indonesia</option><option>العربية</option>
+    </select>
+
+    <label class="f">表示</label>
+    <div class="seg" id="mode">
+      <button data-mode="replace">置換表示</button>
+      <button data-mode="bilingual">併記表示</button>
+    </div>
+
+    <div class="row">
+      <div>このサイトを常に翻訳<small id="host">このサイトに記憶されます</small></div>
+      <label class="sw"><input type="checkbox" id="auto"><i></i></label>
+    </div>
+
+    <button class="btn" id="go">このページを翻訳</button>
+    <button class="btn" id="undo">原文に戻す</button>
+    <button class="btn" id="pdf">📄 PDFをK-Translationビューアで開く</button>
+    <div id="msg"></div>
+
+    <details id="settings">
+      <summary>⚙ API設定</summary>
+
+      <label class="f" for="provider" style="margin-top:10px">AIサービス</label>
+      <select id="provider">
+        <option value="gemini">Gemini（Google）</option>
+        <option value="anthropic">Claude（Anthropic）</option>
+        <option value="openai">ChatGPT（OpenAI）</option>
+      </select>
+
+      <div class="keyrow">
+        <label for="key">APIキー</label>
+        <button id="help" type="button" title="APIキーの取得方法" aria-label="APIキーの取得方法を表示">?</button>
+      </div>
+      <input id="key" type="password" autocomplete="off" spellcheck="false">
+
+      <div id="guide">
+        <h4 id="guideTitle"></h4>
+        <ol id="guideSteps"></ol>
+        <div class="note" id="guideNote"></div>
+        <button id="openKeyPage" type="button">キー取得ページを開く</button>
+      </div>
+
+      <label class="f" for="model">モデル</label>
+      <select id="model"></select>
+
+      <label class="f" for="glossary">用語集（1行に「原語 = 訳語」）</label>
+      <textarea id="glossary" rows="4" spellcheck="false" placeholder="heap = ヒープ&#10;segment = セグメント&#10;# 行頭に # でコメント"></textarea>
+      <div class="hint">ページに出てくる語だけをAIに伝えるので、費用はほぼ増えません。変更すると、以前の訳は使わず訳し直します。</div>
+
+      <div id="usage">
+        <div class="uTitle">使用量（翻訳の呼び出し・直近1分）</div>
+        <div class="bar"><i id="tokBar"></i></div>
+        <div id="tokText"></div>
+        <div id="reqText"></div>
+        <div id="limitWarn" class="warn"></div>
+        <div id="limNote"></div>
+        <button id="limDocs" class="lnk" type="button">Gemini の公式の制限表を開く</button>
+      </div>
+
+      <div id="stats"></div>
+      <button id="clear" type="button">キャッシュと統計を消去</button>
+    </details>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>
