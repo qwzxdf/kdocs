@@ -45,6 +45,7 @@ Name: "desktopicon"; Description: "デスクトップにショートカットを
 Source: "install_runtime.ps1"; DestDir: "{tmp}\war"; DestName: "install.ps1"; Flags: deleteafterinstall
 Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "{#AppExe}"; Flags: ignoreversion
 Source: "{#BootDll}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\winui\guide\*.png"; DestDir: "{app}\guide"; Flags: ignoreversion
 ; Windows App Runtime 1.8（WinUI 3 の実行に必要）。入っていなければ ユーザー単位で入れる
 Source: "{#Msix}\*.msix"; DestDir: "{tmp}\war"; Flags: deleteafterinstall
 
