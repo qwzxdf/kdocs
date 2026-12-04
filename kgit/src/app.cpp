@@ -1,5 +1,6 @@
 #include <windows.h>
 
+#include <shellapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
 
@@ -403,6 +404,106 @@ void AfterOp(const OpResult& r, const std::string& label) {
 void Confirm(PendingOp op) {
   S.pending = std::move(op);
   S.openConfirm = true;
+}
+
+// ------------------------------------------------------------ .gitignore
+
+// 行を足す。すでに同じ行があれば、足さずに false を返す。
+static bool AppendGitignore(const std::string& pattern) {
+  std::wstring path = ToWide(CurrentPath()) + L"\\.gitignore";
+  std::string text;
+  {
+    std::ifstream in(path, std::ios::binary);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    text = ss.str();
+  }
+  std::string eol = text.find("\r\n") != std::string::npos ? "\r\n" : "\n";
+  size_t pos = 0;
+  while (pos <= text.size()) {
+    size_t e = text.find('\n', pos);
+    std::string line = text.substr(pos, e == std::string::npos ? std::string::npos : e - pos);
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (line == pattern) return false;
+    if (e == std::string::npos) break;
+    pos = e + 1;
+  }
+  std::ofstream out(path, std::ios::binary | std::ios::app);
+  if (!text.empty() && text.back() != '\n') out << eol;
+  out << pattern << eol;
+  return true;
+}
+
+// pattern を .gitignore に足す。tracked なら、すでに追跡されているファイルを探して、追跡をやめるか聞く。
+// pathspec は、git に渡す対象（ファイル、フォルダー、"*.ext"）。
+void IgnorePattern(const std::string& pattern, const std::string& pathspec, bool tracked) {
+  bool added = AppendGitignore(pattern);
+  SetStatus(added ? "「" + pattern + "」を .gitignore に足しました" : "「" + pattern + "」は、すでに .gitignore にあります");
+  if (!tracked) { Reload(true); return; }
+  int gen = S.gen;
+  std::wstring path = CurrentWPath();
+  auto res = std::make_shared<GitResult>();
+  Async([=] { *res = RunGit(path, {"ls-files", "-z", "--", pathspec}); },
+        [=] {
+          if (gen != S.gen) return;
+          std::vector<std::string> files;
+          std::string cur;
+          for (char c : res->out) {
+            if (c == '\0') { if (!cur.empty()) files.push_back(cur); cur.clear(); }
+            else cur += c;
+          }
+          if (files.empty()) { Reload(true); return; }
+          PendingOp op;
+          op.title = "追跡をやめる";
+          op.helpKey = "ignore";
+          op.detail = "「" + pattern + "」を .gitignore に足しました。\nでも、すでに追跡されている " + std::to_string(files.size()) +
+                      " 件のファイルは、.gitignore だけでは外れません。\nGit の管理から外します（ファイルは手元に残ります）。\n\n";
+          for (size_t i = 0; i < files.size() && i < 8; ++i) op.detail += "  " + files[i] + "\n";
+          if (files.size() > 8) op.detail += "  …ほか " + std::to_string(files.size() - 8) + " 件\n";
+          op.cmds = {{"rm", "-r", "--cached", "--ignore-unmatch", "--", pathspec}};
+          op.okLabel = "追跡をやめる";
+          Confirm(std::move(op));
+          Reload(true);
+        });
+}
+
+// .gitignore に合っているのに追跡されているファイルを、全部探して、追跡をやめるか聞く。
+void ApplyIgnoreToTracked() {
+  if (S.cur < 0) return;
+  int gen = S.gen;
+  std::wstring path = CurrentWPath();
+  auto res = std::make_shared<GitResult>();
+  Async([=] { *res = RunGit(path, {"ls-files", "-z", "-c", "-i", "--exclude-standard"}); },
+        [=] {
+          if (gen != S.gen) return;
+          std::vector<std::string> files;
+          std::string cur;
+          for (char c : res->out) {
+            if (c == '\0') { if (!cur.empty()) files.push_back(cur); cur.clear(); }
+            else cur += c;
+          }
+          if (files.empty()) { SetStatus(".gitignore に合うのに追跡されているファイルは、ありません"); return; }
+          PendingOp op;
+          op.title = "ignore を反映する（追跡をやめる）";
+          op.helpKey = "ignore";
+          op.detail = ".gitignore に合うのに、まだ追跡されているファイルが " + std::to_string(files.size()) +
+                      " 件あります。\nGit の管理から外します（ファイルは手元に残ります）。\n\n";
+          for (size_t i = 0; i < files.size() && i < 8; ++i) op.detail += "  " + files[i] + "\n";
+          if (files.size() > 8) op.detail += "  …ほか " + std::to_string(files.size() - 8) + " 件\n";
+          Cmd c = {"rm", "-r", "--cached", "--ignore-unmatch", "--"};
+          for (const auto& f : files) c.push_back(f);
+          op.cmds = {c};
+          op.okLabel = "追跡をやめる";
+          Confirm(std::move(op));
+        });
+}
+
+void OpenGitignore() {
+  std::wstring p = ToWide(CurrentPath()) + L"\\.gitignore";
+  if (GetFileAttributesW(p.c_str()) == INVALID_FILE_ATTRIBUTES) {
+    std::ofstream(p, std::ios::binary).put('\n');
+  }
+  ShellExecuteW(S.hwnd, L"open", p.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
 void DoFetch() { RunOp("Fetch", {{"fetch", "--all", "--prune"}}); }

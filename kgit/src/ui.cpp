@@ -689,6 +689,35 @@ static void ChangeRow(const FileChange& f) {
     if (ImGui::MenuItem("エディターで開く")) OpenInShell(f.path);
     if (ImGui::MenuItem("エクスプローラーで表示")) RevealInExplorer(f.path);
     if (ImGui::MenuItem("パスをコピー")) CopyText(f.path);
+    ImGui::Separator();
+    {
+      size_t sl = f.path.find_last_of('/', f.path.size() > 1 ? f.path.size() - 2 : 0);
+      bool isDir = !f.path.empty() && f.path.back() == '/';
+      std::string clean = isDir ? f.path.substr(0, f.path.size() - 1) : f.path;
+      std::string name = clean.substr(clean.find_last_of('/') == std::string::npos ? 0 : clean.find_last_of('/') + 1);
+      size_t dot = name.find_last_of('.');
+      std::string ext = (dot == std::string::npos || dot == 0) ? std::string() : name.substr(dot);
+      size_t ds = clean.find_last_of('/');
+      std::string dir = ds == std::string::npos ? std::string() : clean.substr(0, ds);
+      (void)sl;
+      bool tr = !f.untracked();
+      if (ImGui::BeginMenu("ignore（管理に入れない）")) {
+        if (ImGui::MenuItem(isDir ? "このフォルダーを ignore する" : "このファイルを ignore する"))
+          IgnorePattern("/" + clean + (isDir ? "/" : ""), clean, tr);
+        if (!isDir && !ext.empty() && ImGui::MenuItem(("拡張子 *" + ext + " のファイルを、すべて ignore する").c_str()))
+          IgnorePattern("*" + ext, "*" + ext, tr);
+        if (!dir.empty() && ImGui::MenuItem(("フォルダー " + dir + "/ ごと ignore する").c_str()))
+          IgnorePattern("/" + dir + "/", dir, tr);
+        if (!isDir && ImGui::MenuItem(("同じ名前（" + name + "）を、どこでも ignore する").c_str()))
+          IgnorePattern(name, ":(glob)**/" + name, tr);
+        ImGui::Separator();
+        if (ImGui::MenuItem(".gitignore に合うのに追跡中のファイルを、外す…")) ApplyIgnoreToTracked();
+        if (ImGui::MenuItem(".gitignore を開く")) OpenGitignore();
+        ImGui::EndMenu();
+      }
+      if (tr && ImGui::MenuItem("追跡をやめる（ファイルは残す）…"))
+        Confirm(MakeOp("追跡をやめる", "ignore", "「" + f.path + "」を Git の管理から外します。\nファイルは手元に残ります。", {{"rm", "-r", "--cached", "--", clean}}, false, "追跡をやめる"));
+    }
     ImGui::EndPopup();
   }
   ImDrawList* dl = ImGui::GetWindowDrawList();

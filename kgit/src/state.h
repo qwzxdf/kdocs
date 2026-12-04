@@ -178,6 +178,9 @@ void RunOp(const std::string& label, std::vector<Cmd> cmds, bool full = true, bo
            std::function<void(const OpResult&)> after = {});
 void AfterOp(const OpResult& r, const std::string& label);
 void Confirm(PendingOp op);
+void IgnorePattern(const std::string& pattern, const std::string& pathspec, bool tracked);
+void ApplyIgnoreToTracked();
+void OpenGitignore();
 void DoFetch();
 void DoPull();
 void DoPush();
