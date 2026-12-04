@@ -123,8 +123,8 @@ static int RunAuto(HINSTANCE hi) {
   HWND h = CreateWindowExW(WS_EX_TOOLWINDOW, wc.lpszClassName, L"KGit", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, hi, nullptr);
 
   std::string text;
-  if (sum.updated > 0) text += std::to_string(sum.updated) + " 件のリポジトリを、最新にしました。\n";
-  if (sum.failed > 0) text += std::to_string(sum.failed) + " 件で、うまくいきませんでした。\n";
+  if (sum.updated > 0) text += std::to_string(sum.updated) + " 件のリポジトリを 最新にしました。\n";
+  if (sum.failed > 0) text += std::to_string(sum.failed) + " 件で うまくいきませんでした。\n";
   int shown = 0;
   for (const auto& l : sum.lines) {
     if (l.find("最新です") != std::string::npos || l.find("Fetch だけ") != std::string::npos) continue;

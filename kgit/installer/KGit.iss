@@ -37,15 +37,15 @@ Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-; 既定でオン（unchecked を付けない）。Windows 起動のたびに、裏で Fetch と Pull をして、更新があれば通知する
-Name: "startup"; Description: "PC の起動時に、KGit を自動で起動する（起動時の自動 Fetch / Pull ができます。更新があれば通知します）"; GroupDescription: "起動時の自動同期:"
+; 既定でオン（unchecked を付けない）。Windows 起動のたびに 裏で Fetch と Pull をして 更新があれば通知する
+Name: "startup"; Description: "PC の起動時に KGit を自動で起動する（起動時の自動 Fetch / Pull ができます。更新があれば通知します）"; GroupDescription: "起動時の自動同期:"
 Name: "desktopicon"; Description: "デスクトップにショートカットを作る"; GroupDescription: "ショートカット:"; Flags: unchecked
 
 [Files]
 Source: "install_runtime.ps1"; DestDir: "{tmp}\war"; DestName: "install.ps1"; Flags: deleteafterinstall
 Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "{#AppExe}"; Flags: ignoreversion
 Source: "{#BootDll}"; DestDir: "{app}"; Flags: ignoreversion
-; Windows App Runtime 1.8（WinUI 3 の実行に必要）。入っていなければ、ユーザー単位で入れる
+; Windows App Runtime 1.8（WinUI 3 の実行に必要）。入っていなければ ユーザー単位で入れる
 Source: "{#Msix}\*.msix"; DestDir: "{tmp}\war"; Flags: deleteafterinstall
 
 [Icons]
@@ -53,9 +53,9 @@ Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Registry]
-; アプリの設定画面と同じ場所・同じ名前（Run の KGit）。窓は出さず、--auto で同期だけをする
+; アプリの設定画面と同じ場所・同じ名前（Run の KGit）。窓は出さず --auto で同期だけをする
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "KGit"; ValueData: """{app}\{#AppExe}"" --auto"; Flags: uninsdeletevalue; Tasks: startup
-; 入れ直しでチェックを外したときは、前の登録を消す
+; 入れ直しでチェックを外したときは 前の登録を消す
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "KGit"; Flags: deletevalue; Tasks: not startup
 
 [Run]

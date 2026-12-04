@@ -161,29 +161,29 @@ void SetStatus(const std::string& text, bool err) {
 
 static std::string Hint(const std::string& e) {
   if (Contains(e, "would be overwritten"))
-    return "作業中の変更が上書きされてしまうので、Git が止めました。先にコミットするか、スタッシュ（一時退避）をしてください。";
+    return "作業中の変更が上書きされてしまうので Git が止めました。先にコミットするか スタッシュ（一時退避）をしてください。";
   if (Contains(e, "Authentication failed") || Contains(e, "could not read Username") || Contains(e, "Permission denied") ||
       Contains(e, "403"))
-    return "認証に失敗しました。Git Credential Manager などでサインインできているか、リポジトリへの書き込み権限があるかを確認してください。";
+    return "認証に失敗しました。Git Credential Manager などでサインインできているか リポジトリへの書き込み権限があるかを確認してください。";
   if (Contains(e, "Could not resolve host") || Contains(e, "unable to access") || Contains(e, "Connection timed out"))
-    return "ネットワークにつながっていないか、リモートの URL が違います。";
+    return "ネットワークにつながっていないか リモートの URL が違います。";
   if (Contains(e, "Please tell me who you are") || Contains(e, "unable to auto-detect email"))
-    return "コミットに使う名前とメールアドレスが未設定です。ログの欄の下の「コマンドを実行」から、git config --global user.name \"名前\" と git config --global user.email \"メール\" を実行してください。";
+    return "コミットに使う名前とメールアドレスが未設定です。ログの欄の下の「コマンドを実行」から git config --global user.name \"名前\" と git config --global user.email \"メール\" を実行してください。";
   if (Contains(e, "nothing to commit")) return "コミットする変更がありません。";
   if (Contains(e, "already exists")) return "同じ名前のものがすでにあります。";
   if (Contains(e, "not fully merged"))
-    return "このブランチは、まだマージされていないコミットを持っています。消すと、そのコミットが見つからなくなります。";
+    return "このブランチは まだマージされていないコミットを持っています。消すと そのコミットが見つからなくなります。";
   if (Contains(e, "no upstream") || Contains(e, "has no upstream"))
-    return "このブランチには、送り先（追跡先）が決まっていません。Push を押すと、送り先も一緒に設定します。";
+    return "このブランチには 送り先（追跡先）が決まっていません。Push を押すと 送り先も一緒に設定します。";
   if (Contains(e, "index.lock"))
-    return "別の Git の処理が動いているか、前回の処理が途中で止まっています。他のアプリを閉じても消えなければ、.git/index.lock を消してください。";
+    return "別の Git の処理が動いているか 前回の処理が途中で止まっています。他のアプリを閉じても消えなければ .git/index.lock を消してください。";
   return {};
 }
 
 void ShowError(const std::string& title, const GitResult& r) {
   S.errorTitle = title;
   std::string t = Trim(r.err.empty() ? r.out : r.err);
-  S.errorText = t.empty() ? "（git から、詳しいメッセージが返りませんでした）" : t;
+  S.errorText = t.empty() ? "（git から 詳しいメッセージが返りませんでした）" : t;
   S.errorHint = Hint(t);
   S.openError = true;
 }
@@ -233,7 +233,7 @@ static void BackgroundFetch() {
           S.log.push_back({"git fetch --all --prune（自動）", Trim(res->out + res->err), res->code});
           if (gen != S.gen) return;
           if (res->ok()) { S.lastFetch = (long long)time(nullptr); Reload(true); }
-          else SetStatus("自動の Fetch に失敗しました（オフラインか、認証が必要かもしれません）", true);
+          else SetStatus("自動の Fetch に失敗しました（オフラインか 認証が必要かもしれません）", true);
         });
 }
 
@@ -438,7 +438,7 @@ static bool AppendGitignore(const std::string& pattern) {
 // pathspec は、git に渡す対象（ファイル、フォルダー、"*.ext"）。
 void IgnorePattern(const std::string& pattern, const std::string& pathspec, bool tracked) {
   bool added = AppendGitignore(pattern);
-  SetStatus(added ? "「" + pattern + "」を .gitignore に足しました" : "「" + pattern + "」は、すでに .gitignore にあります");
+  SetStatus(added ? "「" + pattern + "」を .gitignore に足しました" : "「" + pattern + "」は すでに .gitignore にあります");
   if (!tracked) { Reload(true); return; }
   int gen = S.gen;
   std::wstring path = CurrentWPath();
@@ -456,8 +456,8 @@ void IgnorePattern(const std::string& pattern, const std::string& pathspec, bool
           PendingOp op;
           op.title = "追跡をやめる";
           op.helpKey = "ignore";
-          op.detail = "「" + pattern + "」を .gitignore に足しました。\nでも、すでに追跡されている " + std::to_string(files.size()) +
-                      " 件のファイルは、.gitignore だけでは外れません。\nGit の管理から外します（ファイルは手元に残ります）。\n\n";
+          op.detail = "「" + pattern + "」を .gitignore に足しました。\nでも すでに追跡されている " + std::to_string(files.size()) +
+                      " 件のファイルは .gitignore だけでは外れません。\nGit の管理から外します（ファイルは手元に残ります）。\n\n";
           for (size_t i = 0; i < files.size() && i < 8; ++i) op.detail += "  " + files[i] + "\n";
           if (files.size() > 8) op.detail += "  …ほか " + std::to_string(files.size() - 8) + " 件\n";
           op.cmds = {{"rm", "-r", "--cached", "--ignore-unmatch", "--", pathspec}};
@@ -482,11 +482,11 @@ void ApplyIgnoreToTracked() {
             if (c == '\0') { if (!cur.empty()) files.push_back(cur); cur.clear(); }
             else cur += c;
           }
-          if (files.empty()) { SetStatus(".gitignore に合うのに追跡されているファイルは、ありません"); return; }
+          if (files.empty()) { SetStatus(".gitignore に合うのに追跡されているファイルは ありません"); return; }
           PendingOp op;
           op.title = "ignore を反映する（追跡をやめる）";
           op.helpKey = "ignore";
-          op.detail = ".gitignore に合うのに、まだ追跡されているファイルが " + std::to_string(files.size()) +
+          op.detail = ".gitignore に合うのに まだ追跡されているファイルが " + std::to_string(files.size()) +
                       " 件あります。\nGit の管理から外します（ファイルは手元に残ります）。\n\n";
           for (size_t i = 0; i < files.size() && i < 8; ++i) op.detail += "  " + files[i] + "\n";
           if (files.size() > 8) op.detail += "  …ほか " + std::to_string(files.size() - 8) + " 件\n";
@@ -510,7 +510,7 @@ void DoFetch() { RunOp("Fetch", {{"fetch", "--all", "--prune"}}); }
 
 void DoPull() {
   if (S.data.status.upstream.empty()) {
-    ShowMessage("Pull できません", "このブランチには、取り込み元（追跡先）が決まっていません。\n先に Push すると、送り先が設定されます。");
+    ShowMessage("Pull できません", "このブランチには 取り込み元（追跡先）が決まっていません。\n先に Push すると 送り先が設定されます。");
     return;
   }
   Cmd c;
@@ -532,11 +532,11 @@ Cmd PushCmd() {
 
 void DoPush() {
   if (S.data.status.detached) {
-    ShowMessage("Push できません", "いまは、どのブランチにもいない状態（detached HEAD）です。\nブランチを作ってから Push してください。");
+    ShowMessage("Push できません", "いまは どのブランチにもいない状態（detached HEAD）です。\nブランチを作ってから Push してください。");
     return;
   }
   if (S.data.remotes.empty()) {
-    ShowMessage("Push できません", "このリポジトリには、リモート（送り先）が登録されていません。\ngit remote add origin <URL> で登録できます。");
+    ShowMessage("Push できません", "このリポジトリには リモート（送り先）が登録されていません。\ngit remote add origin <URL> で登録できます。");
     return;
   }
   RunOp("Push", {PushCmd()});
@@ -566,7 +566,7 @@ void DoCommit(bool andPush) {
   if (!sum.empty() && !body.empty()) { c.push_back("-m"); c.push_back(body); }
   cmds.push_back(c);
   if (andPush) {
-    if (S.data.remotes.empty()) { SetStatus("リモートが登録されていないので、Push はできません", true); return; }
+    if (S.data.remotes.empty()) { SetStatus("リモートが登録されていないので Push はできません", true); return; }
     cmds.push_back(PushCmd());
   }
   std::string label = andPush ? "コミットしてプッシュ" : "コミット";
@@ -627,7 +627,7 @@ void OpenDiff(const DiffRequest& req, const std::string& title) {
       [=] {
         const size_t kMax = 8000;
         if (req.kind == DiffRequest::Untracked && !req.path.empty() && req.path.back() == '/') {
-          lines->push_back({'h', 0, 0, "フォルダーです。中のファイルは、まだ Git の管理に入っていません。"});
+          lines->push_back({'h', 0, 0, "フォルダーです。中のファイルは まだ Git の管理に入っていません。"});
           return;
         }
         if (req.kind == DiffRequest::Untracked) {
@@ -662,7 +662,7 @@ void OpenDiff(const DiffRequest& req, const std::string& title) {
         if (!req.orig.empty()) c.push_back(req.orig);
         GitResult r = RunGit(path, c);
         *lines = ParseDiff(r.out, kMax);
-        if (lines->empty()) *note = r.ok() ? "差分がありません（中身は同じか、権限だけが変わっています）" : Trim(r.err);
+        if (lines->empty()) *note = r.ok() ? "差分がありません（中身は同じか 権限だけが変わっています）" : Trim(r.err);
       },
       [=] {
         if (g != S.diff.gen) return;
@@ -731,7 +731,7 @@ void ResolveRun(const std::string& label, std::vector<Cmd> cmds) {
     }
     bool push = !r.failedCmd.empty() && r.failedCmd[0] == "push";
     if (push && IsRejected(r.last)) {
-      S.rs.output += "（また拒否されました。取り込んでいる間に、さらに誰かが push したようです）\n\n";
+      S.rs.output += "（また拒否されました。取り込んでいる間に さらに誰かが push したようです）\n\n";
       OpenResolve(true, true);
       return;
     }
@@ -778,7 +778,7 @@ void ResolveAbort() {
   if (c.empty()) { S.rs.open = false; return; }
   RunOp("中止", {c}, true, false, [](const OpResult& r) {
     AppendOutput(r);
-    if (r.ok) { S.rs.open = false; SetStatus("取り込みを中止して、元の状態に戻しました"); }
+    if (r.ok) { S.rs.open = false; SetStatus("取り込みを中止して 元の状態に戻しました"); }
   });
 }
 
@@ -830,7 +830,7 @@ std::string PickFolder(HWND owner) {
 
 void CloneRepo() {
   std::string url = Trim(S.cloneUrl), dir = Trim(S.cloneDir);
-  if (url.empty() || dir.empty()) { ShowMessage("クローンできません", "URL と、保存先のフォルダを入れてください。"); return; }
+  if (url.empty() || dir.empty()) { ShowMessage("クローンできません", "URL と 保存先のフォルダを入れてください。"); return; }
   std::string name = url;
   while (!name.empty() && (name.back() == '/' || name.back() == '\\')) name.pop_back();
   size_t i = name.find_last_of("/\\:");
@@ -890,14 +890,14 @@ static SyncOutcome SyncRepo(const std::string& repoPath, int attempts, bool pull
   const RepoStatus& st = d.status;
   if (!d.ok) { o.line = name + ": リポジトリを開けませんでした"; o.failed = true; }
   else if (!pull) o.line = name + (st.behind > 0 ? ": " + std::to_string(st.behind) + " 件の新しい変更があります" : ": 最新です");
-  else if (st.InTrouble()) o.line = name + ": 作業の途中なので、Fetch だけにしました";
-  else if (!st.files.empty()) o.line = name + ": 変更があるので、Fetch だけにしました";
-  else if (st.upstream.empty()) o.line = name + ": 追跡先がないので、Fetch だけにしました";
+  else if (st.InTrouble()) o.line = name + ": 作業の途中なので Fetch だけにしました";
+  else if (!st.files.empty()) o.line = name + ": 変更があるので Fetch だけにしました";
+  else if (st.upstream.empty()) o.line = name + ": 追跡先がないので Fetch だけにしました";
   else if (st.behind > 0 && st.ahead == 0) {
     GitResult p = RunGit(path, {"pull", "--ff-only"});
     if (p.ok()) { o.line = name + ": " + std::to_string(st.behind) + " 件の更新を取り込みました"; o.updated = true; }
     else { o.line = name + ": Pull に失敗しました"; o.failed = true; }
-  } else if (st.behind > 0) o.line = name + ": 手元にも未 Push のコミットがあるので、Fetch だけにしました";
+  } else if (st.behind > 0) o.line = name + ": 手元にも未 Push のコミットがあるので Fetch だけにしました";
   else o.line = name + ": 最新です";
   return o;
 }
@@ -965,9 +965,9 @@ void AutoSyncNow() {
             detail += o.line + "\n";
           }
           S.log.push_back({"自動 Fetch / Pull（" + std::to_string(res->size()) + " 件）", Trim(detail), failed ? 1 : 0});
-          if (failed) S.autoText = std::to_string(failed) + " 件で失敗しました（オフラインか、認証が必要かもしれません）";
-          else if (updated) S.autoText = std::to_string(updated) + " 件のリポジトリを、最新にしました";
-          else if (behind) S.autoText = std::to_string(behind) + " 件に、新しい変更があります";
+          if (failed) S.autoText = std::to_string(failed) + " 件で失敗しました（オフラインか 認証が必要かもしれません）";
+          else if (updated) S.autoText = std::to_string(updated) + " 件のリポジトリを 最新にしました";
+          else if (behind) S.autoText = std::to_string(behind) + " 件に 新しい変更があります";
           else S.autoText = "すべて最新です";
           if (updated || failed) SetStatus("自動同期：" + S.autoText, failed != 0);
           if (gen == S.gen && S.cur >= 0 && !S.busy) {

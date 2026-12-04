@@ -88,7 +88,7 @@ DeviceCode StartDevice(const std::string& clientId) {
   std::string r = Http(L"POST", L"github.com", L"/login/device/code", JsonHeaders(), "client_id=" + clientId + "&scope=repo", st);
   if (st != 200) {
     d.error = r.empty() ? "GitHub に接続できませんでした" : JStr(r, "error_description");
-    if (d.error.empty()) d.error = "GitHub に拒否されました（Client ID と、OAuth App の「Enable Device Flow」を確かめてください）";
+    if (d.error.empty()) d.error = "GitHub に拒否されました（Client ID と OAuth App の「Enable Device Flow」を確かめてください）";
     return d;
   }
   d.deviceCode = JStr(r, "device_code");

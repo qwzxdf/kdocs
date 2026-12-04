@@ -37,14 +37,14 @@ SyncOutcome SyncRepo(const std::string& repoPath, int attempts, bool pull) {
   o.behind = st.behind;
   if (!d.ok) { o.line = name + ": リポジトリを開けませんでした"; o.failed = true; }
   else if (!pull) o.line = name + (st.behind > 0 ? ": " + std::to_string(st.behind) + " 件の新しい変更があります" : ": 最新です");
-  else if (st.InTrouble()) o.line = name + ": 作業の途中なので、Fetch だけにしました";
-  else if (!st.files.empty()) o.line = name + ": 変更があるので、Fetch だけにしました";
-  else if (st.upstream.empty()) o.line = name + ": 追跡先がないので、Fetch だけにしました";
+  else if (st.InTrouble()) o.line = name + ": 作業の途中なので Fetch だけにしました";
+  else if (!st.files.empty()) o.line = name + ": 変更があるので Fetch だけにしました";
+  else if (st.upstream.empty()) o.line = name + ": 追跡先がないので Fetch だけにしました";
   else if (st.behind > 0 && st.ahead == 0) {
     GitResult p = RunGit(path, {"pull", "--ff-only"});  // 作業中のファイルや手元のコミットを壊さない
     if (p.ok()) { o.line = name + ": " + std::to_string(st.behind) + " 件の更新を取り込みました"; o.updated = true; }
     else { o.line = name + ": Pull に失敗しました"; o.failed = true; }
-  } else if (st.behind > 0) o.line = name + ": 手元にも未 Push のコミットがあるので、Fetch だけにしました";
+  } else if (st.behind > 0) o.line = name + ": 手元にも未 Push のコミットがあるので Fetch だけにしました";
   else o.line = name + ": 最新です";
   return o;
 }
@@ -93,8 +93,8 @@ int RunAuto(void* hInstance) {
   RegisterClassW(&wc);
   HWND h = CreateWindowExW(WS_EX_TOOLWINDOW, wc.lpszClassName, L"KGit", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, hi, nullptr);
   std::string text;
-  if (updated > 0) text += std::to_string(updated) + " 件のリポジトリを、最新にしました。\n";
-  if (failed > 0) text += std::to_string(failed) + " 件で、うまくいきませんでした。\n";
+  if (updated > 0) text += std::to_string(updated) + " 件のリポジトリを 最新にしました。\n";
+  if (failed > 0) text += std::to_string(failed) + " 件で うまくいきませんでした。\n";
   int shown = 0;
   for (const auto& l : lines) {
     if (l.find("最新です") != std::string::npos || l.find("Fetch だけ") != std::string::npos) continue;

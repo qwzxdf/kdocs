@@ -297,16 +297,16 @@ static void TargetMenu(const std::string& target, const std::string& label, bool
   if (isCommit) {
     if (ImGui::MenuItem("このコミットに切り替える（detached）"))
       Confirm(MakeOp("チェックアウト", "checkout",
-                     "コミット " + label + " の状態に、作業中のファイルを切り替えます。\nどのブランチにもいない状態（detached HEAD）になります。",
+                     "コミット " + label + " の状態に 作業中のファイルを切り替えます。\nどのブランチにもいない状態（detached HEAD）になります。",
                      {{"switch", "--detach", target}}, false, "切り替える"));
   } else if (refKind == 1) {
     if (ImGui::MenuItem("チェックアウト（追跡するブランチを作る）"))
       Confirm(MakeOp("チェックアウト", "checkout",
-                     "リモートの「" + label + "」を元に、同じ名前のローカルのブランチを作って、そこへ切り替えます。",
+                     "リモートの「" + label + "」を元に 同じ名前のローカルのブランチを作って そこへ切り替えます。",
                      {{"switch", "--track", target}}, false, "切り替える"));
   } else {
     if (ImGui::MenuItem("チェックアウト（切り替える）"))
-      Confirm(MakeOp("チェックアウト", "checkout", "ブランチ「" + label + "」に、作業中のファイルを切り替えます。",
+      Confirm(MakeOp("チェックアウト", "checkout", "ブランチ「" + label + "」に 作業中のファイルを切り替えます。",
                      {{"switch", target}}, false, "切り替える"));
   }
   ImGui::Separator();
@@ -326,36 +326,36 @@ static void TargetMenu(const std::string& target, const std::string& label, bool
   if (onSelf) ImGui::BeginDisabled();
   if (ImGui::MenuItem("今のブランチにマージする"))
     Confirm(MakeOp("マージ", "merge",
-                   "「" + label + "」の変更を、今のブランチ「" + cur + "」に取り込みます。\n履歴が分かれていれば、マージコミットが作られます。",
+                   "「" + label + "」の変更を 今のブランチ「" + cur + "」に取り込みます。\n履歴が分かれていれば マージコミットが作られます。",
                    {{"merge", target}}, false, "マージする"));
-  if (ImGui::MenuItem("今のブランチを、これの上にリベースする"))
+  if (ImGui::MenuItem("今のブランチを これの上にリベースする"))
     Confirm(MakeOp("リベース", "rebase",
-                   "今のブランチ「" + cur + "」のコミットを、「" + label + "」の先頭に付け替えます。\nコミットのハッシュが変わります。push 済みのブランチには使わないでください。",
+                   "今のブランチ「" + cur + "」のコミットを 「" + label + "」の先頭に付け替えます。\nコミットのハッシュが変わります。push 済みのブランチには使わないでください。",
                    {{"rebase", target}}, true, "リベースする"));
   if (onSelf) ImGui::EndDisabled();
   if (isCommit) {
     if (ImGui::MenuItem("チェリーピック（このコミットだけコピー）"))
       Confirm(MakeOp("チェリーピック", "cherrypick",
-                     "コミット " + label + " の変更だけを、今のブランチ「" + cur + "」にコピーして、新しいコミットを作ります。",
+                     "コミット " + label + " の変更だけを 今のブランチ「" + cur + "」にコピーして 新しいコミットを作ります。",
                      {{"cherry-pick", target}}, false, "コピーする"));
     if (ImGui::MenuItem("打ち消すコミットを作る（リバート）"))
       Confirm(MakeOp("リバート", "revert",
-                     "コミット " + label + " の変更を打ち消す、新しいコミットを作ります。履歴は消えません。",
+                     "コミット " + label + " の変更を打ち消す 新しいコミットを作ります。履歴は消えません。",
                      {{"revert", "--no-edit", target}}, false, "打ち消す"));
   }
   ImGui::Separator();
   if (ImGui::BeginMenu("ここまで戻す（リセット）")) {
     if (ImGui::MenuItem("soft：コミットだけ取り消す"))
       Confirm(MakeOp("リセット（soft）", "reset",
-                     "今のブランチを「" + label + "」の位置まで戻します。\nコミットは取り消されますが、変更はステージされた状態で残ります。",
+                     "今のブランチを「" + label + "」の位置まで戻します。\nコミットは取り消されますが 変更はステージされた状態で残ります。",
                      {{"reset", "--soft", target}}, false, "戻す"));
     if (ImGui::MenuItem("mixed：コミットとステージを取り消す"))
       Confirm(MakeOp("リセット（mixed）", "reset",
-                     "今のブランチを「" + label + "」の位置まで戻します。\nコミットとステージは取り消されますが、ファイルの変更は残ります。",
+                     "今のブランチを「" + label + "」の位置まで戻します。\nコミットとステージは取り消されますが ファイルの変更は残ります。",
                      {{"reset", "--mixed", target}}, false, "戻す"));
     if (ImGui::MenuItem("hard：変更も全部捨てる"))
       Confirm(MakeOp("リセット（hard）", "reset",
-                     "今のブランチを「" + label + "」の位置まで戻して、ファイルも、その時点の状態に戻します。\nコミットしていない変更も、すべて消えます。元に戻せません。",
+                     "今のブランチを「" + label + "」の位置まで戻して ファイルも その時点の状態に戻します。\nコミットしていない変更も すべて消えます。元に戻せません。",
                      {{"reset", "--hard", target}}, true, "すべて捨てて戻す"));
     ImGui::EndMenu();
   }
@@ -363,11 +363,11 @@ static void TargetMenu(const std::string& target, const std::string& label, bool
     ImGui::Separator();
     if (ImGui::MenuItem("ブランチを消す"))
       Confirm(MakeOp("ブランチを消す", "delbranch",
-                     "ブランチ「" + label + "」を消します。マージされていないコミットがあると、Git が止めます。",
+                     "ブランチ「" + label + "」を消します。マージされていないコミットがあると Git が止めます。",
                      {{"branch", "-d", target}}, true, "消す"));
     if (ImGui::MenuItem("ブランチを強制的に消す"))
       Confirm(MakeOp("ブランチを強制的に消す", "delbranch",
-                     "ブランチ「" + label + "」を、マージされていなくても消します。\nそのブランチにしかないコミットは、見つけられなくなります。",
+                     "ブランチ「" + label + "」を マージされていなくても消します。\nそのブランチにしかないコミットは 見つけられなくなります。",
                      {{"branch", "-D", target}}, true, "強制的に消す"));
   }
   if (refKind == 1) {
@@ -376,13 +376,13 @@ static void TargetMenu(const std::string& target, const std::string& label, bool
     std::string rest = target.substr(std::min(target.size(), remote.size() + 1));
     if (ImGui::MenuItem("リモートのブランチを消す"))
       Confirm(MakeOp("リモートのブランチを消す", "delbranch",
-                     "リモート「" + remote + "」から、ブランチ「" + rest + "」を消します。ほかの人にも影響します。",
+                     "リモート「" + remote + "」から ブランチ「" + rest + "」を消します。ほかの人にも影響します。",
                      {{"push", remote, "--delete", rest}}, true, "リモートから消す"));
   }
   if (refKind == 2) {
     ImGui::Separator();
     if (ImGui::MenuItem("タグをリモートに送る"))
-      Confirm(MakeOp("タグを送る", "tag", "タグ「" + label + "」を、リモートに送ります。",
+      Confirm(MakeOp("タグを送る", "tag", "タグ「" + label + "」を リモートに送ります。",
                      {{"push", S.data.remotes.empty() ? std::string("origin") : S.data.remotes[0], target}}, false, "送る"));
     if (ImGui::MenuItem("タグを消す（手元だけ）"))
       Confirm(MakeOp("タグを消す", "tag", "手元のタグ「" + label + "」を消します。リモートのタグは消えません。",
@@ -538,7 +538,7 @@ static void DrawBranchPopup(ImVec2 anchor) {
   }
   ImGui::EndChild();
   ImGui::Separator();
-  ImGui::TextDisabled("右クリックで、マージ・リベースなどができます");
+  ImGui::TextDisabled("右クリックで マージ・リベースなどができます");
   if (ImGui::Button("新しいブランチ…")) {
     ImGui::CloseCurrentPopup();
     S.branchStart.clear();
@@ -583,11 +583,11 @@ static void DrawToolbar() {
     if (!published && !S.data.remotes.empty() && !st.detached && !st.noCommits) {
       mode = 2;
       big = "ブランチを公開（Push）";
-      small = "このブランチは、まだ " + remote + " にありません";
+      small = "このブランチは まだ " + remote + " にありません";
     } else if (st.behind > 0) {
       mode = 1;
       big = "Pull  ↓" + std::to_string(st.behind);
-      small = st.ahead > 0 ? "手元にも、まだ送っていない ↑" + std::to_string(st.ahead) + " 件があります" : remote + " に新しい変更があります";
+      small = st.ahead > 0 ? "手元にも まだ送っていない ↑" + std::to_string(st.ahead) + " 件があります" : remote + " に新しい変更があります";
     } else if (st.ahead > 0) {
       mode = 2;
       big = "Push  ↑" + std::to_string(st.ahead);
@@ -661,10 +661,10 @@ static void StatusIcon(ImDrawList* dl, ImVec2 c, char st) {
 
 static void DiscardOp(const FileChange& f) {
   if (f.untracked())
-    Confirm(MakeOp("新しいファイルを消す", "discard", "「" + f.path + "」は、まだ Git の管理に入っていないファイルです。\nファイルそのものを消します。元に戻せません。",
+    Confirm(MakeOp("新しいファイルを消す", "discard", "「" + f.path + "」は まだ Git の管理に入っていないファイルです。\nファイルそのものを消します。元に戻せません。",
                    {{"clean", "-f", "--", f.path}}, true, "消す"));
   else
-    Confirm(MakeOp("変更を破棄", "discard", "「" + f.path + "」の変更を捨てて、最後にコミットした状態に戻します。\n元に戻せません。",
+    Confirm(MakeOp("変更を破棄", "discard", "「" + f.path + "」の変更を捨てて 最後にコミットした状態に戻します。\n元に戻せません。",
                    {{"restore", "--source=HEAD", "--staged", "--worktree", "--", f.path}}, true, "破棄する"));
 }
 
@@ -704,14 +704,14 @@ static void ChangeRow(const FileChange& f) {
       if (ImGui::BeginMenu("ignore（管理に入れない）")) {
         if (ImGui::MenuItem(isDir ? "このフォルダーを ignore する" : "このファイルを ignore する"))
           IgnorePattern("/" + clean + (isDir ? "/" : ""), clean, tr);
-        if (!isDir && !ext.empty() && ImGui::MenuItem(("拡張子 *" + ext + " のファイルを、すべて ignore する").c_str()))
+        if (!isDir && !ext.empty() && ImGui::MenuItem(("拡張子 *" + ext + " のファイルを すべて ignore する").c_str()))
           IgnorePattern("*" + ext, "*" + ext, tr);
         if (!dir.empty() && ImGui::MenuItem(("フォルダー " + dir + "/ ごと ignore する").c_str()))
           IgnorePattern("/" + dir + "/", dir, tr);
-        if (!isDir && ImGui::MenuItem(("同じ名前（" + name + "）を、どこでも ignore する").c_str()))
+        if (!isDir && ImGui::MenuItem(("同じ名前（" + name + "）を どこでも ignore する").c_str()))
           IgnorePattern(name, ":(glob)**/" + name, tr);
         ImGui::Separator();
-        if (ImGui::MenuItem(".gitignore に合うのに追跡中のファイルを、外す…")) ApplyIgnoreToTracked();
+        if (ImGui::MenuItem(".gitignore に合うのに追跡中のファイルを 外す…")) ApplyIgnoreToTracked();
         if (ImGui::MenuItem(".gitignore を開く")) OpenGitignore();
         ImGui::EndMenu();
       }
@@ -788,14 +788,14 @@ static void DrawChangesSidebar(float w, float h) {
       S.openStash = true;
     }
     ImGui::Separator();
-    if (S.data.stashes.empty()) ImGui::TextDisabled("しまってある変更は、ありません");
+    if (S.data.stashes.empty()) ImGui::TextDisabled("しまってある変更は ありません");
     for (const auto& s : S.data.stashes) {
       if (ImGui::BeginMenu(s.subject.c_str())) {
         if (ImGui::MenuItem("適用（一覧には残す）"))
-          Confirm(MakeOp("スタッシュを適用", "stash", "しまってあった変更を、作業中のファイルに戻します。一覧には残ります。",
+          Confirm(MakeOp("スタッシュを適用", "stash", "しまってあった変更を 作業中のファイルに戻します。一覧には残ります。",
                          {{"stash", "apply", s.ref}}, false, "適用する"));
         if (ImGui::MenuItem("ポップ（戻して一覧から消す）"))
-          Confirm(MakeOp("スタッシュをポップ", "stash", "しまってあった変更を、作業中のファイルに戻して、一覧から消します。",
+          Confirm(MakeOp("スタッシュをポップ", "stash", "しまってあった変更を 作業中のファイルに戻して 一覧から消します。",
                          {{"stash", "pop", s.ref}}, false, "戻す"));
         if (ImGui::MenuItem("捨てる"))
           Confirm(MakeOp("スタッシュを捨てる", "stash", "しまってあった変更を捨てます。元に戻せません。",
@@ -817,7 +817,7 @@ static void DrawChangesSidebar(float w, float h) {
     Help("conflict");
     ImGui::SetCursorPosX(D(12));
     ImGui::PushTextWrapPos(w - D(12));
-    ImGui::TextWrapped("同じ場所を、あなたと相手が別々に変えています。");
+    ImGui::TextWrapped("同じ場所を あなたと相手が別々に変えています。");
     ImGui::PopTextWrapPos();
     ImGui::SetCursorPosX(D(12));
     if (Btn("競合を解決する", !S.busy, true)) OpenResolve(false, false);
@@ -866,8 +866,8 @@ static void DrawChangesSidebar(float w, float h) {
   ImGui::SameLine(0, D(4));
   Help("commitpush");
   std::string note;
-  if (nStaged == 0 && !files.empty() && S.set.stageAllIfEmpty) note = "チェックが 1 つもないので、変更 " + std::to_string(files.size()) + " 件すべてを、コミットします。";
-  else if (nStaged == 0 && !files.empty()) note = "コミットに入れるファイルに、チェックを入れてください。";
+  if (nStaged == 0 && !files.empty() && S.set.stageAllIfEmpty) note = "チェックが 1 つもないので 変更 " + std::to_string(files.size()) + " 件すべてを コミットします。";
+  else if (nStaged == 0 && !files.empty()) note = "コミットに入れるファイルに チェックを入れてください。";
   if (!note.empty()) {
     ImGui::SetCursorPosX(D(12));
     ImGui::PushTextWrapPos(w - D(12));
@@ -1042,7 +1042,7 @@ static void DrawNoChanges(float w, float h) {
   ImGui::PopFont();
   ImGui::SetCursorPosX(x0);
   ImGui::PushTextWrapPos(x0 + cw);
-  ImGui::TextDisabled("作業中のファイルは、最後のコミットと同じです。次にできることを、いくつか挙げます。");
+  ImGui::TextDisabled("作業中のファイルは 最後のコミットと同じです。次にできることを いくつか挙げます。");
   ImGui::PopTextWrapPos();
   ImGui::Dummy(ImVec2(0, D(16)));
 
@@ -1064,13 +1064,13 @@ static void DrawNoChanges(float w, float h) {
     ImGui::Dummy(ImVec2(0, D(8)));
   };
   if (st.behind > 0)
-    card("リモートの変更を取り込む", "リモートに、" + std::to_string(st.behind) + " 件の新しいコミットがあります。", "Pull", [] { DoPull(); }, true);
+    card("リモートの変更を取り込む", "リモートに " + std::to_string(st.behind) + " 件の新しいコミットがあります。", "Pull", [] { DoPull(); }, true);
   if (st.ahead > 0)
-    card("コミットをリモートに送る", "まだ送っていないコミットが、" + std::to_string(st.ahead) + " 件あります。", "Push", [] { DoPush(); }, st.behind == 0);
+    card("コミットをリモートに送る", "まだ送っていないコミットが " + std::to_string(st.ahead) + " 件あります。", "Push", [] { DoPush(); }, st.behind == 0);
   if (st.ahead == 0 && st.behind == 0)
-    card("リモートを確認する", "ほかの人が push していないか、見に行きます。作業中のファイルは変わりません。", "Fetch", [] { DoFetch(); }, true);
-  card("エディターで開く", "このリポジトリのフォルダーを、関連付けられたアプリで開きます。", "開く", [] { OpenInShell(""); }, false);
-  card("エクスプローラーで表示", "このリポジトリのフォルダーを、エクスプローラーで開きます。", "表示", [] { RevealInExplorer(""); }, false);
+    card("リモートを確認する", "ほかの人が push していないか 見に行きます。作業中のファイルは変わりません。", "Fetch", [] { DoFetch(); }, true);
+  card("エディターで開く", "このリポジトリのフォルダーを 関連付けられたアプリで開きます。", "開く", [] { OpenInShell(""); }, false);
+  card("エクスプローラーで表示", "このリポジトリのフォルダーを エクスプローラーで開きます。", "表示", [] { RevealInExplorer(""); }, false);
   ImGui::EndChild();
   ImGui::PopStyleColor();
 }
@@ -1087,7 +1087,7 @@ static void DrawWelcome(float w, float h) {
   ImGui::PopFont();
   ImGui::SetCursorPosX(x0);
   ImGui::PushTextWrapPos(x0 + cw);
-  ImGui::TextDisabled("リポジトリを追加すると、変更の確認、コミット、リモートとのやり取りが、この画面でできます。");
+  ImGui::TextDisabled("リポジトリを追加すると 変更の確認 コミット リモートとのやり取りが この画面でできます。");
   ImGui::PopTextWrapPos();
   ImGui::Dummy(ImVec2(0, D(18)));
   ImGui::SetCursorPosX(x0);
@@ -1107,7 +1107,7 @@ static void DrawHistoryMain(float w, float h) {
   for (const auto& x : S.data.commits) if (x.hash == S.selHash) { c = &x; break; }
   ImGui::PushStyleColor(ImGuiCol_ChildBg, V4(T.panel));
   ImGui::BeginChild("##hmain", ImVec2(w, h), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
-  if (!c) { ImGui::TextDisabled("左の一覧から、コミットを選んでください。"); ImGui::EndChild(); ImGui::PopStyleColor(); return; }
+  if (!c) { ImGui::TextDisabled("左の一覧から コミットを選んでください。"); ImGui::EndChild(); ImGui::PopStyleColor(); return; }
   ImGui::PushFont(S.bold, S.set.fontSize * 1.2f);
   ImGui::PushTextWrapPos(w - D(30));
   ImGui::TextWrapped("%s", c->subject.c_str());
@@ -1241,7 +1241,7 @@ static void DrawMain(float w, float h) {
 static void DrawLog(float h) {
   ImGui::PushStyleColor(ImGuiCol_ChildBg, V4(T.bg));
   ImGui::BeginChild("##log", ImVec2(0, h), ImGuiChildFlags_AlwaysUseWindowPadding);
-  ImGui::TextDisabled("実行した git のコマンド（画面の操作が、実際にはこのコマンドになっています）");
+  ImGui::TextDisabled("実行した git のコマンド（画面の操作が 実際にはこのコマンドになっています）");
   ImGui::PushFont(S.mono, S.set.fontSize * 0.92f);
   for (const auto& e : S.log) {
     ImGui::TextColored(V4(e.code == 0 ? T.accent : T.del), "$ %s", e.cmd.c_str());
@@ -1349,7 +1349,7 @@ static void DrawHelpPopup() {
         ImGui::PopStyleColor();
       }
     } else {
-      ImGui::TextUnformatted("この項目の説明は、まだありません。");
+      ImGui::TextUnformatted("この項目の説明は まだありません。");
     }
     ImGui::Spacing();
     if (ImGui::Button("閉じる", ImVec2(D(100), 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
@@ -1408,7 +1408,7 @@ static void DrawNewBranchPopup() {
     ImGui::SetNextItemWidth(-1);
     bool enter = ImGui::InputText("##bn", S.branchName, sizeof S.branchName, ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::TextDisabled("作り始める場所： %s", S.branchStart.empty() ? ("いまの位置（" + CurBranch() + "）").c_str() : ShortHash(S.branchStart).c_str());
-    ImGui::Checkbox("作ってすぐ、そのブランチに切り替える", &S.branchSwitch);
+    ImGui::Checkbox("作ってすぐ そのブランチに切り替える", &S.branchSwitch);
     ImGui::Spacing();
     std::string name = Trim(S.branchName);
     bool bad = name.empty() || name.find(' ') != std::string::npos;
@@ -1481,7 +1481,7 @@ static void DrawStashPopup() {
 static void DrawClonePopup() {
   if (BeginModal("クローン", &S.openClone, 560, 0)) {
     ImGui::PushFont(S.bold, S.set.fontSize * 1.15f);
-    ImGui::TextUnformatted("リモートから、クローンする");
+    ImGui::TextUnformatted("リモートから クローンする");
     ImGui::PopFont();
     ImGui::SameLine(0, D(8));
     Help("clone");
@@ -1489,7 +1489,7 @@ static void DrawClonePopup() {
     ImGui::TextDisabled("リポジトリの URL");
     ImGui::SetNextItemWidth(-1);
     ImGui::InputTextWithHint("##cu", "https://github.com/ユーザー/リポジトリ.git", S.cloneUrl, sizeof S.cloneUrl);
-    ImGui::TextDisabled("保存するフォルダー（この中に、リポジトリ名のフォルダーができます）");
+    ImGui::TextDisabled("保存するフォルダー（この中に リポジトリ名のフォルダーができます）");
     ImGui::SetNextItemWidth(-D(90));
     ImGui::InputText("##cd", S.cloneDir, sizeof S.cloneDir);
     ImGui::SameLine();
@@ -1549,7 +1549,7 @@ static void DrawSettingsPopup() {
     }
     ImGui::Separator();
     ImGui::TextDisabled("動き");
-    changed |= ImGui::Checkbox("リポジトリを開いたとき、自動で Fetch する", &S.set.fetchOnOpen);
+    changed |= ImGui::Checkbox("リポジトリを開いたとき 自動で Fetch する", &S.set.fetchOnOpen);
     ImGui::TextDisabled("開いている間の自動 Fetch / Pull");
     {
       static const int kMin[] = {0, 1, 3, 5, 10, 15, 30, 60};
@@ -1565,9 +1565,9 @@ static void DrawSettingsPopup() {
         ImGui::EndCombo();
       }
       ImGui::BeginDisabled(S.set.autoMinutes == 0);
-      changed |= ImGui::Checkbox("新しい変更があれば、安全なときだけ自動で Pull する", &S.set.autoPull);
+      changed |= ImGui::Checkbox("新しい変更があれば 安全なときだけ自動で Pull する", &S.set.autoPull);
       ImGui::EndDisabled();
-      ImGui::TextDisabled("Pull は「手元に変更がなく、早送りできるとき」だけ行います。登録したリポジトリすべてが対象です。");
+      ImGui::TextDisabled("Pull は「手元に変更がなく 早送りできるとき」だけ行います。登録したリポジトリすべてが対象です。");
       ImGui::BeginDisabled(S.autoRunning || S.set.repos.empty());
       if (Btn("いま実行")) AutoSyncNow();
       ImGui::EndDisabled();
@@ -1575,7 +1575,7 @@ static void DrawSettingsPopup() {
       if (S.autoRunning) ImGui::TextDisabled("実行中…");
       else if (S.lastAuto) ImGui::TextDisabled("最終 %s：%s", FormatRelTime(S.lastAuto).c_str(), S.autoText.c_str());
     }
-    changed |= ImGui::Checkbox("ステージが空のとき、コミットは変更をすべて対象にする", &S.set.stageAllIfEmpty);
+    changed |= ImGui::Checkbox("ステージが空のとき コミットは変更をすべて対象にする", &S.set.stageAllIfEmpty);
     ImGui::TextDisabled("Pull のしかた");
     changed |= ImGui::RadioButton("早送りだけ（安全）", &S.set.pullMode, 0);
     ImGui::SameLine();
@@ -1587,7 +1587,7 @@ static void DrawSettingsPopup() {
     ImGui::SameLine(0, D(6));
     Help("autosync");
     bool startup = IsStartupRegistered();
-    if (ImGui::Checkbox("Windows を起動したら、バックグラウンドで Fetch と Pull をする", &startup)) SetStartupRegistered(startup);
+    if (ImGui::Checkbox("Windows を起動したら バックグラウンドで Fetch と Pull をする", &startup)) SetStartupRegistered(startup);
     ImGui::TextDisabled("同期するリポジトリ");
     ImGui::PushStyleColor(ImGuiCol_ChildBg, V4(T.bg));
     ImGui::BeginChild("##syncrepos", ImVec2(0, D(100)), ImGuiChildFlags_AlwaysUseWindowPadding);
@@ -1620,7 +1620,7 @@ static void DrawAddMenu() {
   if (ImGui::BeginPopup("##addmenu")) {
     if (ImGui::MenuItem("フォルダーを開く…")) Defer([] { std::string d = PickFolder(S.hwnd); if (!d.empty()) AddRepo(d, true); });
     if (ImGui::MenuItem("リモートからクローン…")) S.openClone = true;
-    if (ImGui::MenuItem("フォルダーを選んで、新しく作る（git init）…"))
+    if (ImGui::MenuItem("フォルダーを選んで 新しく作る（git init）…"))
       Defer([] { std::string d = PickFolder(S.hwnd); if (!d.empty()) InitRepo(d); });
     ImGui::EndPopup();
   }
@@ -1661,8 +1661,8 @@ static void DrawResolve() {
     Help("diverged");
     ImGui::PushTextWrapPos(D(750));
     ImGui::TextWrapped(rs.wasPush
-                           ? "あなたが作業している間に、ほかの人が「%s」に push していました。そのまま送ると相手のコミットが消えてしまうので、Git が止めました。先に相手の変更を取り込んでから、もう一度送ります。"
-                           : "手元の「%s」と、リモートの履歴が、別々に進んでいます。早送りでは取り込めないので、取り込み方を選んでください。",
+                           ? "あなたが作業している間に ほかの人が「%s」に push していました。そのまま送ると相手のコミットが消えてしまうので Git が止めました。先に相手の変更を取り込んでから もう一度送ります。"
+                           : "手元の「%s」と リモートの履歴が 別々に進んでいます。早送りでは取り込めないので 取り込み方を選んでください。",
                        CurBranch().c_str());
     ImGui::PopTextWrapPos();
     ImGui::Spacing();
@@ -1692,7 +1692,7 @@ static void DrawResolve() {
       ResolveRun("リベースで取り込む", c);
     }
     ImGui::PushStyleColor(ImGuiCol_Text, V4(T.dim));
-    ImGui::TextWrapped("自分のコミットを、相手の変更の後ろに付け替えます。履歴が 1 本になります。   git pull --rebase%s", rs.wasPush ? " → git push" : "");
+    ImGui::TextWrapped("自分のコミットを 相手の変更の後ろに付け替えます。履歴が 1 本になります。   git pull --rebase%s", rs.wasPush ? " → git push" : "");
     ImGui::PopStyleColor();
     ImGui::Spacing();
     if (Btn("マージして取り込む", !busy, false, ImVec2(bw, 0))) {
@@ -1701,7 +1701,7 @@ static void DrawResolve() {
       ResolveRun("マージで取り込む", c);
     }
     ImGui::PushStyleColor(ImGuiCol_Text, V4(T.dim));
-    ImGui::TextWrapped("2 つの流れを合流させる、マージコミットを作ります。履歴は分かれたまま残ります。   git pull --no-rebase%s", rs.wasPush ? " → git push" : "");
+    ImGui::TextWrapped("2 つの流れを合流させる マージコミットを作ります。履歴は分かれたまま残ります。   git pull --no-rebase%s", rs.wasPush ? " → git push" : "");
     ImGui::PopStyleColor();
     ImGui::Spacing();
     if (ImGui::Button("いまは何もしない", ImVec2(bw, 0))) { rs.open = false; }
@@ -1713,7 +1713,7 @@ static void DrawResolve() {
     ImGui::SameLine(0, D(8));
     Help("conflict");
     ImGui::PushTextWrapPos(D(750));
-    ImGui::TextWrapped("同じ場所を、あなたと相手が別々に変えたファイルです。1 つずつ、どちらを残すかを選んでください。ファイルを自分で直したときは、直したあとに「解決済みにする」を押します。");
+    ImGui::TextWrapped("同じ場所を あなたと相手が別々に変えたファイルです。1 つずつ どちらを残すかを選んでください。ファイルを自分で直したときは 直したあとに「解決済みにする」を押します。");
     ImGui::PopTextWrapPos();
     ImGui::Spacing();
     ImGui::PushStyleColor(ImGuiCol_ChildBg, V4(T.bg));
@@ -1752,7 +1752,7 @@ static void DrawResolve() {
     std::string cl = rs.wasPush ? "続ける（そのあと push）" : "続ける";
     if (Btn(cl.c_str(), canContinue, true, ImVec2(D(240), 0))) ResolveContinue();
     ImGui::SameLine();
-    if (Btn("中止して、元に戻す", !busy)) ResolveAbort();
+    if (Btn("中止して 元に戻す", !busy)) ResolveAbort();
     ImGui::SameLine();
     ImGui::TextDisabled("（%s の途中までの作業を捨てます）", what);
   }
@@ -1763,7 +1763,7 @@ static void DrawResolve() {
   ImGui::PushStyleColor(ImGuiCol_ChildBg, V4(T.bg));
   ImGui::BeginChild("##rsout", ImVec2(0, -ImGui::GetFrameHeightWithSpacing() - D(4)), ImGuiChildFlags_AlwaysUseWindowPadding);
   ImGui::PushFont(S.mono, S.set.fontSize * 0.92f);
-  ImGui::TextWrapped("%s", rs.output.empty() ? "（ここに、実行した git のコマンドと結果が出ます）" : rs.output.c_str());
+  ImGui::TextWrapped("%s", rs.output.empty() ? "（ここに 実行した git のコマンドと結果が出ます）" : rs.output.c_str());
   if (busy) ImGui::TextDisabled("実行中…");
   ImGui::PopFont();
   if (rs.output.size() != (size_t)ImGui::GetStateStorage()->GetInt(ImGui::GetID("lastlen"), 0)) {

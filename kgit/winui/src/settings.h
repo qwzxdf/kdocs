@@ -13,6 +13,8 @@ struct RepoEntry {
 struct Settings {
   std::vector<RepoEntry> repos;
   int active = 0;
+  std::vector<std::string> recent;  // 最近開いたリポジトリ（新しい順。3 つまで）
+  std::string cloneDir;             // クローンの既定の置き場所（空なら Documents\GitHub）
   int theme = 0;            // 0 システムに合わせる、1 ライト、2 ダーク
   bool fetchOnOpen = true;
   bool stageAllIfEmpty = true;

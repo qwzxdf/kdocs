@@ -1,5 +1,8 @@
-# KGit WinUI 版のビルド。Visual Studio の環境を読み込んでから CMake を呼ぶ。
+﻿# KGit WinUI 版のビルド。Visual Studio の環境を読み込んでから CMake を呼ぶ。
 $ErrorActionPreference = "Stop"
+# 画面に出す文字列に読点（、）を使わない（直すには: python tools/no_comma.py --fix）
+python -I (Join-Path $PSScriptRoot "..\tools\no_comma.py") --check
+if ($LASTEXITCODE -ne 0) { throw "画面に出す文字列に読点があります。python tools/no_comma.py --fix で直してください" }
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $vs = & $vswhere -latest -property installationPath
 $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars64.bat"

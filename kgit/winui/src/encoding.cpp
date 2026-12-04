@@ -146,7 +146,7 @@ EncReport ConvertFiles(const std::wstring& repo, const std::vector<std::string>&
   if (apply) {
     auto make = [&](const wchar_t* name, const std::string& body) {
       std::wstring p = repo + L"\\" + name;
-      if (GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES) { r.editorconfigNote += std::string(kgit::ToUtf8(name)) + " はすでにあるので、そのままにしました。\n"; return; }
+      if (GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES) { r.editorconfigNote += std::string(kgit::ToUtf8(name)) + " はすでにあるので そのままにしました。\n"; return; }
       if (WriteAll(p, body)) r.editorconfigNote += std::string(kgit::ToUtf8(name)) + " を作りました。\n";
       else r.editorconfigNote += std::string(kgit::ToUtf8(name)) + " を作れませんでした。\n";
     };

@@ -521,7 +521,7 @@ std::vector<DiffLine> ParseDiff(const std::string& diff, size_t maxLines) {
   int oldNo = 0, newNo = 0;
   for (const std::string& raw : SplitLines(diff)) {
     if (out.size() >= maxLines) {
-      out.push_back({'h', 0, 0, "…（長いので、ここから先は表示していません）"});
+      out.push_back({'h', 0, 0, "…（長いので ここから先は表示していません）"});
       break;
     }
     if (StartsWith(raw, "@@")) {
