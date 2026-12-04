@@ -39,6 +39,8 @@
 
 #include <algorithm>
 #include <bcrypt.h>
+
+#include "github.h"
 #include <cstdlib>
 #include <ctime>
 #include <cwchar>
@@ -172,6 +174,7 @@ static void Bg(std::function<void()> work, std::function<void()> done) {
   }).detach();
 }
 
+static std::string g_ghLogin, g_ghToken;  // GitHub のサインイン（トークンは DPAPI で暗号化して保存）
 static std::string CurPath() { return G.cur >= 0 && G.cur < (int)G.set.repos.size() ? G.set.repos[(size_t)G.cur].path : std::string(); }
 static std::wstring CurW() { return W(CurPath()); }
 
@@ -1507,7 +1510,7 @@ static void AddRepo(const std::string& dir) {
 }
 
 // クローン（URL と、置く場所）
-static fire_and_forget CloneDialog() {
+static fire_and_forget CloneDialog(std::string prefill = "", bool useToken = false) {
   Ctl::ContentDialog d;
   d.XamlRoot(G.root.XamlRoot());
   d.Title(box_value(L"リモートからクローン"));
@@ -1517,6 +1520,7 @@ static fire_and_forget CloneDialog() {
   Ctl::TextBox url;
   url.Header(box_value(L"リポジトリの URL"));
   url.PlaceholderText(L"https://github.com/user/repo.git");
+  if (!prefill.empty()) url.Text(H(prefill));
   Ctl::TextBox dir;
   dir.Header(box_value(L"置き場所（この中に、リポジトリの名前のフォルダーができます）"));
   Ctl::Button browse;
@@ -1543,7 +1547,13 @@ static fire_and_forget CloneDialog() {
   G.busyRing.IsActive(true);
   SetStatus("クローンしています…");
   auto res = std::make_shared<GitResult>();
-  Bg([=] { *res = kgit::RunGit(W(base), {"clone", u, target}); },
+  std::string token = useToken ? g_ghToken : std::string();
+  Bg([=] {
+       Cmd c = {"clone", u, target};
+       // トークンは、このクローンの間だけ HTTP ヘッダーで渡す（リモートの URL にも、設定にも残さない）
+       if (!token.empty()) c = {"-c", "http.extraheader=AUTHORIZATION: basic " + gh::Base64("x-access-token:" + token), "clone", u, target};
+       *res = kgit::RunGit(W(base), c);
+     },
      [=] {
        G.busyRing.IsActive(false);
        if (res->ok()) { SetStatus("クローンが終わりました"); AddRepo(target); }
@@ -1903,8 +1913,155 @@ static void UpdateToolbar() {
 
 // ---------------------------------------------------------------- メニューバー（GitHub Desktop と同じ並び）
 static fire_and_forget ShowSettings();
+static void RebuildMenuBar();
+static Ctl::TextBox SearchBox(const wchar_t* hint);
+// ---------------------------------------------------------------- GitHub にサインイン（OAuth の Device Flow）
+static void SignIn();
+static fire_and_forget ShowDeviceDialog(std::shared_ptr<gh::DeviceCode> dc, std::string clientId) {
+  Ctl::ContentDialog d;
+  d.XamlRoot(G.root.XamlRoot());
+  d.Title(box_value(L"GitHub にサインイン"));
+  Ctl::StackPanel p;
+  p.Spacing(12);
+  p.MinWidth(420);
+  auto msg = TB(L"ブラウザーで GitHub の画面が開きます。次のコードを入力して、承認してください。承認されると、このダイアログは自動で閉じます。", 13, false, 0.85);
+  msg.TextWrapping(TextWrapping::Wrap);
+  msg.TextTrimming(TextTrimming::None);
+  p.Children().Append(msg);
+  auto code = TB(W(dc->userCode), 32, true);
+  code.FontFamily(Media::FontFamily(L"Consolas"));
+  code.HorizontalAlignment(HorizontalAlignment::Center);
+  code.IsTextSelectionEnabled(true);
+  p.Children().Append(code);
+  auto url = TB(W(dc->verifyUri), 12, false, 0.6);
+  url.HorizontalAlignment(HorizontalAlignment::Center);
+  p.Children().Append(url);
+  d.Content(p);
+  d.PrimaryButtonText(L"ブラウザーを開く（コードをコピー）");
+  d.CloseButtonText(L"キャンセル");
+  std::string uri = dc->verifyUri, ucode = dc->userCode;
+  d.PrimaryButtonClick([uri, ucode](auto&&, Ctl::ContentDialogButtonClickEventArgs const& a) {
+    a.Cancel(true);  // 押しても閉じない（承認を待つ）
+    CopyText(ucode);
+    ShellExecuteW(nullptr, L"open", W(uri).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+  });
+  CopyText(ucode);
+  ShellExecuteW(nullptr, L"open", W(uri).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+
+  auto cancel = std::make_shared<std::atomic<bool>>(false);
+  auto dq = G.dq;
+  std::thread([=] {
+    ULONGLONG until = GetTickCount64() + (ULONGLONG)dc->expires * 1000;
+    int interval = std::max(dc->interval, 5);
+    while (!*cancel && GetTickCount64() < until) {
+      for (int i = 0; i < interval * 5 && !*cancel; ++i) Sleep(200);
+      if (*cancel) break;
+      std::string tok, err;
+      int r = gh::PollToken(clientId, dc->deviceCode, tok, err);
+      if (r == 2) interval += 5;
+      if (r == 1) {
+        std::string login, e2;
+        bool ok = gh::GetUser(tok, login, e2);
+        dq.TryEnqueue([=] {
+          d.Hide();
+          if (!ok) { Message("サインインに失敗しました", e2); return; }
+          g_ghToken = tok;
+          g_ghLogin = login;
+          gh::SaveToken(login, tok);
+          RebuildMenuBar();
+          SetStatus("GitHub に「" + login + "」でサインインしました");
+        });
+        return;
+      }
+      if (r < 0) {
+        dq.TryEnqueue([=] { d.Hide(); Message("サインインに失敗しました", err); });
+        return;
+      }
+    }
+  }).detach();
+  co_await d.ShowAsync();
+  *cancel = true;
+}
+
+static void SignIn() {
+  std::string id = G.set.ghClientId;
+  if (id.empty()) {
+    InputDialog(L"OAuth App の Client ID",
+                L"github.com/settings/developers で OAuth App を作り（「Enable Device Flow」をオン）、その Client ID を貼ってください",
+                L"Ov23li...", L"保存してサインイン", [](std::string v) {
+                  G.set.ghClientId = kgit::Trim(v);
+                  if (G.set.ghClientId.empty()) return;
+                  SaveSettingsAsync();
+                  SignIn();
+                });
+    return;
+  }
+  auto dc = std::make_shared<gh::DeviceCode>();
+  G.busyRing.IsActive(true);
+  Bg([=] { *dc = gh::StartDevice(id); },
+     [=] {
+       G.busyRing.IsActive(false);
+       if (!dc->ok) { Message("サインインを始められません", dc->error); return; }
+       ShowDeviceDialog(dc, id);
+     });
+}
+
+static fire_and_forget ShowRepoPicker(std::shared_ptr<std::vector<gh::Repo>> repos) {
+  Ctl::ContentDialog d;
+  d.XamlRoot(G.root.XamlRoot());
+  d.Title(box_value(H("GitHub のリポジトリ（" + g_ghLogin + "）")));
+  Ctl::StackPanel p;
+  p.Spacing(8);
+  p.MinWidth(560);
+  auto search = SearchBox(L"名前で絞り込み");
+  p.Children().Append(search);
+  Ctl::ListView lv;
+  lv.Height(380);
+  lv.SelectionMode(Ctl::ListViewSelectionMode::Single);
+  p.Children().Append(lv);
+  auto shown = std::make_shared<std::vector<int>>();
+  auto fill = [=] {
+    std::string f = Lower(kgit::ToUtf8(std::wstring(search.Text())));
+    lv.Items().Clear();
+    shown->clear();
+    for (int i = 0; i < (int)repos->size(); ++i) {
+      const auto& r = (*repos)[(size_t)i];
+      if (!f.empty() && Lower(r.fullName).find(f) == std::string::npos) continue;
+      shown->push_back(i);
+      lv.Items().Append(box_value(H((r.priv ? "🔒 " : "     ") + r.fullName)));
+    }
+  };
+  fill();
+  search.TextChanged([fill](auto&&, auto&&) { fill(); });
+  d.Content(p);
+  d.PrimaryButtonText(L"クローン…");
+  d.CloseButtonText(L"キャンセル");
+  auto r = co_await d.ShowAsync();
+  int sel = lv.SelectedIndex();
+  if (r != Ctl::ContentDialogResult::Primary || sel < 0 || sel >= (int)shown->size()) co_return;
+  CloneDialog((*repos)[(size_t)(*shown)[(size_t)sel]].cloneUrl, true);
+}
+
+static void OpenRepoPicker() {
+  if (g_ghToken.empty()) { SignIn(); return; }
+  auto repos = std::make_shared<std::vector<gh::Repo>>();
+  auto err = std::make_shared<std::string>();
+  auto ok = std::make_shared<bool>(false);
+  std::string token = g_ghToken;
+  G.busyRing.IsActive(true);
+  SetStatus("GitHub のリポジトリの一覧を取得しています…");
+  Bg([=] { *ok = gh::ListRepos(token, *repos, *err); },
+     [=] {
+       G.busyRing.IsActive(false);
+       if (!*ok) { SetStatus("一覧を取得できませんでした", true); Message("GitHub", *err); return; }
+       SetStatus(std::to_string(repos->size()) + " 件のリポジトリがあります");
+       ShowRepoPicker(repos);
+     });
+}
+
 static Ctl::MenuBar g_menuBar{nullptr};
-static Ctl::MenuBarItem g_mFile{nullptr}, g_mRepo{nullptr}, g_mBranch{nullptr}, g_mView{nullptr}, g_mHelp{nullptr};
+static Ctl::MenuBarItem g_mFile{nullptr}, g_mRepo{nullptr}, g_mBranch{nullptr}, g_mView{nullptr}, g_mLogin{nullptr}, g_mHelp{nullptr};
+static bool g_ghLoaded = false;
 static void RebuildMenuBar() {
   if (!g_menuBar) return;
   bool has = G.cur >= 0 && G.loaded;
@@ -1948,6 +2105,31 @@ static void RebuildMenuBar() {
   }
   g_mView.Items().Append(Ctl::MenuFlyoutSeparator());
   g_mView.Items().Append(MenuItem(L"更新して読み直す（F5）", [] { LoadCur(true); }, L""));
+  if (!g_ghLoaded) { g_ghLoaded = true; gh::LoadToken(g_ghLogin, g_ghToken); }
+  g_mLogin.Items().Clear();
+  if (!g_ghToken.empty()) {
+    auto who = MenuItem(W("「" + g_ghLogin + "」でサインイン中"), [] {}, L"");
+    who.IsEnabled(false);
+    g_mLogin.Items().Append(who);
+    g_mLogin.Items().Append(Ctl::MenuFlyoutSeparator());
+    g_mLogin.Items().Append(MenuItem(L"GitHub のリポジトリの一覧から開く…", [] { OpenRepoPicker(); }, L""));
+    g_mLogin.Items().Append(Ctl::MenuFlyoutSeparator());
+    g_mLogin.Items().Append(MenuItem(L"サインアウト", [] {
+      gh::ClearToken();
+      g_ghToken.clear();
+      g_ghLogin.clear();
+      RebuildMenuBar();
+      SetStatus("サインアウトしました");
+    }, L""));
+  } else {
+    g_mLogin.Items().Append(MenuItem(L"GitHub にサインイン…", [] { SignIn(); }, L""));
+  }
+  g_mLogin.Items().Append(MenuItem(L"OAuth App の Client ID を設定…", [] {
+    InputDialog(L"OAuth App の Client ID", L"GitHub の Client ID（サインインに使います）", L"Ov23li...", L"保存", [](std::string v) {
+      G.set.ghClientId = kgit::Trim(v);
+      SaveSettingsAsync();
+    });
+  }, L""));
   g_mHelp.Items().Clear();
   g_mHelp.Items().Append(MenuItem(L"実行した git のログ", [] { ShowLog(); }, L""));
 }
@@ -3059,6 +3241,7 @@ static Ctl::Grid BuildUi() {
   g_mRepo = mk(L"リポジトリ");
   g_mBranch = mk(L"ブランチ");
   g_mView = mk(L"表示");
+  g_mLogin = mk(L"ログイン");
   g_mHelp = mk(L"ヘルプ");
   RebuildMenuBar();
   Ctl::Grid shell;

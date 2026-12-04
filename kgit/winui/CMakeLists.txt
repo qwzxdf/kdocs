@@ -16,6 +16,7 @@ add_executable(kgit_winui WIN32
   src/settings.cpp
   src/sync.cpp
   src/encoding.cpp
+  src/github.cpp
   ../src/git.cpp
   src/app.manifest
   ../src/kgit.rc)
@@ -29,7 +30,7 @@ target_include_directories(kgit_winui PRIVATE
 target_compile_definitions(kgit_winui PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
 target_compile_options(kgit_winui PRIVATE /utf-8 /EHsc /W3 /O2 /permissive-)
 target_link_libraries(kgit_winui PRIVATE WindowsApp.lib ${FOUND_DIR}/lib/native/x64/Microsoft.WindowsAppRuntime.Bootstrap.lib
-  shell32 ole32 advapi32 user32 dwmapi bcrypt)
+  shell32 ole32 advapi32 user32 dwmapi bcrypt winhttp crypt32)
 set_target_properties(kgit_winui PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded")
 add_custom_command(TARGET kgit_winui POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different ${FOUND_DIR}/runtimes/win-x64/native/Microsoft.WindowsAppRuntime.Bootstrap.dll $<TARGET_FILE_DIR:kgit_winui>)
