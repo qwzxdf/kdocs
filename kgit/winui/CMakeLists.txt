@@ -15,6 +15,7 @@ add_executable(kgit_winui WIN32
   src/main.cpp
   src/settings.cpp
   src/sync.cpp
+  src/encoding.cpp
   ../src/git.cpp
   src/app.manifest
   ../src/kgit.rc)

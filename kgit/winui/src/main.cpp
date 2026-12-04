@@ -46,6 +46,7 @@
 #include <sstream>
 #include <thread>
 
+#include "encoding.h"
 #include "git.h"
 #include "settings.h"
 #include "sync.h"
@@ -134,6 +135,8 @@ struct Globals {
   std::string cFilter, hFilter;
   std::vector<int> cIdx, hIdx;
   std::vector<std::string> log;
+  Ctl::StackPanel toasts{nullptr};
+  std::string lastFailSig;
   int syncMode = 0;
 } G;
 
@@ -1061,6 +1064,112 @@ static void BuildBranchMenu() {
   G.branchBtn.Flyout(m);
 }
 
+// 文字コード・改行をそろえる（まず数えて、確認してから書き換える）
+static fire_and_forget EncodingDialog() {
+  if (G.cur < 0) co_return;
+  Ctl::ContentDialog d;
+  d.XamlRoot(G.root.XamlRoot());
+  d.Title(box_value(L"文字コード・改行をそろえる"));
+  Ctl::StackPanel p;
+  p.Spacing(12);
+  p.MinWidth(480);
+  p.Children().Append(TB(L"このリポジトリのテキストファイルを、まとめて変換します。Shift_JIS・UTF-16 は、自動で見分けて UTF-8 にします。実行する前に、変わるファイル数を確認できます。", 13, false, 0.8));
+  Ctl::TextBlock note = p.Children().GetAt(0).as<Ctl::TextBlock>();
+  note.TextWrapping(TextWrapping::Wrap);
+  note.TextTrimming(TextTrimming::None);
+  Ctl::ComboBox enc;
+  enc.Header(box_value(L"文字コード"));
+  enc.Items().Append(box_value(L"UTF-8（BOM なし）"));
+  enc.Items().Append(box_value(L"UTF-8（BOM あり。日本語などを含むファイルだけ）"));
+  enc.SelectedIndex(0);
+  Ctl::ComboBox eol;
+  eol.Header(box_value(L"改行"));
+  eol.Items().Append(box_value(L"CRLF（Windows）"));
+  eol.Items().Append(box_value(L"LF"));
+  eol.Items().Append(box_value(L"変えない"));
+  eol.SelectedIndex(0);
+  Ctl::TextBox exts;
+  exts.Header(box_value(L"対象の拡張子（空白で区切る）"));
+  exts.AcceptsReturn(true);
+  exts.TextWrapping(TextWrapping::Wrap);
+  exts.MaxHeight(110);
+  std::wstring ex;
+  for (const auto& e : kg::DefaultTextExts()) ex += W(e) + L" ";
+  exts.Text(ex);
+  Ctl::CheckBox ec, ga;
+  ec.Content(box_value(L".editorconfig を作る（すでにあれば触りません）"));
+  ec.IsChecked(true);
+  ga.Content(box_value(L".gitattributes も作る（改行の自動変換 text=auto）"));
+  p.Children().Append(enc);
+  p.Children().Append(eol);
+  p.Children().Append(exts);
+  p.Children().Append(ec);
+  p.Children().Append(ga);
+  Ctl::ScrollViewer sv;
+  sv.MaxHeight(560);
+  sv.Content(p);
+  d.Content(sv);
+  d.PrimaryButtonText(L"変わるファイルを調べる");
+  d.CloseButtonText(L"キャンセル");
+  d.DefaultButton(Ctl::ContentDialogButton::Primary);
+  auto r = co_await d.ShowAsync();
+  if (r != Ctl::ContentDialogResult::Primary) co_return;
+
+  auto opt = std::make_shared<kg::EncOptions>();
+  opt->target = enc.SelectedIndex();
+  opt->eol = eol.SelectedIndex();
+  opt->editorconfig = ec.IsChecked().Value();
+  opt->gitattributes = ga.IsChecked().Value();
+  std::stringstream ss(kgit::ToUtf8(std::wstring(exts.Text())));
+  for (std::string e; ss >> e;) { while (!e.empty() && (e[0] == '.' || e[0] == '*')) e.erase(0, 1); if (!e.empty()) opt->exts.push_back(Lower(e)); }
+  std::wstring path = CurW();
+  int gen = G.gen;
+  G.busyRing.IsActive(true);
+  SetStatus("ファイルを調べています…");
+  auto rep = std::make_shared<kg::EncReport>();
+  auto files = std::make_shared<std::vector<std::string>>();
+  Bg([=] {
+       auto ls = kgit::RunGit(path, {"ls-files", "-z", "-c", "-o", "--exclude-standard"});
+       *files = SplitNul(ls.out);
+       *rep = kg::ConvertFiles(path, *files, *opt, false);
+     },
+     [=] {
+       G.busyRing.IsActive(false);
+       SetStatus("");
+       if (gen != G.gen) return;
+       std::string t = std::to_string(rep->scanned) + " 個のファイルを調べました。\n";
+       if (rep->changed == 0) {
+         t += "変わるファイルはありません。";
+         if (opt->editorconfig || opt->gitattributes) t += "\n（.editorconfig などの作成だけ、続けて実行できます）";
+       } else {
+         t += std::to_string(rep->changed) + " 個が変わります。\n";
+         if (rep->fromSjis) t += "  Shift_JIS から変換: " + std::to_string(rep->fromSjis) + "\n";
+         if (rep->fromUtf16) t += "  UTF-16 から変換: " + std::to_string(rep->fromUtf16) + "\n";
+         if (rep->bomAdded) t += "  BOM を付ける: " + std::to_string(rep->bomAdded) + "\n";
+         if (rep->bomRemoved) t += "  BOM を外す: " + std::to_string(rep->bomRemoved) + "\n";
+         if (rep->eolChanged) t += "  改行だけが変わる: " + std::to_string(rep->eolChanged) + "\n";
+         t += "\n例:\n";
+         for (const auto& s : rep->samples) t += "  " + s + "\n";
+       }
+       if (rep->skippedUnknown) t += "\n文字コードを判定できず、飛ばしたファイル: " + std::to_string(rep->skippedUnknown);
+       if (rep->skippedBinary) t += "\nバイナリとして飛ばしたファイル: " + std::to_string(rep->skippedBinary);
+       t += "\n\n書き換えたあとも、git の変更として見えます。元に戻すときは、変更を破棄できます。";
+       Confirm("変換する前の確認", t, "変換する", [=] {
+         G.busyRing.IsActive(true);
+         SetStatus("変換しています…");
+         auto done = std::make_shared<kg::EncReport>();
+         Bg([=] { *done = kg::ConvertFiles(path, *files, *opt, true); },
+            [=] {
+              G.busyRing.IsActive(false);
+              std::string m = std::to_string(done->changed) + " 個のファイルを変換しました。" + (done->failed ? "（書けなかったファイル: " + std::to_string(done->failed) + "）" : "");
+              SetStatus(m);
+              if (!done->editorconfigNote.empty()) Message("文字コード・改行", m + "\n\n" + done->editorconfigNote);
+              if (gen == G.gen) LoadCur(true);
+            });
+       });
+     });
+}
+
 // 「…」メニュー
 static void BuildMoreMenu() {
   Ctl::MenuFlyout m;
@@ -1093,6 +1202,7 @@ static void BuildMoreMenu() {
   m.Items().Append(MenuItem(L"エクスプローラーで開く", [] { if (G.cur >= 0) ShellExecuteW(nullptr, L"open", CurW().c_str(), nullptr, nullptr, SW_SHOWNORMAL); }, L""));
   m.Items().Append(MenuItem(L"ターミナルで開く", [] { if (G.cur >= 0) OpenTerminal(); }, L""));
   m.Items().Append(MenuItem(L".gitignore を開く", [] { if (G.cur >= 0) OpenGitignore(); }, L""));
+  m.Items().Append(MenuItem(L"文字コード・改行をそろえる（.editorconfig）…", [] { EncodingDialog(); }, L""));
   m.Items().Append(Ctl::MenuFlyoutSeparator());
   m.Items().Append(MenuItem(L"実行した git のログ", [] { ShowLog(); }, L""));
   G.moreBtn.Flyout(m);
@@ -1169,6 +1279,34 @@ static void Refresh() {
   }
 }
 
+// ---------------------------------------------------------------- アプリ内の通知（右下に積む）
+static void Toast(Ctl::InfoBarSeverity sev, const std::string& title, const std::string& msg, const std::string& repoPath) {
+  if (!G.toasts) return;
+  Ctl::InfoBar b;
+  b.Severity(sev);
+  b.Title(H(title));
+  std::string shown = msg.rfind(title + ": ", 0) == 0 ? msg.substr(title.size() + 2) : msg;  // 題と重なる先頭を省く
+  b.Message(H(shown));
+  b.IsClosable(true);
+  b.IsOpen(true);
+  b.Margin(ThicknessHelper::FromLengths(0, 6, 0, 0));
+  if (!repoPath.empty()) {
+    Ctl::Button open;
+    open.Content(IconText(L"", L"このリポジトリを開く"));
+    open.Click([b, repoPath](auto&&, auto&&) {
+      for (size_t i = 0; i < G.set.repos.size(); ++i) if (G.set.repos[i].path == repoPath) { SwitchTo((int)i); break; }
+      b.IsOpen(false);
+    });
+    b.Content(open);
+  }
+  b.Closed([](Ctl::InfoBar const& s, auto&&) {
+    uint32_t i = 0;
+    if (G.toasts.Children().IndexOf(s, i)) G.toasts.Children().RemoveAt(i);
+  });
+  G.toasts.Children().Append(b);
+  while (G.toasts.Children().Size() > 5) G.toasts.Children().RemoveAt(0);
+}
+
 // ---------------------------------------------------------------- 自動 Fetch / Pull
 static void ResetAutoTimer() {
   G.nextAuto = G.set.autoMinutes > 0 ? GetTickCount64() + (ULONGLONG)G.set.autoMinutes * 60000ULL : 0;
@@ -1200,6 +1338,16 @@ static void AutoSyncNow() {
        if (failed) SetStatus("自動同期：" + std::to_string(failed) + " 件で失敗しました（オフラインか、認証が必要かもしれません）", true);
        else if (updated) SetStatus("自動同期：" + std::to_string(updated) + " 件のリポジトリを、最新にしました");
        else if (behind) SetStatus("自動同期：" + std::to_string(behind) + " 件に、新しい変更があります");
+       // アプリ内の通知：変更があったリポジトリと、新しく失敗したものだけ
+       std::string failSig;
+       for (const auto& o : *res) {
+         if (o.failed) failSig += o.path + "|";
+         else if (o.behind > 0 || o.updated) Toast(o.updated ? Ctl::InfoBarSeverity::Success : Ctl::InfoBarSeverity::Informational, kg::BaseName(o.path), o.line, o.path);
+       }
+       if (!failSig.empty() && failSig != G.lastFailSig) {
+         for (const auto& o : *res) if (o.failed) Toast(Ctl::InfoBarSeverity::Error, kg::BaseName(o.path), o.line, o.path);
+       }
+       G.lastFailSig = failSig;
        if (gen == G.gen && G.cur >= 0 && !G.busy) LoadCur(true);
      });
 }
@@ -1554,6 +1702,15 @@ static Ctl::Grid BuildUi() {
   Ctl::Grid::SetRow(body, 1);
   root.Children().Append(body);
 
+  // 通知（本体の右下に重ねる）
+  G.toasts = Ctl::StackPanel();
+  G.toasts.Width(400);
+  G.toasts.HorizontalAlignment(HorizontalAlignment::Right);
+  G.toasts.VerticalAlignment(VerticalAlignment::Bottom);
+  G.toasts.Margin(ThicknessHelper::FromLengths(0, 0, 16, 8));
+  Ctl::Grid::SetRow(G.toasts, 1);
+  root.Children().Append(G.toasts);
+
   // ---- 状態バー
   G.status = TB(L"", 12, false, 0.7);
   G.status.Margin(ThicknessHelper::FromLengths(16, 6, 16, 8));
@@ -1613,8 +1770,9 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
       Refresh();
       if (!G.set.repos.empty()) SwitchTo(std::clamp(G.set.active, 0, (int)G.set.repos.size() - 1));
       ResetAutoTimer();
+      if (G.set.autoMinutes > 0) G.nextAuto = GetTickCount64() + 4000;  // 起動の数秒後に、全リポジトリを 1 回同期する
       G.timer = G.dq.CreateTimer();
-      G.timer.Interval(std::chrono::seconds(20));
+      G.timer.Interval(std::chrono::seconds(10));
       G.timer.Tick([](auto&&, auto&&) {
         if (G.set.autoMinutes > 0 && G.nextAuto && !G.autoRunning && !G.busy && GetTickCount64() >= G.nextAuto) AutoSyncNow();
       });

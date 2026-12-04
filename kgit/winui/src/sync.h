@@ -7,6 +7,7 @@ namespace kg {
 
 struct SyncOutcome {
   std::string line;
+  std::string path;
   bool updated = false, failed = false;
   int behind = 0;
 };

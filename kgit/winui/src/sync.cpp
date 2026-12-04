@@ -17,6 +17,7 @@ namespace kg {
 
 SyncOutcome SyncRepo(const std::string& repoPath, int attempts, bool pull) {
   SyncOutcome o;
+  o.path = repoPath;
   std::string name = BaseName(repoPath);
   std::wstring path = ToWide(repoPath);
   GitResult f;
