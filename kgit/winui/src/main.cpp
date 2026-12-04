@@ -16,6 +16,7 @@
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Graphics.h>
+#include <winrt/Windows.Media.Core.h>
 #include <winrt/Windows.Storage.h>
 #include <winrt/Windows.System.h>
 #include <winrt/Windows.UI.h>
@@ -134,6 +135,7 @@ struct Globals {
   Ctl::Grid cfilesPane{nullptr};            // コミットの変更ファイル（GitHub Desktop の、真ん中の列）
   Ctl::StackPanel cInfo{nullptr};
   Ctl::TextBlock cCount{nullptr};
+  Ctl::ScrollViewer binPane{nullptr};  // 画像・動画・バイナリのプレビュー
   Ctl::InfoBar banner{nullptr};
   Ctl::CheckBox stageAll{nullptr}, amend{nullptr};
   Ctl::TextBox cSearch{nullptr}, hSearch{nullptr};
@@ -154,6 +156,7 @@ struct Globals {
   Ctl::TextBlock diffAdd{nullptr}, diffDel{nullptr}, counter{nullptr}, commitText{nullptr};
   std::string selHash;
   std::map<std::string, std::pair<int, int>> numstat;
+  std::map<std::string, std::pair<int, int>> hstat;  // 履歴：コミットごとの +/- の行数
   Ctl::Grid resolver{nullptr}, dhead{nullptr}, editor{nullptr};
   Ctl::TextBox editBox{nullptr};
   Ctl::Button editBtn{nullptr}, saveBtn{nullptr}, closeEditBtn{nullptr};
@@ -445,6 +448,8 @@ static void RebuildChanges();
 static void RebuildHistory();
 
 static void KickNumstat();
+static void KickHistStats();
+static UIElement HistoryRow(int i);
 static void RunOp(const std::string& label, std::vector<Cmd> cmds, bool full = true, std::function<void()> after = {});
 static void ApplyData(const std::shared_ptr<RepoData>& d, bool full, int seq) {
   if (seq < G.applied) return;
@@ -461,6 +466,7 @@ static void ApplyData(const std::shared_ptr<RepoData>& d, bool full, int seq) {
   G.loaded = true;
   Refresh();
   KickNumstat();
+  if (full) KickHistStats();
   // 初めて見る変更ファイルは、チェックを入れた状態（ステージ済み）にする。外したファイルは、そのまま残る
   if (G.cur >= 0 && !G.data.status.rebasing && !G.data.status.merging) {
     auto& seen = G.seenPaths[CurPath()];
@@ -703,6 +709,169 @@ static void OpenGitignore() {
      [=] { ShellExecuteW(nullptr, L"open", (dir + L"\\.gitignore").c_str(), nullptr, nullptr, SW_SHOWNORMAL); });
 }
 
+static std::wstring EnvW(const wchar_t* n);
+static std::wstring WinPath(std::wstring p);
+// ---------------------------------------------------------------- 画像・動画・バイナリのプレビュー
+enum class Kind { Text, Image, Video };
+static Kind KindOf(std::string path) {
+  size_t dot = path.find_last_of('.');
+  if (dot == std::string::npos) return Kind::Text;
+  std::string e = Lower(path.substr(dot + 1));
+  for (const char* x : {"png", "jpg", "jpeg", "gif", "bmp", "webp", "ico", "tif", "tiff"}) if (e == x) return Kind::Image;
+  for (const char* x : {"mp4", "m4v", "mov", "webm", "avi", "mkv", "wmv"}) if (e == x) return Kind::Video;
+  return Kind::Text;
+}
+
+struct PrevSide {
+  std::wstring file;  // 取り出したファイル（なければ空）
+  unsigned long long size = 0;
+  std::string hex;    // 画像・動画でないときの 先頭の 16 進ダンプ
+};
+static int g_prevTok = 0;
+
+static void HidePreview() {
+  if (G.binPane) G.binPane.Visibility(Visibility::Collapsed);
+  if (g_diff.lv && G.paneMode == 0) g_diff.lv.Visibility(Visibility::Visible);
+}
+
+static std::string SizeText(unsigned long long n) {
+  char b[48];
+  if (n >= 1024ull * 1024) snprintf(b, sizeof b, "%.1f MB", (double)n / (1024.0 * 1024.0));
+  else if (n >= 1024) snprintf(b, sizeof b, "%.1f KB", (double)n / 1024.0);
+  else snprintf(b, sizeof b, "%llu バイト", n);
+  return b;
+}
+
+static std::string HexDump(const std::wstring& file) {
+  std::ifstream in(file, std::ios::binary);
+  std::string buf(512, '\0');
+  in.read(buf.data(), (std::streamsize)buf.size());
+  buf.resize((size_t)in.gcount());
+  std::string out;
+  for (size_t i = 0; i < buf.size(); i += 16) {
+    char line[16];
+    snprintf(line, sizeof line, "%08zx  ", i);
+    out += line;
+    std::string asc;
+    for (size_t k = 0; k < 16; ++k) {
+      if (i + k < buf.size()) {
+        unsigned char c = (unsigned char)buf[i + k];
+        snprintf(line, sizeof line, "%02x ", c);
+        out += line;
+        asc += (c >= 32 && c < 127) ? (char)c : '.';
+      } else out += "   ";
+    }
+    out += " " + asc + "\n";
+  }
+  return out;
+}
+
+// 変更前と変更後を 並べて見せる。hash が空なら 作業中の変更（HEAD と 作業フォルダー）
+static void ShowPreview(const std::string& rel, const std::string& hash) {
+  if (G.cur < 0 || !G.binPane) return;
+  int tok = ++g_prevTok;
+  int gen = G.gen;
+  std::wstring repo = CurW();
+  bool noCommits = G.data.status.noCommits;
+  Kind kind = KindOf(rel);
+  auto sides = std::make_shared<std::array<PrevSide, 2>>();  // 0 変更前 1 変更後
+  Bg([=] {
+       std::wstring tmp = EnvW(L"TEMP") + L"\\KGit\\preview";
+       { std::error_code ec; std::filesystem::create_directories(tmp, ec); }
+       size_t dot = rel.find_last_of('.');
+       std::wstring ext = dot == std::string::npos ? L"" : W(rel.substr(dot));
+       auto extract = [&](const std::string& spec, const wchar_t* tag) {
+         PrevSide s;
+         auto r = kgit::RunGit(repo, {"show", spec});
+         if (!r.ok()) return s;
+         s.file = tmp + L"\\" + std::to_wstring(tok) + tag + ext;
+         std::ofstream o(s.file, std::ios::binary | std::ios::trunc);
+         o.write(r.out.data(), (std::streamsize)r.out.size());
+         s.size = r.out.size();
+         return s;
+       };
+       if (hash.empty()) {
+         if (!noCommits) (*sides)[0] = extract("HEAD:" + rel, L"_old");
+         std::wstring wf = WinPath(repo + L"\\" + W(rel));
+         WIN32_FILE_ATTRIBUTE_DATA fa{};
+         if (GetFileAttributesExW(wf.c_str(), GetFileExInfoStandard, &fa)) {
+           (*sides)[1].file = wf;
+           (*sides)[1].size = ((unsigned long long)fa.nFileSizeHigh << 32) | fa.nFileSizeLow;
+         }
+       } else {
+         (*sides)[0] = extract(hash + "^:" + rel, L"_old");
+         (*sides)[1] = extract(hash + ":" + rel, L"_new");
+       }
+       if (kind == Kind::Text)
+         for (auto& s : *sides) if (!s.file.empty()) s.hex = HexDump(s.file);
+     },
+     [=] {
+       if (tok != g_prevTok || gen != G.gen) return;
+       g_diff.lv.Visibility(Visibility::Collapsed);
+       G.dEmpty.Visibility(Visibility::Collapsed);
+       G.binPane.Margin(ThicknessHelper::FromLengths(g_commitMode ? 284 : 0, 0, 0, 0));
+       G.binPane.Visibility(Visibility::Visible);
+       Ctl::StackPanel root;
+       root.Spacing(14);
+       root.Padding(ThicknessHelper::FromUniformLength(16));
+       const wchar_t* what = kind == Kind::Image ? L"画像" : kind == Kind::Video ? L"動画" : L"バイナリファイル";
+       root.Children().Append(TB(std::wstring(what) + L"の変更（テキストの差分は ありません）", 13, true, 0.8));
+       Ctl::Grid cols;
+       cols.ColumnSpacing(16);
+       int nCol = 0;
+       for (int k = 0; k < 2; ++k) {
+         const PrevSide& s = (*sides)[(size_t)k];
+         if (s.file.empty()) continue;
+         { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); cols.ColumnDefinitions().Append(c); }
+         Ctl::StackPanel col;
+         col.Spacing(8);
+         bool both = !(*sides)[0].file.empty() && !(*sides)[1].file.empty();
+         std::wstring label = k == 0 ? L"変更前" : (*sides)[0].file.empty() ? L"追加" : L"変更後";
+         if (!both && k == 0) label = L"削除";
+         col.Children().Append(TB(label, 12, true, 0.65));
+         auto info = TB(W(SizeText(s.size)), 12, false, 0.55);
+         if (kind == Kind::Image) {
+           Ctl::Image img;
+           img.Stretch(Media::Stretch::Uniform);
+           img.MaxHeight(520);
+           Media::Imaging::BitmapImage bi;
+           std::wstring u = L"file:///" + WinPath(s.file);
+           for (auto& ch : u) if (ch == L'\\') ch = L'/';
+           bi.ImageOpened([info, bi, s](auto&&, auto&&) {
+             info.Text(W(SizeText(s.size)) + L"   " + std::to_wstring(bi.PixelWidth()) + L" × " + std::to_wstring(bi.PixelHeight()));
+           });
+           bi.UriSource(winrt::Windows::Foundation::Uri(u));
+           img.Source(bi);
+           col.Children().Append(img);
+         } else if (kind == Kind::Video) {
+           Ctl::MediaPlayerElement mp;
+           mp.AreTransportControlsEnabled(true);
+           mp.MaxHeight(420);
+           std::wstring u = L"file:///" + WinPath(s.file);
+           for (auto& ch : u) if (ch == L'\\') ch = L'/';
+           mp.Source(winrt::Windows::Media::Core::MediaSource::CreateFromUri(winrt::Windows::Foundation::Uri(u)));
+           col.Children().Append(mp);
+         } else {
+           auto hx = TB(W(s.hex), 12);
+           hx.FontFamily(Media::FontFamily(L"Consolas"));
+           hx.IsTextSelectionEnabled(true);
+           hx.TextWrapping(TextWrapping::NoWrap);
+           Ctl::ScrollViewer hsv;
+           hsv.HorizontalScrollBarVisibility(Ctl::ScrollBarVisibility::Auto);
+           hsv.Content(hx);
+           col.Children().Append(hsv);
+         }
+         col.Children().Append(info);
+         Ctl::Grid::SetColumn(col, nCol++);
+         cols.Children().Append(col);
+       }
+       if (nCol == 0) cols.Children().Append(TB(L"中身を取り出せませんでした", 13, false, 0.6));
+       root.Children().Append(cols);
+       if (kind == Kind::Text) root.Children().Append(TB(L"先頭の 512 バイトを 16 進で表示しています", 11, false, 0.5));
+       G.binPane.Content(root);
+     });
+}
+
 // ---------------------------------------------------------------- 差分（取得も解析も、ワーカーで）
 static void LeaveSpecial();
 static void ApplyDiffView();
@@ -718,6 +887,10 @@ static void OpenDiffWith(const std::string& title, std::function<std::vector<kgi
      [=] {
        if (gen != G.gen) return;
        G.diffLines = std::move(*lines);
+       if (G.diffLines.size() == 1 && G.diffLines[0].text.rfind("バイナリ ファイル", 0) == 0 && !G.selPath.empty() && G.selHash.empty()) {
+         ShowPreview(G.selPath, "");  // バイナリは 16 進で 一応見せる
+         return;
+       }
        if (G.diffLines.empty()) {
          kgit::DiffLine l;
          l.type = 'h';
@@ -747,6 +920,17 @@ static void OpenChangeDiff(const FileChange& f) {
   G.selPath = f.path;
   G.selHash.clear();
   G.editable = !f.path.empty() && f.path.back() != '/';
+  if (G.editable && KindOf(f.path) != Kind::Text) {  // 画像・動画は プレビューで見せる
+    G.editable = false;
+    G.lastDiff = [f] { OpenChangeDiff(f); };
+    LeaveSpecial();
+    SetCommitMode(false);
+    G.diffTitle.Text(H(f.path));
+    G.diffAdd.Text(L"");
+    G.diffDel.Text(L"");
+    ShowPreview(f.path, "");
+    return;
+  }
   if (f.untracked()) OpenDiff(f.path, {"diff", "--no-index", "--no-color", "--", "NUL", f.path});
   else OpenDiff(f.path, {"diff", G.data.status.noCommits ? "--cached" : "HEAD", "--no-color", "--", f.path});
 }
@@ -798,6 +982,11 @@ static void ShowCommitFile(int i) {
   if (i < 0 || i >= (int)g_csegs.size()) return;
   const CSeg& sg = g_csegs[(size_t)i];
   G.diffLines = sg.lines;
+  if (KindOf(sg.path) != Kind::Text || (sg.lines.size() == 1 && sg.lines[0].text.rfind("バイナリ ファイル", 0) == 0)) {
+    ShowPreview(sg.path, G.selHash);
+    return;
+  }
+  HidePreview();
   if (G.diffLines.empty()) {
     kgit::DiffLine l;
     l.type = 'h';
@@ -1483,6 +1672,43 @@ static void FillCommitMenu(Ctl::MenuFlyout m, const std::string& hash) {
   m.Items().Append(rs);
 }
 
+// 履歴の各コミットの +/- の行数。一覧を先に出して あとから取り 表示中の行だけ差し替える
+static void KickHistStats() {
+  if (G.cur < 0 || G.data.commits.empty()) return;
+  int gen = G.gen;
+  std::wstring path = CurW();
+  int n = (int)G.data.commits.size();
+  auto res = std::make_shared<GitResult>();
+  Bg([=] {
+       *res = kgit::RunGit(path, {"log", "--exclude=refs/stash", "--all", "--topo-order", "-n", std::to_string(n), "--shortstat", "--no-color", "--format=%x01%H"});
+     },
+     [=] {
+       if (gen != G.gen) return;
+       std::map<std::string, std::pair<int, int>> m;
+       std::string cur;
+       for (const auto& line : kgit::SplitLines(res->out)) {
+         if (!line.empty() && line[0] == '\x01') { cur = line.substr(1); continue; }
+         if (cur.empty() || line.find("changed") == std::string::npos) continue;
+         auto num = [&](const char* word) {  // 「12 insertions(+)」の 12 を読む
+           size_t p = line.find(word);
+           if (p == std::string::npos) return 0;
+           size_t e = p;
+           while (e > 0 && line[e - 1] == ' ') --e;
+           size_t b = e;
+           while (b > 0 && isdigit((unsigned char)line[b - 1])) --b;
+           return atoi(line.substr(b, e - b).c_str());
+         };
+         m[cur] = {num(" insertion"), num(" deletion")};
+       }
+       G.hstat = std::move(m);
+       for (int i = 0; i < (int)G.hIdx.size(); ++i) {  // 作ってある行だけ 描き直す
+         auto it = g_history.lv.ContainerFromIndex(i).try_as<Ctl::ListViewItem>();
+         if (!it) continue;
+         if (auto host = it.ContentTemplateRoot().try_as<Ctl::ContentControl>()) host.Content(HistoryRow(i));
+       }
+     });
+}
+
 static UIElement HistoryRow(int i) {
   const kgit::Commit& c = G.data.commits[(size_t)G.hIdx[(size_t)i]];
   bool graph = G.hFilter.empty();
@@ -1547,7 +1773,16 @@ static UIElement HistoryRow(int i) {
   sp.Children().Append(TB(W(c.subject), 14));
   Ctl::Grid::SetColumn(sp, 2);
   g.Children().Append(sp);
-  auto meta = TB(W(kgit::FormatRelTime(c.time)), 12, false, 0.55);
+  Ctl::StackPanel meta;  // 右端：+N −M と 経過時間
+  meta.Orientation(Ctl::Orientation::Horizontal);
+  meta.Spacing(8);
+  meta.VerticalAlignment(VerticalAlignment::Center);
+  auto hs = G.hstat.find(c.hash);
+  if (hs != G.hstat.end()) {
+    if (hs->second.first > 0) { auto t = TB(L"+" + std::to_wstring(hs->second.first), 12, true); t.Foreground(Argb(255, 60, 190, 100)); meta.Children().Append(t); }
+    if (hs->second.second > 0) { auto t = TB(L"−" + std::to_wstring(hs->second.second), 12, true); t.Foreground(Argb(255, 230, 80, 70)); meta.Children().Append(t); }
+  }
+  meta.Children().Append(TB(W(kgit::FormatRelTime(c.time)), 12, false, 0.55));
   Ctl::Grid::SetColumn(meta, 3);
   g.Children().Append(meta);
   std::string hash = c.hash;
@@ -1624,6 +1859,7 @@ static void SwitchTo(int i) {
   G.selPath.clear();
   G.selHash.clear();
   G.numstat.clear();
+  G.hstat.clear();
   G.editable = false;
   LeaveSpecial();
   g_diff.Set(0);
@@ -2771,6 +3007,7 @@ static std::string DetectEol(const std::string& t) { return t.find("\r\n") != st
 // ---------------------------------------------------------------- 右の欄の切り替え（差分・競合の解決・直接編集）
 static void SetPane(int mode) {
   G.paneMode = mode;
+  if (G.binPane) G.binPane.Visibility(Visibility::Collapsed);
   bool diff = mode == 0, res = mode == 1, edit = mode == 2;
   G.resolver.Visibility(res ? Visibility::Visible : Visibility::Collapsed);
   G.dhead.Visibility(res ? Visibility::Collapsed : Visibility::Visible);
@@ -3325,9 +3562,9 @@ static Ctl::Grid BuildUi() {
   cp.Spacing(6);
   cp.Padding(ThicknessHelper::FromLengths(0, 8, 0, 8));
   G.summary = Ctl::TextBox();
-  G.summary.PlaceholderText(L"コミットの要約（1 行目）");
+  G.summary.PlaceholderText(L"コミット タイトル");
   G.body = Ctl::TextBox();
-  G.body.PlaceholderText(L"説明（省略できます）");
+  G.body.PlaceholderText(L"説明");
   G.body.AcceptsReturn(true);
   G.body.TextWrapping(TextWrapping::Wrap);
   G.body.MinHeight(64);
@@ -3541,6 +3778,10 @@ static Ctl::Grid BuildUi() {
   }
   Ctl::Grid::SetRow(G.dEmpty, 1);
   right.Children().Append(G.dEmpty);
+  G.binPane = Ctl::ScrollViewer();
+  G.binPane.Visibility(Visibility::Collapsed);
+  Ctl::Grid::SetRow(G.binPane, 1);
+  right.Children().Append(G.binPane);
   // 直接編集（差分の代わりに、ファイルの中身を書き換える）
   G.editor = Ctl::Grid();
   G.editBox = Ctl::TextBox();
@@ -3673,6 +3914,19 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
       // テスト用：KGIT_TEST_TAB=history で、履歴タブを開いて起動する
       wchar_t t[32];
       if (GetEnvironmentVariableW(L"KGIT_TEST_TAB", t, 32) && wcscmp(t, L"history") == 0) G.tabs.SelectedItem(G.tabs.Items().GetAt(1));
+      // テスト用：KGIT_TEST_FILE=ファイル名 で、変更のそのファイルを 3 秒後に開く
+      wchar_t tf[260];
+      if (GetEnvironmentVariableW(L"KGIT_TEST_FILE", tf, 260)) {
+        std::string want = kgit::ToUtf8(tf);
+        auto tm = G.dq.CreateTimer();
+        tm.Interval(std::chrono::seconds(3));
+        tm.IsRepeating(false);
+        tm.Tick([want](auto&&, auto&&) {
+          for (const auto& f : G.data.status.files) if (f.path == want) { OpenChangeDiff(f); break; }
+        });
+        tm.Start();
+        static auto keep = tm;
+      }
     });
     if (auto s = _wgetenv(L"KGIT_EXIT_AFTER_SHOW"); s)
       G.dq.TryEnqueue(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low, [] { g_trace.Mark("exit"); PostQuitMessage(0); });

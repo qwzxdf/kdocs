@@ -1,4 +1,4 @@
-#include <windows.h>
+﻿#include <windows.h>
 
 #include <shellapi.h>
 #include <shlobj.h>
@@ -546,7 +546,7 @@ void DoCommit(bool andPush) {
   std::string sum = Trim(S.summary);
   std::string body = Trim(S.body);
   bool amend = S.amend;
-  if (sum.empty() && !amend) { SetStatus("コミットの要約（1 行目）を書いてください", true); return; }
+  if (sum.empty() && !amend) { SetStatus("コミット タイトルを書いてください", true); return; }
   bool anyStaged = false, anyChange = false;
   for (const auto& f : S.data.status.files) {
     if (f.conflicted) { SetStatus("競合が残っています。先に解決してください", true); return; }
