@@ -2,3 +2,4 @@ build/
 installer/Output/
 winui/deps/pkgs/
 winui/gen/
+winui/deps/obj/
