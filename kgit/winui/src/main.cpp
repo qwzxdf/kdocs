@@ -159,7 +159,7 @@ struct Globals {
   std::map<std::string, std::pair<int, int>> numstat;
   std::map<std::string, std::pair<int, int>> hstat;  // 履歴：コミットごとの +/- の行数
   Ctl::Grid resolver{nullptr}, dhead{nullptr}, editor{nullptr};
-  Ctl::TextBox editBox{nullptr};
+  Ctl::RichEditBox editBox{nullptr};
   Ctl::Button editBtn{nullptr}, saveBtn{nullptr}, closeEditBtn{nullptr};
   bool editable = false;
   int paneMode = 0;  // 0 差分、1 競合の解決、2 直接編集
@@ -1452,46 +1452,39 @@ static bool IdStart(wchar_t c) { return (c >= L'A' && c <= L'Z') || (c >= L'a' &
 static bool IdChar(wchar_t c) { return IdStart(c) || (c >= L'0' && c <= L'9'); }
 }  // namespace syn
 
-// 1 行のコードを、色つきの Run に分けて TextBlock へ入れる。括弧の色は、その行の中の入れ子の深さで決める
-static void Colorize(Ctl::TextBlock& tb, const std::wstring& prefix, const std::wstring& s) {
+// 1 行を トークンに分けて cb(始まり, 終わり, 種類) を呼ぶ（Plain は呼ばない）。inBlock は /* */ の途中かどうか（行をまたぐ。差分では nullptr）
+static void TokenizeLine(const std::wstring& s, bool* inBlock, const std::function<void(size_t, size_t, syn::K)>& cb) {
   using namespace syn;
-  const Pal& pal = IsDarkEffective() ? kDark : kLight;
-  auto inl = tb.Inlines();
-  auto emit = [&](const std::wstring& txt, K k) {
-    if (txt.empty()) return;
-    winrt::Microsoft::UI::Xaml::Documents::Run r;
-    r.Text(winrt::hstring(txt));
-    if (k != Plain) r.Foreground(Argb(255, (uint8_t)(pal.c[k] >> 16), (uint8_t)(pal.c[k] >> 8), (uint8_t)pal.c[k]));
-    inl.Append(r);
-  };
-  emit(prefix, Plain);
-  size_t n = s.size(), i = 0, first = s.find_first_not_of(L" \t");
-  int depth = 0;
-  std::wstring plain;
-  auto flush = [&] { emit(plain, Plain); plain.clear(); };
-  auto put = [&](size_t a, size_t b, K k) { flush(); emit(s.substr(a, b - a), k); };
-  if (first != std::wstring::npos) {  // 行頭の # はプリプロセッサ、* や /* は 複数行コメントの続きとみなす（足した近似）
-    if (s[first] == L'#') { put(0, n, Pre); return; }
-    if (s[first] == L'*' || s.compare(first, 2, L"/*") == 0) { put(0, n, Comment); return; }
+  size_t n = s.size(), i = 0, first = s.find_first_not_of(L" "+std::wstring(1, L'\t'));
+  if (inBlock && *inBlock) {
+    size_t e = s.find(L"*/");
+    if (e == std::wstring::npos) { if (n) cb(0, n, Comment); return; }
+    cb(0, e + 2, Comment);
+    *inBlock = false;
+    i = e + 2;
+  } else if (first != std::wstring::npos) {
+    if (s[first] == L'#') { cb(0, n, Pre); return; }
+    if (!inBlock && (s[first] == L'*' || s.compare(first, 2, L"/*") == 0)) { cb(0, n, Comment); return; }  // 差分では 行頭の * や /* を 複数行コメントの続きとみなす（足した近似）
   }
+  int depth = 0;
   while (i < n) {
     wchar_t c = s[i];
-    if (c == L'/' && i + 1 < n && s[i + 1] == L'/') { put(i, n, Comment); break; }
+    if (c == L'/' && i + 1 < n && s[i + 1] == L'/') { cb(i, n, Comment); return; }
     if (c == L'/' && i + 1 < n && s[i + 1] == L'*') {
       size_t e = s.find(L"*/", i + 2);
-      size_t end = e == std::wstring::npos ? n : e + 2;
-      put(i, end, Comment); i = end; continue;
+      if (e == std::wstring::npos) { cb(i, n, Comment); if (inBlock) *inBlock = true; return; }
+      cb(i, e + 2, Comment); i = e + 2; continue;
     }
     if (c == L'"' || c == L'\'') {
       size_t j = i + 1;
       while (j < n && s[j] != c) { if (s[j] == L'\\') ++j; ++j; }
       j = std::min(j + 1, n);
-      put(i, j, Str); i = j; continue;
+      cb(i, j, Str); i = j; continue;
     }
     if (c >= L'0' && c <= L'9') {
       size_t j = i;
       while (j < n && (IdChar(s[j]) || s[j] == L'.' || s[j] == L'\'')) ++j;
-      put(i, j, Num); i = j; continue;
+      cb(i, j, Num); i = j; continue;
     }
     if (IdStart(c)) {
       size_t j = i;
@@ -1501,22 +1494,37 @@ static void Colorize(Ctl::TextBlock& tb, const std::wstring& prefix, const std::
       while (k < n && s[k] == L' ') ++k;
       bool call = k < n && s[k] == L'(';
       bool allCaps = w.size() > 1 && std::all_of(w.begin(), w.end(), [](wchar_t x) { return (x >= L'A' && x <= L'Z') || x == L'_' || (x >= L'0' && x <= L'9'); });
-      K kind = Plain;
+      K kind = Var;
       if (IsControl(w)) kind = Control;
       else if (IsKeyword(w)) kind = Keyword;
       else if (allCaps) kind = Macro;
       else if (call) kind = Func;
       else if (w.size() > 2 && w.compare(w.size() - 2, 2, L"_t") == 0) kind = Type;
       else if (w[0] >= L'A' && w[0] <= L'Z') kind = Type;
-      else if (w.size() > 1 && w[0] == L'm' && w[1] == L'_') kind = Var;
-      else kind = Var;
-      put(i, j, kind); i = j; continue;
+      cb(i, j, kind); i = j; continue;
     }
-    if (c == L'(' || c == L'[' || c == L'{') { put(i, i + 1, (K)(Rb0 + depth % 3)); ++depth; ++i; continue; }
-    if (c == L')' || c == L']' || c == L'}') { if (depth > 0) --depth; put(i, i + 1, (K)(Rb0 + depth % 3)); ++i; continue; }
-    plain += c; ++i;
+    if (c == L'(' || c == L'[' || c == L'{') { cb(i, i + 1, (K)(Rb0 + depth % 3)); ++depth; ++i; continue; }
+    if (c == L')' || c == L']' || c == L'}') { if (depth > 0) --depth; cb(i, i + 1, (K)(Rb0 + depth % 3)); ++i; continue; }
+    ++i;
   }
-  flush();
+}
+
+static uint32_t SynRgb(syn::K k) { return (IsDarkEffective() ? syn::kDark : syn::kLight).c[k]; }
+
+// 1 行のコードを、色つきの Run に分けて TextBlock へ入れる。括弧の色は、その行の中の入れ子の深さで決める
+static void Colorize(Ctl::TextBlock& tb, const std::wstring& prefix, const std::wstring& s) {
+  auto inl = tb.Inlines();
+  auto emit = [&](const std::wstring& txt, syn::K k) {
+    if (txt.empty()) return;
+    winrt::Microsoft::UI::Xaml::Documents::Run r;
+    r.Text(winrt::hstring(txt));
+    if (k != syn::Plain) { uint32_t v = SynRgb(k); r.Foreground(Argb(255, (uint8_t)(v >> 16), (uint8_t)(v >> 8), (uint8_t)v)); }
+    inl.Append(r);
+  };
+  emit(prefix, syn::Plain);
+  size_t at = 0;
+  TokenizeLine(s, nullptr, [&](size_t a, size_t b, syn::K k) { if (a > at) emit(s.substr(at, a - at), syn::Plain); emit(s.substr(a, b - a), k); at = b; });
+  if (at < s.size()) emit(s.substr(at), syn::Plain);
 }
 
 // ---------------------------------------------------------------- 行の組み立て
@@ -1607,40 +1615,6 @@ static UIElement DiffRow(int i) {
   }
   std::string prefix = l.type == '+' ? "+ " : l.type == '-' ? "- " : "  ";
   bool plain = l.type == '@' || l.type == 'h';
-  // 作業ツリーのファイルの、追加行・文脈行は、その場で書き換えられる（保存は Ctrl+S）
-  if (G.editable && !plain && l.type != '-' && l.newNo > 0) {
-    Ctl::TextBlock pre = TB(W(prefix), 13, false);
-    pre.FontFamily(mono);
-    pre.VerticalAlignment(VerticalAlignment::Center);
-    Ctl::TextBox tb;
-    int no = l.newNo;
-    std::string orig = l.text;
-    auto it = G.pend.find(no);
-    tb.Text(W(it != G.pend.end() ? it->second : orig));
-    tb.FontFamily(mono);
-    tb.FontSize(13);
-    tb.MinHeight(0);
-    tb.Padding(ThicknessHelper::FromLengths(2, 1, 2, 1));
-    tb.BorderThickness(ThicknessHelper::FromUniformLength(0));
-    tb.Background(Argb(0, 0, 0, 0));
-    tb.IsSpellCheckEnabled(false);
-    tb.AcceptsReturn(false);
-    for (auto key : {L"TextControlBackgroundFocused", L"TextControlBackgroundPointerOver", L"TextControlBackground"})
-      tb.Resources().Insert(box_value(key), Media::SolidColorBrush(Argb(0, 0, 0, 0)));
-    tb.TextChanged([no, orig](auto&& sender, auto&&) {
-      std::string now = kgit::ToUtf8(std::wstring(sender.template as<Ctl::TextBox>().Text()));
-      if (now == orig) G.pend.erase(no); else G.pend[no] = now;
-      UpdateSaveBtn();
-    });
-    Ctl::StackPanel row;
-    row.Orientation(Ctl::Orientation::Horizontal);
-    row.Children().Append(pre);
-    row.Children().Append(tb);
-    Ctl::Grid::SetColumn(row, 2);
-    g.Children().Append(row);
-    if (l.type == '+') g.Background(Argb(46, 60, 190, 80));
-    return g;
-  }
   auto t = TB(plain ? W(l.text) : L"", 13, l.type == '@');
   if (!plain) Colorize(t, W(prefix), W(l.text));
   t.FontFamily(mono);
@@ -2053,6 +2027,20 @@ static UIElement GraphCell(const kgit::Commit& c, int lanes) {
 }
 
 static void FillCommitMenu(Ctl::MenuFlyout m, const std::string& hash) {
+  if (!G.data.commits.empty() && G.data.commits[0].hash == hash && !G.data.status.detached) {  // いちばん新しいコミットだけ「取り消し」を出す
+    const kgit::Commit hc = G.data.commits[0];
+    bool pushed = !G.data.status.upstream.empty() && G.data.status.ahead == 0;
+    m.Items().Append(MenuItem(L"直前のコミットを取り消す（変更は残す）…", [hc, pushed] {
+      std::string body = "「" + hc.subject + "」のコミットだけを取り消して 変更はステージに戻します。ファイルの中身は そのままです。メッセージは コミット欄に戻します。";
+      if (pushed) body += std::string(1, 10) + std::string(1, 10) + "このコミットは すでに Push 済みです。取り消したあと もう一度 Push するには 強制 Push が必要になり ほかの人の履歴とずれます。";
+      Confirm("コミットを取り消す", body, "取り消す", [hc] {
+        Cmd c = hc.parents.empty() ? Cmd{"update-ref", "-d", "HEAD"} : Cmd{"reset", "--soft", "HEAD~1"};
+        std::string subj = hc.subject;
+        RunOp("コミットを取り消す", {c}, true, [subj] { G.summary.Text(W(subj)); });
+      });
+    }, L""));
+    m.Items().Append(Ctl::MenuFlyoutSeparator());
+  }
   m.Items().Append(MenuItem(L"ハッシュをコピー", [hash] { CopyText(hash); }, L""));
   m.Items().Append(MenuItem(L"このコミットに切り替える（detached）", [hash] { RunOp("コミットに切り替え", {{"switch", "--detach", hash}}); }, L""));
   m.Items().Append(MenuItem(L"ここから新しいブランチを作る…", [hash] {
@@ -2501,29 +2489,35 @@ static std::string LowerAscii(std::string s) {
   return s;
 }
 
-static std::map<std::string, int> g_repoCnt;                       // リポジトリごとの 変更ファイル数（前回数えた値）
-static std::map<std::string, Ctl::Border> g_repoBadges;           // いま出ている行の 丸
-// 一覧を開いたとき すべてのリポジトリの変更ファイル数を 裏で数えて 丸を更新する
+static std::map<std::string, std::pair<int, int>> g_repoCnt;      // リポジトリごとの {変更ファイル数, Pull できる数}（前回数えた値）
+static std::map<std::string, Ctl::StackPanel> g_repoBadges;       // いま出ている行の 丸（0 番目が変更数、1 番目が Pull 数）
+static void ApplyBadges(const Ctl::StackPanel& h, int chg, int pull) {
+  auto b0 = h.Children().GetAt(0).as<Ctl::Border>();
+  b0.Child().as<Ctl::TextBlock>().Text(std::to_wstring(chg));
+  b0.Visibility(chg > 0 ? Visibility::Visible : Visibility::Collapsed);
+  auto b1 = h.Children().GetAt(1).as<Ctl::Border>();
+  b1.Child().as<Ctl::StackPanel>().Children().GetAt(1).as<Ctl::TextBlock>().Text(std::to_wstring(pull));
+  b1.Visibility(pull > 0 ? Visibility::Visible : Visibility::Collapsed);
+}
+// 一覧を開いたとき すべてのリポジトリの変更ファイル数と Pull できる数を 裏で数えて 丸を更新する（Pull 数は 前回の Fetch の結果から）
 static void CountRepoChanges() {
   for (const auto& r : G.set.repos) {
     std::string path = r.path;
-    auto n = std::make_shared<int>(-1);
+    auto n = std::make_shared<std::pair<int, int>>(-1, 0);
     Bg([path, n] {
       auto res = kgit::RunGit(kgit::ToWide(path), {"status", "--porcelain", "--untracked-files=normal"});
       if (!res.ok()) return;
       int c = 0;
       for (const auto& l : kgit::SplitLines(res.out)) if (!l.empty()) ++c;
-      *n = c;
+      n->first = c;
+      auto pr = kgit::RunGit(kgit::ToWide(path), {"rev-list", "--count", "HEAD..@{u}"});  // 追跡先がなければ 失敗（0 のまま）
+      if (pr.ok()) n->second = std::atoi(kgit::Trim(pr.out).c_str());
     }, [path, n] {
-      if (*n < 0) return;
+      if (n->first < 0) return;
       g_repoCnt[path] = *n;
       auto it = g_repoBadges.find(path);
       if (it == g_repoBadges.end()) return;
-      try {
-        auto tb = it->second.Child().as<Ctl::TextBlock>();
-        tb.Text(std::to_wstring(*n));
-        it->second.Visibility(*n > 0 ? Visibility::Visible : Visibility::Collapsed);
-      } catch (...) {}
+      try { ApplyBadges(it->second, n->first, n->second); } catch (...) {}
     });
   }
 }
@@ -2595,26 +2589,52 @@ static void ShowRepoPanel() {
     auto nm = TB(W(kg::BaseName(path)), 14, i == G.cur);
     Ctl::Grid::SetColumn(nm, 1);
     sp.Children().Append(nm);
-    // ローカルの変更があるファイル数を、丸の中の数字で出す（数えるのは あとから）
-    Ctl::Border badge;
-    badge.MinWidth(22);
-    badge.Height(22);
-    badge.CornerRadius(CornerRadiusHelper::FromUniformRadius(11));
-    badge.Padding(ThicknessHelper::FromLengths(6, 0, 6, 0));
-    badge.Background(Argb(255, 229, 170, 40));
-    badge.VerticalAlignment(VerticalAlignment::Center);
-    auto bt = TB(L"", 12, true);
-    bt.Foreground(Argb(255, 30, 30, 30));
-    bt.HorizontalAlignment(HorizontalAlignment::Center);
-    badge.Child(bt);
-    badge.Visibility(Visibility::Collapsed);
-    Ctl::ToolTipService::SetToolTip(badge, box_value(L"ローカルで変更のあるファイルの数"));
-    Ctl::Grid::SetColumn(badge, 2);
-    sp.Children().Append(badge);
-    g_repoBadges[path] = badge;
+    // 右端に 2 つの丸：黄色＝ローカルで変更のあるファイル数、青＝Pull できる数（数えるのは あとから）
+    Ctl::StackPanel badges;
+    badges.Orientation(Ctl::Orientation::Horizontal);
+    badges.Spacing(6);
+    badges.VerticalAlignment(VerticalAlignment::Center);
+    {
+      Ctl::Border chg;
+      chg.MinWidth(22);
+      chg.Height(22);
+      chg.CornerRadius(CornerRadiusHelper::FromUniformRadius(11));
+      chg.Padding(ThicknessHelper::FromLengths(6, 0, 6, 0));
+      chg.Background(Argb(255, 229, 170, 40));
+      auto bt = TB(L"", 12, true);
+      bt.Foreground(Argb(255, 30, 30, 30));
+      bt.HorizontalAlignment(HorizontalAlignment::Center);
+      chg.Child(bt);
+      chg.Visibility(Visibility::Collapsed);
+      Ctl::ToolTipService::SetToolTip(chg, box_value(L"ローカルで変更のあるファイルの数"));
+      badges.Children().Append(chg);
+      Ctl::Border pl;
+      pl.MinWidth(22);
+      pl.Height(22);
+      pl.CornerRadius(CornerRadiusHelper::FromUniformRadius(11));
+      pl.Padding(ThicknessHelper::FromLengths(6, 0, 7, 0));
+      pl.Background(Argb(255, 76, 139, 245));
+      Ctl::StackPanel inner;
+      inner.Orientation(Ctl::Orientation::Horizontal);
+      inner.Spacing(3);
+      inner.VerticalAlignment(VerticalAlignment::Center);
+      auto dl = Icon(L"", 10);  // 下向きの矢印（Pull）
+      dl.Foreground(Argb(255, 255, 255, 255));
+      inner.Children().Append(dl);
+      auto pt = TB(L"", 12, true);
+      pt.Foreground(Argb(255, 255, 255, 255));
+      inner.Children().Append(pt);
+      pl.Child(inner);
+      pl.Visibility(Visibility::Collapsed);
+      Ctl::ToolTipService::SetToolTip(pl, box_value(L"Pull できる新しいコミットの数（前回の Fetch の結果）"));
+      badges.Children().Append(pl);
+    }
+    Ctl::Grid::SetColumn(badges, 2);
+    sp.Children().Append(badges);
+    g_repoBadges[path] = badges;
     {
       auto it = g_repoCnt.find(path);
-      if (it != g_repoCnt.end() && it->second > 0) { bt.Text(std::to_wstring(it->second)); badge.Visibility(Visibility::Visible); }
+      if (it != g_repoCnt.end()) ApplyBadges(badges, it->second.first, it->second.second);
     }
     b.Content(sp);
     Ctl::ToolTipService::SetToolTip(b, box_value(H(path)));
@@ -3538,6 +3558,7 @@ static void ShowNotes() {
   allRead.Click([build](auto&&, auto&&) { for (auto& n : g_notes) n.read = true; SaveNotes(); UpdateBell(); (*build)(); });
   clear.Click([build](auto&&, auto&&) { g_notes.clear(); SaveNotes(); UpdateBell(); (*build)(); });
   f.Content(root);
+  f.Closed([](auto&&, auto&&) { for (auto& n : g_notes) n.read = true; SaveNotes(); UpdateBell(); });  // 開いて見たら 既読にする
   Ctl::Primitives::FlyoutShowOptions o;
   o.Placement(Ctl::Primitives::FlyoutPlacementMode::BottomEdgeAlignedRight);
   f.ShowAt(g_bell, o);
@@ -3913,6 +3934,36 @@ static void SetPane(int mode) {
 static void LeaveSpecial() { SetPane(0); }
 static void UpdateSaveBtn() { G.saveBtn.Visibility(G.paneMode == 2 || (G.paneMode == 0 && !G.pend.empty()) ? Visibility::Visible : Visibility::Collapsed); }
 
+// 直接編集の欄の色づけ（RichEditBox の文字に 色を付ける。/* */ は行をまたいで追う）
+static std::wstring g_editColored;
+static std::wstring EditText() {
+  winrt::hstring h;
+  G.editBox.Document().GetText(winrt::Microsoft::UI::Text::TextGetOptions::None, h);
+  std::wstring t = h.c_str();
+  if (!t.empty() && t.back() == L'\r') t.pop_back();  // RichEditBox は 末尾に 改行を 1 つ 足して返す
+  return t;
+}
+static void ColorizeEditor() {
+  std::wstring t = EditText();
+  g_editColored = t;
+  size_t n = t.size();
+  if (n > 300000) return;  // 大きすぎるファイルは 色を付けない（重くなる）
+  auto doc = G.editBox.Document();
+  auto rgb = [](uint32_t v) { return winrt::Windows::UI::ColorHelper::FromArgb(255, (uint8_t)(v >> 16), (uint8_t)(v >> 8), (uint8_t)v); };
+  doc.BatchDisplayUpdates();
+  doc.GetRange(0, (int32_t)n + 1).CharacterFormat().ForegroundColor(IsDarkEffective() ? rgb(0xdcdcdc) : rgb(0x1e1e1e));
+  bool inBlock = false;
+  size_t pos = 0;
+  while (pos <= n) {
+    size_t e = t.find(L'\r', pos);
+    if (e == std::wstring::npos) e = n;
+    std::wstring line = t.substr(pos, e - pos);
+    TokenizeLine(line, &inBlock, [&](size_t a, size_t b, syn::K k) { doc.GetRange((int32_t)(pos + a), (int32_t)(pos + b)).CharacterFormat().ForegroundColor(rgb(SynRgb(k))); });
+    pos = e + 1;
+  }
+  doc.ApplyDisplayUpdates();
+}
+
 static void OpenEditor() {
   if (G.cur < 0 || G.selPath.empty() || !G.editable) return;
   std::wstring full = FullPath(G.selPath);
@@ -3933,7 +3984,9 @@ static void OpenEditor() {
        G.diffAdd.Text(L"");
        G.diffDel.Text(L"");
        SetPane(2);
-       G.editBox.Text(ToUi(*text));
+       G.editBox.Document().SetText(winrt::Microsoft::UI::Text::TextSetOptions::None, winrt::hstring(ToUi(*text)));
+       ColorizeEditor();
+       G.editBox.Document().Selection().SetRange(0, 0);
        G.editBox.Focus(FocusState::Programmatic);
      });
 }
@@ -3975,7 +4028,7 @@ static void SaveEditor() {
   }
   if (G.paneMode != 2 || G.selPath.empty()) return;
   std::wstring full = FullPath(G.selPath);
-  std::string bytes = FromUi(std::wstring(G.editBox.Text()), G.editEol, true);
+  std::string bytes = FromUi(EditText(), G.editEol, true);
   if (G.editBom) bytes = "\xEF\xBB\xBF" + bytes;
   int gen = G.gen;
   auto ok = std::make_shared<bool>(false);
@@ -4720,14 +4773,27 @@ static Ctl::Grid BuildUi() {
   right.Children().Append(G.binPane);
   // 直接編集（差分の代わりに、ファイルの中身を書き換える）
   G.editor = Ctl::Grid();
-  G.editBox = Ctl::TextBox();
-  G.editBox.AcceptsReturn(true);
+  G.editBox = Ctl::RichEditBox();
   G.editBox.TextWrapping(TextWrapping::NoWrap);
   G.editBox.FontFamily(Media::FontFamily(L"Consolas"));
   G.editBox.FontSize(13);
   G.editBox.IsSpellCheckEnabled(false);
+  G.editBox.IsTextPredictionEnabled(false);
+  G.editBox.DisabledFormattingAccelerators(Ctl::DisabledFormattingAccelerators::All);  // Ctrl+B などの 書式の操作を 止める
   Ctl::ScrollViewer::SetHorizontalScrollBarVisibility(G.editBox, Ctl::ScrollBarVisibility::Auto);
   Ctl::ScrollViewer::SetVerticalScrollBarVisibility(G.editBox, Ctl::ScrollBarVisibility::Auto);
+  {  // 打つのが止まって少し待ったら 色を付け直す（色を付ける操作で 起きる TextChanged は 文字が同じなので 無視する）
+    auto tm = G.dq.CreateTimer();
+    tm.Interval(std::chrono::milliseconds(500));
+    tm.IsRepeating(false);
+    tm.Tick([](auto&&, auto&&) { if (G.paneMode == 2) ColorizeEditor(); });
+    static auto keepEdTimer = tm;
+    G.editBox.TextChanged([](auto&&, auto&&) {
+      if (G.paneMode != 2 || EditText() == g_editColored) return;
+      keepEdTimer.Stop();
+      keepEdTimer.Start();
+    });
+  }
   G.editor.Children().Append(G.editBox);
   G.editor.Visibility(Visibility::Collapsed);
   Ctl::Grid::SetRow(G.editor, 1);
@@ -4905,6 +4971,7 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
         tm.IsRepeating(false);
         tm.Tick([want](auto&&, auto&&) {
           for (const auto& f : G.data.status.files) if (f.path == want) { OpenChangeDiff(f); break; }
+          if (_wgetenv(L"KGIT_TEST_EDIT")) G.dq.TryEnqueue([] { OpenEditor(); });  // テスト用：続けて 直接編集を開く
         });
         tm.Start();
         static auto keep = tm;
