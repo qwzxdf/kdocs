@@ -776,13 +776,22 @@ static std::vector<Susp> FindSuspects(const std::vector<std::string>& paths, con
 
 // .gitignore に行を足して 追跡から外し 本当に ignore されたかを 確かめる。
 // 後ろの行ほど 優先される。「!」で始まる例外や 親フォルダーの除外が 邪魔をしていたら 理由を返す
-static std::string ApplyGuardIgnore(const std::wstring& repo, const std::vector<std::string>& patterns, const std::vector<std::string>& files) {
+static std::string ApplyGuardIgnore(const std::wstring& repo, const std::vector<std::string>& patterns, const std::vector<std::string>& files, int& untracked) {
   for (const auto& p : patterns) AppendGitignore(repo, p);
   kgit::RunGit(repo, {"add", "--", ".gitignore"});  // .gitignore の変更も 同じコミットに入れる
   if (!files.empty()) {
     for (size_t i = 0; i < files.size(); i += 100) {
       Cmd rm = {"rm", "-r", "-q", "--cached", "--ignore-unmatch", "--"};
       for (size_t k = i; k < files.size() && k < i + 100; ++k) rm.push_back(files[k]);
+      kgit::RunGit(repo, rm);
+    }
+  }
+  {  // すでに追跡されていて 新しい ignore に当たるファイルも 追跡から外す（外さないと 以前のコミットのまま 残り続ける）
+    auto tracked = SplitNul(kgit::RunGit(repo, {"ls-files", "-z", "-c", "-i", "--exclude-standard"}).out);
+    untracked = (int)tracked.size();
+    for (size_t i = 0; i < tracked.size(); i += 100) {
+      Cmd rm = {"rm", "-r", "-q", "--cached", "--ignore-unmatch", "--"};
+      for (size_t k = i; k < tracked.size() && k < i + 100; ++k) rm.push_back(tracked[k]);
       kgit::RunGit(repo, rm);
     }
   }
@@ -867,7 +876,7 @@ static fire_and_forget ShowCommitGuard(std::vector<Susp> sus, bool andPush) {
   extra.AcceptsReturn(true);
   extra.MinHeight(56);
   p.Children().Append(extra);
-  auto note = TB(L"チェックした行は .gitignore の最後に足します（後ろの行ほど優先されます）。すでに追跡しているファイルは 追跡も外します（手元のファイルは残ります）。足したあとに「!」で始まる例外の行や 親フォルダーの除外のせいで ignore できないときは その理由を 教えます。", 11, false, 0.6);
+  auto note = TB(L"「ignore する」は チェックした行を .gitignore の最後に足して コミットします（後ろの行ほど優先されます）。「無視する」は 今回だけ そのままコミットします（次のコミットでは また警告します）。すでに追跡しているファイルは 追跡も外します（手元のファイルは残ります）。足したあとに「!」で始まる例外の行や 親フォルダーの除外のせいで ignore できないときは その理由を 教えます。", 11, false, 0.6);
   note.TextWrapping(TextWrapping::Wrap);
   note.TextTrimming(TextTrimming::None);
   p.Children().Append(note);
@@ -876,9 +885,8 @@ static fire_and_forget ShowCommitGuard(std::vector<Susp> sus, bool andPush) {
   open.Click([](auto&&, auto&&) { OpenGitignore(); });
   p.Children().Append(open);
   d.Content(p);
-  d.PrimaryButtonText(L"ignore してコミット");
-  d.SecondaryButtonText(L"そのままコミット");
-  d.CloseButtonText(L"やめる");
+  d.PrimaryButtonText(L"ignore する（推奨）");  // .gitignore に足して 外してから コミットする
+  d.SecondaryButtonText(L"無視する");           // 今回だけ 警告せずに コミットする（次回は また警告する）
   d.DefaultButton(Ctl::ContentDialogButton::Primary);
   auto r = co_await d.ShowAsync();
   if (r == Ctl::ContentDialogResult::Secondary) { g_guardSkip = true; DoCommit(andPush); co_return; }
@@ -896,8 +904,9 @@ static fire_and_forget ShowCommitGuard(std::vector<Susp> sus, bool andPush) {
   int gen = G.gen;
   std::wstring repo = CurW();
   auto problems = std::make_shared<std::string>();
+  auto untracked = std::make_shared<int>(0);
   G.busyRing.IsActive(true);
-  Bg([=] { *problems = ApplyGuardIgnore(repo, chosenPats, files); },
+  Bg([=] { *problems = ApplyGuardIgnore(repo, chosenPats, files, *untracked); },
      [=] {
        G.busyRing.IsActive(false);
        if (gen != G.gen) return;
@@ -907,7 +916,7 @@ static fire_and_forget ShowCommitGuard(std::vector<Susp> sus, bool andPush) {
                  "\n.gitignore を開いて「!」の行や 親フォルダーの行を 直してから もう一度 コミットしてください。");
          return;
        }
-       SetStatus(".gitignore に " + std::to_string(chosenPats.size()) + " 行を足しました");
+       SetStatus(".gitignore に " + std::to_string(chosenPats.size()) + " 行を足し 追跡から " + std::to_string(*untracked) + " 件を外しました（手元のファイルは残ります）");
        g_guardSkip = true;
        DoCommit(andPush);
      });
