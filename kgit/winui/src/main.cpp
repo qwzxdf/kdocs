@@ -1158,6 +1158,74 @@ static UIElement StatusBadge(const FileChange& f) {
   return bd;
 }
 
+// ---- ファイルを、外のエディターで開く（既定は VS Code）
+static std::wstring WinPath(std::wstring p) {
+  for (auto& ch : p) if (ch == L'/') ch = L'\\';
+  return p;
+}
+static std::wstring FileOf(const std::string& rel) { return WinPath(CurW() + L"\\" + W(rel)); }
+
+static std::wstring EnvW(const wchar_t* n) {
+  wchar_t b[MAX_PATH * 2];
+  DWORD k = GetEnvironmentVariableW(n, b, (DWORD)std::size(b));
+  return k > 0 && k < std::size(b) ? std::wstring(b, k) : L"";
+}
+
+// VS Code の本体（Code.exe）を探す。ユーザー単位のインストールと、全ユーザーのインストールを見る
+static std::wstring FindVSCode() {
+  for (const std::wstring& c : {EnvW(L"LOCALAPPDATA") + L"\\Programs\\Microsoft VS Code\\Code.exe",
+                                EnvW(L"ProgramFiles") + L"\\Microsoft VS Code\\Code.exe"})
+    if (GetFileAttributesW(c.c_str()) != INVALID_FILE_ATTRIBUTES) return c;
+  return L"";
+}
+
+// Visual Studio の本体（devenv.exe）を、vswhere で探す
+static std::wstring FindDevenv() {
+  std::wstring vw = EnvW(L"ProgramFiles(x86)") + L"\\Microsoft Visual Studio\\Installer\\vswhere.exe";
+  if (GetFileAttributesW(vw.c_str()) == INVALID_FILE_ATTRIBUTES) return L"";
+  SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
+  HANDLE rd = nullptr, wr = nullptr;
+  if (!CreatePipe(&rd, &wr, &sa, 0)) return L"";
+  SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
+  STARTUPINFOW si{};
+  si.cb = sizeof si;
+  si.dwFlags = STARTF_USESTDHANDLES;
+  si.hStdOutput = wr;
+  si.hStdError = wr;
+  PROCESS_INFORMATION pi{};
+  std::wstring cmd = L"\"" + vw + L"\" -latest -prerelease -property productPath";
+  std::string out;
+  if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+    CloseHandle(wr);
+    wr = nullptr;
+    char buf[512];
+    DWORD got = 0;
+    while (ReadFile(rd, buf, sizeof buf, &got, nullptr) && got) out.append(buf, got);
+    WaitForSingleObject(pi.hProcess, 5000);
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+  }
+  if (wr) CloseHandle(wr);
+  CloseHandle(rd);
+  out = kgit::Trim(out);
+  return out.empty() ? L"" : W(out);
+}
+
+static void OpenInVSCode(const std::string& rel) {
+  std::wstring exe = FindVSCode();
+  if (exe.empty()) {  // 見つからないときは、PATH の code（code.cmd）に任せる
+    ShellExecuteW(nullptr, L"open", L"cmd.exe", (L"/c code \"" + FileOf(rel) + L"\"").c_str(), nullptr, SW_HIDE);
+    return;
+  }
+  ShellExecuteW(nullptr, L"open", exe.c_str(), (L"\"" + FileOf(rel) + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+}
+
+static void OpenInVS(const std::string& rel) {
+  std::wstring exe = FindDevenv();
+  if (exe.empty()) { SetStatus("Visual Studio が見つかりませんでした", true); return; }
+  ShellExecuteW(nullptr, L"open", exe.c_str(), (L"/Edit \"" + FileOf(rel) + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+}
+
 static void FillChangeMenu(Ctl::MenuFlyout m, const FileChange& f) {
   bool untr = f.untracked();
   if (f.conflicted) {
@@ -1171,7 +1239,10 @@ static void FillChangeMenu(Ctl::MenuFlyout m, const FileChange& f) {
     else Confirm("変更を破棄", "「" + f.path + "」の変更を捨てて、最後のコミットの状態に戻します。元に戻せません。", "破棄する",
                  [f] { RunOp("変更を破棄", {{"restore", "--source=HEAD", "--staged", "--worktree", "--", f.path}}); });
   }, L""));
-  m.Items().Append(MenuItem(L"エディターで開く", [f] { ShellExecuteW(nullptr, L"open", (CurW() + L"\\" + W(f.path)).c_str(), nullptr, nullptr, SW_SHOWNORMAL); }, L""));
+  if (!f.path.empty() && f.path.back() != '/') {
+    m.Items().Append(MenuItem(L"VS Code で開く（ダブルクリック）", [f] { OpenInVSCode(f.path); }, L""));
+    m.Items().Append(MenuItem(L"Visual Studio で開く", [f] { OpenInVS(f.path); }, L""));
+  }
   m.Items().Append(MenuItem(L"エクスプローラーで表示", [f] {
     std::wstring arg = L"/select,\"" + CurW() + L"\\" + W(f.path) + L"\"";
     for (auto& ch : arg) if (ch == L'/') ch = L'\\';
@@ -1295,6 +1366,7 @@ static UIElement ChangeRow(int i) {
   LazyMenu(m, [f](Ctl::MenuFlyout mm) { FillChangeMenu(mm, f); });
   g.ContextFlyout(m);
   g.Background(Argb(1, 0, 0, 0));  // 透明な所も、押せるようにする
+  if (!f.path.empty() && f.path.back() != '/') g.DoubleTapped([path](auto&&, auto&&) { OpenInVSCode(path); });  // 既定は VS Code
   return g;
 }
 
@@ -2085,15 +2157,47 @@ static void OpenRepoPicker() {
 static Ctl::MenuBar g_menuBar{nullptr};
 static Ctl::MenuBarItem g_mFile{nullptr}, g_mRepo{nullptr}, g_mBranch{nullptr}, g_mView{nullptr}, g_mLogin{nullptr}, g_mHelp{nullptr};
 static bool g_ghLoaded = false;
+// 「ログイン」は項目を持たない。押すと、サインインしていなければすぐサインインを始め、
+// サインイン中なら、そのときだけメニューを作って開く
+static void OnLoginClick() {
+  if (g_ghToken.empty()) { SignIn(); return; }
+  Ctl::MenuFlyout m;
+  auto who = MenuItem(W("「" + g_ghLogin + "」でサインイン中"), [] {}, L"");
+  who.IsEnabled(false);
+  m.Items().Append(who);
+  m.Items().Append(Ctl::MenuFlyoutSeparator());
+  m.Items().Append(MenuItem(L"GitHub のリポジトリの一覧から開く…", [] { OpenRepoPicker(); }, L""));
+  m.Items().Append(MenuItem(L"サインアウト", [] {
+    gh::ClearToken();
+    g_ghToken.clear();
+    g_ghLogin.clear();
+    RebuildMenuBar();
+    SetStatus("サインアウトしました");
+  }, L""));
+  m.Items().Append(Ctl::MenuFlyoutSeparator());
+  m.Items().Append(MenuItem(L"Client ID を変更…（上級者向け）", [] {
+    InputDialog(L"OAuth App の Client ID", L"自分の OAuth App を使うときだけ変更します（空欄で、KGit の既定に戻します）", L"Ov23li...", L"保存", [](std::string v) {
+      G.set.ghClientId = kgit::Trim(v);
+      if (G.set.ghClientId.empty()) G.set.ghClientId = kg::Settings().ghClientId;
+      SaveSettingsAsync();
+    });
+  }, L""));
+  m.ShowAt(g_mLogin);
+}
+// MenuBarItem の Items().Clear() は、中身が残ることがある（開くたびに項目が増える）。1 つずつ消す
+static void ClearMenu(Ctl::MenuBarItem const& it) {
+  auto items = it.Items();
+  while (items.Size() > 0) items.RemoveAtEnd();
+}
 static void RebuildMenuBar() {
   if (!g_menuBar) return;
   bool has = G.cur >= 0 && G.loaded;
-  g_mFile.Items().Clear();
+  ClearMenu(g_mFile);
   FillRepoMenu(g_mFile);
   g_mFile.Items().Append(Ctl::MenuFlyoutSeparator());
   g_mFile.Items().Append(MenuItem(L"設定…", [] { ShowSettings(); }, L""));
   g_mFile.Items().Append(MenuItem(L"終了", [] { G.window.Close(); }, L""));
-  g_mRepo.Items().Clear();
+  ClearMenu(g_mRepo);
   if (has) {
     g_mRepo.Items().Append(MenuItem(L"Fetch", [] { DoFetch(); }, L""));
     g_mRepo.Items().Append(MenuItem(L"Pull", [] { DoPull(); }, L""));
@@ -2101,10 +2205,10 @@ static void RebuildMenuBar() {
     g_mRepo.Items().Append(Ctl::MenuFlyoutSeparator());
   }
   FillMoreMenu(g_mRepo);
-  g_mBranch.Items().Clear();
+  ClearMenu(g_mBranch);
   if (has) FillBranchMenu(g_mBranch);
   else g_mBranch.Items().Append(MenuItem(L"（リポジトリを開くと使えます）", [] {}, L""));
-  g_mView.Items().Clear();
+  ClearMenu(g_mView);
   {
     Ctl::ToggleMenuFlyoutItem t;
     t.Text(L"差分を左右に並べる");
@@ -2129,32 +2233,8 @@ static void RebuildMenuBar() {
   g_mView.Items().Append(Ctl::MenuFlyoutSeparator());
   g_mView.Items().Append(MenuItem(L"更新して読み直す（F5）", [] { LoadCur(true); }, L""));
   if (!g_ghLoaded) { g_ghLoaded = true; gh::LoadToken(g_ghLogin, g_ghToken); }
-  g_mLogin.Items().Clear();
-  if (!g_ghToken.empty()) {
-    auto who = MenuItem(W("「" + g_ghLogin + "」でサインイン中"), [] {}, L"");
-    who.IsEnabled(false);
-    g_mLogin.Items().Append(who);
-    g_mLogin.Items().Append(Ctl::MenuFlyoutSeparator());
-    g_mLogin.Items().Append(MenuItem(L"GitHub のリポジトリの一覧から開く…", [] { OpenRepoPicker(); }, L""));
-    g_mLogin.Items().Append(Ctl::MenuFlyoutSeparator());
-    g_mLogin.Items().Append(MenuItem(L"サインアウト", [] {
-      gh::ClearToken();
-      g_ghToken.clear();
-      g_ghLogin.clear();
-      RebuildMenuBar();
-      SetStatus("サインアウトしました");
-    }, L""));
-  } else {
-    g_mLogin.Items().Append(MenuItem(L"GitHub にサインイン…", [] { SignIn(); }, L""));
-  }
-  g_mLogin.Items().Append(MenuItem(L"Client ID を変更…（上級者向け）", [] {
-    InputDialog(L"OAuth App の Client ID", L"自分の OAuth App を使うときだけ変更します（空欄で、KGit の既定に戻します）", L"Ov23li...", L"保存", [](std::string v) {
-      G.set.ghClientId = kgit::Trim(v);
-      if (G.set.ghClientId.empty()) G.set.ghClientId = kg::Settings().ghClientId;
-      SaveSettingsAsync();
-    });
-  }, L""));
-  g_mHelp.Items().Clear();
+  g_mLogin.Title(g_ghToken.empty() ? L"ログイン" : W(g_ghLogin));  // サインイン中は、ユーザー名を出す
+  ClearMenu(g_mHelp);
   g_mHelp.Items().Append(MenuItem(L"実行した git のログ", [] { ShowLog(); }, L""));
 }
 
@@ -2499,7 +2579,7 @@ static bool SaveInlineNow() {
     pos = e == std::string::npos ? text.size() : e + 1;
     ++no;
   }
-  if (bom) out = "ï»¿" + out;
+  if (bom) out = "\xEF\xBB\xBF" + out;
   if (!WriteFileBytes(full, out)) return false;
   G.pend.clear();
   return true;
@@ -3072,6 +3152,13 @@ static Ctl::Grid BuildUi() {
     s.Items().IndexOf(s.SelectedItem(), i);
     G.changesPane.Visibility(i == 0 ? Visibility::Visible : Visibility::Collapsed);
     G.historyPane.Visibility(i == 1 ? Visibility::Visible : Visibility::Collapsed);
+    if (i == 1 && g_history.lv.Items().Size() > 0) {  // 履歴を開いたら、一番上のコミットにフォーカスする
+      g_history.lv.SelectedIndex(0);
+      g_history.lv.ScrollIntoView(box_value(0));
+      G.dq.TryEnqueue([] {
+        if (auto c = g_history.lv.ContainerFromIndex(0).try_as<Ctl::Control>()) c.Focus(FocusState::Programmatic);
+      });
+    }
   });
   auto leftCard = Card(left);
   Ctl::Grid::SetColumn(leftCard, 0);
@@ -3266,6 +3353,7 @@ static Ctl::Grid BuildUi() {
   g_mBranch = mk(L"ブランチ");
   g_mView = mk(L"表示");
   g_mLogin = mk(L"ログイン");
+  g_mLogin.Tapped([](auto&&, auto&&) { OnLoginClick(); });
   g_mHelp = mk(L"ヘルプ");
   RebuildMenuBar();
   Ctl::Grid shell;
