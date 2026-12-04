@@ -2209,6 +2209,39 @@ static std::string DefaultCloneDir() {
   return kgit::ToUtf8(d + L"\\GitHub");  // 既定は「ドキュメント\GitHub」
 }
 
+static void RebuildMenuBar();
+// 「GitHub フォルダー」の中の、.git を持つフォルダーを すべてリポジトリとして足す。戻り値は 足した数
+static int ImportGitHubFolder(const std::string& root) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  std::vector<std::string> found;
+  for (fs::directory_iterator it(fs::path(kgit::ToWide(root)), ec), end; !ec && it != end; it.increment(ec)) {
+    if (!it->is_directory(ec)) continue;
+    if (!fs::exists(it->path() / L".git", ec)) continue;
+    found.push_back(kgit::ToUtf8(it->path().wstring()));
+  }
+  std::sort(found.begin(), found.end());
+  int added = 0;
+  for (const auto& d : found) {
+    bool have = false;
+    for (const auto& r : G.set.repos) if (r.path == d) { have = true; break; }
+    if (!have) { G.set.repos.push_back({d, true}); ++added; }
+  }
+  G.set.cloneDir = root;  // ここが 以後のクローン先にもなる
+  bool wasEmpty = G.cur < 0;
+  SaveSettingsAsync();
+  if (added > 0 && wasEmpty) SwitchTo(0);
+  else if (added > 0) RebuildMenuBar();
+  return added;
+}
+
+static void PickGitHubFolder() {
+  std::string d = PickFolder();
+  if (d.empty()) return;
+  int n = ImportGitHubFolder(d);
+  Message("GitHub フォルダーを設定しました", n > 0 ? std::to_string(n) + " 件のリポジトリを 一覧に足しました。" : "この中に .git のあるフォルダーは 見つかりませんでした。");
+}
+
 // クローン（URL と、置く場所）
 static fire_and_forget CloneDialog(std::string prefill = "", bool useToken = false) {
   Ctl::ContentDialog d;
@@ -2315,6 +2348,7 @@ static void FillRepoMenu(M m) {
   if (!G.set.repos.empty()) m.Items().Append(Ctl::MenuFlyoutSeparator());
   m.Items().Append(MenuItem(L"フォルダーを開く…（Ctrl+O）", [] { std::string d = PickFolder(); if (!d.empty()) AddRepo(d); }, L""));
   m.Items().Append(MenuItem(L"リモートからクローン…", [] { StartClone(); }, L""));
+  m.Items().Append(MenuItem(L"GitHub フォルダーを選んで まとめて追加…", [] { PickGitHubFolder(); }, L""));
   m.Items().Append(MenuItem(L"フォルダーを選んで 新しく作る（git init）…", [] { NewRepo(); }, L""));
   if (G.cur >= 0) {
     m.Items().Append(Ctl::MenuFlyoutSeparator());
@@ -4513,7 +4547,15 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
       if (!G.set.loginAsked) {
         G.set.loginAsked = true;
         SaveSettingsAsync();
-        if (g_ghToken.empty())
+        std::string gh = DefaultCloneDir();
+        std::error_code fec;
+        if (G.set.repos.empty() && std::filesystem::is_directory(std::filesystem::path(kgit::ToWide(gh)), fec)) {
+          Confirm("GitHub フォルダーを使いますか？",
+                  "「" + gh + "」の中にある フォルダーを すべてリポジトリとして 一覧に足します（.git があるものだけ）。
+以後の クローン先にもなります。
+別のフォルダーにしたいときは キャンセルして リポジトリ メニューの「GitHub フォルダーを選んで まとめて追加」を使います。",
+                  "この フォルダーを使う", [gh] { int n = ImportGitHubFolder(gh); SetStatus(std::to_string(n) + " 件のリポジトリを 足しました"); });
+        } else if (g_ghToken.empty())
           Confirm("GitHub にサインインしますか？",
                   "サインインすると 自分のリポジトリを一覧から選んでクローンできます。\nあとから メニューバーの「ログイン」でもできます。",
                   "サインイン", [] { SignIn(); });
