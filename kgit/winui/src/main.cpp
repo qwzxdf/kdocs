@@ -130,7 +130,8 @@ struct Globals {
   Ctl::SelectorBar tabs{nullptr};
   Ctl::Grid changesPane{nullptr}, historyPane{nullptr};
   Ctl::Grid cfilesPane{nullptr};            // コミットの変更ファイル（GitHub Desktop の、真ん中の列）
-  Ctl::TextBlock cInfo{nullptr}, cCount{nullptr};
+  Ctl::StackPanel cInfo{nullptr};
+  Ctl::TextBlock cCount{nullptr};
   Ctl::InfoBar banner{nullptr};
   Ctl::CheckBox stageAll{nullptr}, amend{nullptr};
   Ctl::TextBox cSearch{nullptr}, hSearch{nullptr};
@@ -805,6 +806,67 @@ static void ShowCommitFile(int i) {
   G.dEmpty.Visibility(Visibility::Collapsed);
 }
 
+// コミットの情報欄：題名（大きく）→ 概要（本文）→ コミット ID・作者・日時（ラベル付き）
+static void FillCommitInfo(const kgit::CommitDetail& det, const std::string& hash, const std::string& subj) {
+  auto p = G.cInfo;
+  p.Children().Clear();
+  std::string msg = det.ok ? kgit::Trim(det.message) : "";
+  std::string title = subj, body;
+  if (!msg.empty()) {
+    size_t nl = msg.find('\n');
+    title = kgit::Trim(msg.substr(0, nl));
+    if (nl != std::string::npos) body = kgit::Trim(msg.substr(nl + 1));
+  }
+  auto wrap = [](Ctl::TextBlock t) { t.TextWrapping(TextWrapping::Wrap); t.TextTrimming(TextTrimming::None); t.IsTextSelectionEnabled(true); return t; };
+  p.Children().Append(wrap(TB(W(title), 15, true)));
+  if (!body.empty()) {
+    Ctl::ScrollViewer sv;
+    sv.MaxHeight(110);
+    sv.Content(wrap(TB(W(body), 12, false, 0.75)));
+    p.Children().Append(sv);
+  }
+  Ctl::Border line;
+  line.Height(1);
+  line.Background(Argb(50, 128, 128, 128));
+  line.Margin(ThicknessHelper::FromLengths(0, 4, 0, 2));
+  p.Children().Append(line);
+  auto row = [&](const wchar_t* label, UIElement v) {
+    Ctl::Grid g;
+    g.ColumnSpacing(8);
+    { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::FromPixels(62)); g.ColumnDefinitions().Append(c); }
+    { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); g.ColumnDefinitions().Append(c); }
+    auto l = TB(label, 11, false, 0.5);
+    l.VerticalAlignment(VerticalAlignment::Center);
+    Ctl::Grid::SetColumn(l, 0);
+    g.Children().Append(l);
+    Ctl::Grid::SetColumn(v.as<FrameworkElement>(), 1);
+    g.Children().Append(v);
+    p.Children().Append(g);
+  };
+  {  // コミット ID：短い形を枠で囲む。押すと、完全な ID をコピーする
+    Ctl::StackPanel sp;
+    sp.Orientation(Ctl::Orientation::Horizontal);
+    Ctl::Border chip;
+    chip.CornerRadius(CornerRadiusHelper::FromUniformRadius(4));
+    chip.Padding(ThicknessHelper::FromLengths(7, 2, 7, 2));
+    chip.Background(Argb(40, 128, 128, 128));
+    auto id = TB(W(hash.substr(0, 7)), 12, true);
+    id.FontFamily(Media::FontFamily(L"Consolas"));
+    chip.Child(id);
+    Ctl::ToolTipService::SetToolTip(chip, box_value(H(hash + "\n押すと、完全な ID をコピーします")));
+    chip.Tapped([hash](auto&&, auto&&) { CopyText(hash); SetStatus("コミット ID をコピーしました"); });
+    sp.Children().Append(chip);
+    row(L"コミット ID", sp);
+  }
+  if (det.ok) {
+    Ctl::StackPanel who;
+    who.Children().Append(TB(W(det.author), 13, true));
+    who.Children().Append(TB(W(det.email), 11, false, 0.5));
+    row(L"作者", who);
+    row(L"日時", TB(W(det.date), 12, false, 0.85));
+  }
+}
+
 static void OpenCommit(const std::string& hash, const std::string& subj) {
   if (!G.pend.empty()) { if (!SaveInlineNow()) G.pend.clear(); }
   if (G.cur < 0) return;
@@ -815,7 +877,7 @@ static void OpenCommit(const std::string& hash, const std::string& subj) {
   G.lastDiff = [hash, subj] { OpenCommit(hash, subj); };
   LeaveSpecial();
   SetCommitMode(true);
-  G.diffTitle.Text(H(hash.substr(0, 7) + "  " + subj));
+  G.diffTitle.Text(H(subj));  // コミット ID は、左の情報欄に出す
   int gen = G.gen;
   std::wstring path = CurW();
   auto det = std::make_shared<kgit::CommitDetail>();
@@ -857,13 +919,7 @@ static void OpenCommit(const std::string& hash, const std::string& subj) {
        for (const auto& sg : g_csegs) { ta += sg.add; td += sg.del; }
        G.diffAdd.Text(ta ? L"+" + std::to_wstring(ta) : L"");
        G.diffDel.Text(td ? L"\u2212" + std::to_wstring(td) : L"");
-       std::string info;
-       if (det->ok) {
-         info = det->author + " <" + det->email + '>' + '\n' + det->date;
-         std::string msg = kgit::Trim(det->message);
-         if (!msg.empty()) info += "\n\n" + msg;
-       }
-       G.cInfo.Text(H(info));
+       FillCommitInfo(*det, hash, subj);
        G.cCount.Text(std::to_wstring(g_csegs.size()) + L" 件の変更ファイル");
        g_cfiles.Set((int)g_csegs.size(), g_csegs.empty() ? -1 : 0);
        if (g_csegs.empty()) { G.diffLines.clear(); ApplyDiffView(); G.dEmpty.Visibility(Visibility::Visible); }
@@ -3260,11 +3316,9 @@ static Ctl::Grid BuildUi() {
     AddRow(G.cfilesPane, true);
     AddRow(G.cfilesPane, true);
     AddRow(G.cfilesPane, false);
-    G.cInfo = TB(L"", 12, false, 0.75);
-    G.cInfo.TextWrapping(TextWrapping::Wrap);
-    G.cInfo.TextTrimming(TextTrimming::None);
-    G.cInfo.MaxHeight(120);
-    G.cInfo.Margin(ThicknessHelper::FromLengths(8, 0, 8, 8));
+    G.cInfo = Ctl::StackPanel();
+    G.cInfo.Spacing(6);
+    G.cInfo.Margin(ThicknessHelper::FromLengths(10, 4, 12, 8));
     Ctl::Grid::SetRow(G.cInfo, 0);
     G.cfilesPane.Children().Append(G.cInfo);
     G.cCount = TB(L"", 12, true, 0.8);
