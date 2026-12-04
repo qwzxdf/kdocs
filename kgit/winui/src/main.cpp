@@ -596,6 +596,9 @@ static void DoPush() {
   RunOp("Push", {PushCmd()});
 }
 
+static bool g_guardSkip = false;  // 「そのまま コミット」を選んだとき 1 回だけ 警告を飛ばす
+static void DoCommit(bool andPush);
+static void CommitGuardCheck(bool andPush, bool& handled);
 static void DoCommit(bool andPush) {
   if (G.cur < 0 || !G.loaded) return;
   std::string sum = kgit::Trim(kgit::ToUtf8(std::wstring(G.summary.Text())));
@@ -607,6 +610,12 @@ static void DoCommit(bool andPush) {
     if (f.conflicted) { SetStatus("競合が残っています。先に解決してください", true); return; }
     anyChange = true;
     if (f.staged()) anyStaged = true;
+  }
+  {  // 中間ファイルが入っていたら 先に 警告する（そのままコミットを選ぶと 1 回だけ飛ばす）
+    bool handled = false;
+    if (g_guardSkip) g_guardSkip = false;
+    else CommitGuardCheck(andPush, handled);
+    if (handled) return;
   }
   std::vector<Cmd> cmds;
   if (!anyStaged) {
@@ -711,6 +720,213 @@ static void OpenGitignore() {
 
 static std::wstring EnvW(const wchar_t* n);
 static std::wstring WinPath(std::wstring p);
+// ---------------------------------------------------------------- コミット前の「中間ファイル」の警告
+struct Susp {
+  std::string path;     // コミットに入るファイル（フォルダーなら末尾が /）
+  std::string pattern;  // .gitignore に足す行の案
+  std::string why;      // 何の中間ファイルか
+};
+
+// パスの途中のフォルダー名が これなら ビルドの生成物や エディターの作業用フォルダーとみなす
+static const char* kJunkDirs[] = {".vs", "obj", "ipch", "Debug", "Release", "x64", "x86", "node_modules", "__pycache__", ".gradle", "Intermediate", "DerivedDataCache", ".idea", ".cache"};
+static const char* kJunkExts[] = {"obj", "o", "pdb", "ilk", "idb", "pch", "ipch", "tlog", "lastbuildstate", "exp", "pyc", "class", "suo", "user", "tmp", "temp", "log", "cache", "bak", "swp", "sdf", "opensdf", "aps"};
+static const char* kJunkNames[] = {".DS_Store", "Thumbs.db", "desktop.ini", ".VC.db", ".VC.opendb"};
+
+static std::vector<Susp> FindSuspects(const std::vector<std::string>& paths, const std::wstring& repo) {
+  std::vector<Susp> out;
+  for (const auto& p0 : paths) {
+    bool isDir = !p0.empty() && p0.back() == '/';
+    std::string p = isDir ? p0.substr(0, p0.size() - 1) : p0;
+    std::vector<std::string> seg;
+    {
+      size_t a = 0;
+      for (;;) {
+        size_t b = p.find('/', a);
+        seg.push_back(p.substr(a, b == std::string::npos ? std::string::npos : b - a));
+        if (b == std::string::npos) break;
+        a = b + 1;
+      }
+    }
+    size_t dirCount = isDir ? seg.size() : seg.size() - 1;  // 末尾が ファイル名のときは 除く
+    bool hit = false;
+    for (size_t i = 0; i < dirCount && !hit; ++i)
+      for (const char* j : kJunkDirs)
+        if (seg[i] == j) { out.push_back({p0, std::string(j) + "/", "ビルドの途中でできるフォルダー・作業用のフォルダー"}); hit = true; break; }
+    if (hit || isDir) continue;
+    const std::string& name = seg.back();
+    for (const char* n : kJunkNames)
+      if (name == n) { out.push_back({p0, name, "OS やツールが 勝手に作るファイル"}); hit = true; break; }
+    if (hit) continue;
+    size_t dot = name.find_last_of('.');
+    if (dot != std::string::npos && dot > 0) {
+      std::string e = Lower(name.substr(dot + 1));
+      for (const char* x : kJunkExts)
+        if (e == x) { out.push_back({p0, "*." + e, "ビルドの途中でできるファイル・一時ファイル"}); hit = true; break; }
+    }
+    if (hit) continue;
+    WIN32_FILE_ATTRIBUTE_DATA fa{};  // 大きすぎるファイル（GitHub は 100 MB を超えると Push を断る）
+    if (GetFileAttributesExW(WinPath(repo + L"\\" + W(p0)).c_str(), GetFileExInfoStandard, &fa)) {
+      unsigned long long sz = ((unsigned long long)fa.nFileSizeHigh << 32) | fa.nFileSizeLow;
+      if (sz >= 50ull * 1024 * 1024) out.push_back({p0, "/" + p0, "50 MB を超える大きなファイル（100 MB を超えると GitHub は Push を断ります）"});
+    }
+  }
+  return out;
+}
+
+
+// .gitignore に行を足して 追跡から外し 本当に ignore されたかを 確かめる。
+// 後ろの行ほど 優先される。「!」で始まる例外や 親フォルダーの除外が 邪魔をしていたら 理由を返す
+static std::string ApplyGuardIgnore(const std::wstring& repo, const std::vector<std::string>& patterns, const std::vector<std::string>& files) {
+  for (const auto& p : patterns) AppendGitignore(repo, p);
+  kgit::RunGit(repo, {"add", "--", ".gitignore"});  // .gitignore の変更も 同じコミットに入れる
+  if (!files.empty()) {
+    for (size_t i = 0; i < files.size(); i += 100) {
+      Cmd rm = {"rm", "-r", "-q", "--cached", "--ignore-unmatch", "--"};
+      for (size_t k = i; k < files.size() && k < i + 100; ++k) rm.push_back(files[k]);
+      kgit::RunGit(repo, rm);
+    }
+  }
+  std::string problems;
+  int shown = 0;
+  for (size_t i = 0; i < files.size() && i < 200; i += 50) {
+    Cmd ci = {"check-ignore", "-v", "-n", "--no-index", "--"};
+    for (size_t k = i; k < files.size() && k < i + 50; ++k) ci.push_back(files[k]);
+    for (const auto& line : kgit::SplitLines(kgit::RunGit(repo, ci).out)) {
+      size_t tab = line.find('\t');
+      if (tab == std::string::npos) continue;
+      std::string left = line.substr(0, tab), file = line.substr(tab + 1);
+      std::string rule;
+      bool ignored = true;
+      if (!left.empty() && left[0] == ':') ignored = false;  // どの規則にも 当たらない
+      else {
+        // 「ファイル:行番号:パターン」の パターンを取り出す
+        for (size_t c = 0; c + 1 < left.size(); ++c) {
+          if (left[c] != ':') continue;
+          size_t d = c + 1;
+          while (d < left.size() && isdigit((unsigned char)left[d])) ++d;
+          if (d > c + 1 && d < left.size() && left[d] == ':') { rule = left.substr(d + 1); if (!rule.empty() && rule[0] == '!') ignored = false; left = left.substr(0, d); break; }
+        }
+      }
+      if (ignored || shown >= 8) continue;
+      ++shown;
+      problems += "  " + file + "\n";
+      problems += rule.empty() ? "    → どの行にも当たっていません\n" : "    → 「" + rule + "」（" + left + "）が優先して ignore を打ち消しています\n";
+    }
+  }
+  return problems;
+}
+
+static void DoCommit(bool andPush);
+
+static fire_and_forget ShowCommitGuard(std::vector<Susp> sus, bool andPush) {
+  // パターンごとに まとめる
+  std::vector<std::string> pats;
+  std::map<std::string, std::vector<const Susp*>> groups;
+  for (const auto& s : sus) {
+    if (!groups.count(s.pattern)) pats.push_back(s.pattern);
+    groups[s.pattern].push_back(&s);
+  }
+  Ctl::ContentDialog d;
+  d.XamlRoot(G.root.XamlRoot());
+  d.Title(box_value(L"中間ファイルが含まれています"));
+  Ctl::StackPanel p;
+  p.Spacing(10);
+  p.Width(540);
+  auto intro = TB(L"このコミットには ビルドの途中でできるファイルや 一時ファイルのように見えるものが入っています。リポジトリを重くしたり 他の人の環境と競合したりするので 普通は コミットしません。「ignore」に足すと 次から変更の一覧にも出なくなります。", 13, false, 0.85);
+  intro.TextWrapping(TextWrapping::Wrap);
+  intro.TextTrimming(TextTrimming::None);
+  p.Children().Append(intro);
+  Ctl::StackPanel list;
+  list.Spacing(8);
+  std::vector<Ctl::CheckBox> boxes;
+  for (const auto& pat : pats) {
+    const auto& v = groups[pat];
+    Ctl::CheckBox cb;
+    cb.IsChecked(true);
+    Ctl::StackPanel sp;
+    sp.Spacing(2);
+    auto head = TB(W(pat + "   " + std::to_string(v.size()) + " 件"), 13, true);
+    sp.Children().Append(head);
+    sp.Children().Append(TB(W(v[0]->why), 11, false, 0.6));
+    std::string ex;
+    for (size_t i = 0; i < v.size() && i < 4; ++i) ex += (i ? "\n" : "") + v[i]->path;
+    if (v.size() > 4) ex += "\n…ほか " + std::to_string(v.size() - 4) + " 件";
+    auto t = TB(W(ex), 11, false, 0.55);
+    t.FontFamily(Media::FontFamily(L"Consolas"));
+    sp.Children().Append(t);
+    cb.Content(sp);
+    list.Children().Append(cb);
+    boxes.push_back(cb);
+  }
+  Ctl::ScrollViewer sv;
+  sv.MaxHeight(280);
+  sv.Content(list);
+  p.Children().Append(sv);
+  Ctl::TextBox extra;
+  extra.Header(box_value(L"ほかに ignore に足す行（1 行に 1 つ。例: *.tmp や /Saved/）"));
+  extra.AcceptsReturn(true);
+  extra.MinHeight(56);
+  p.Children().Append(extra);
+  auto note = TB(L"チェックした行は .gitignore の最後に足します（後ろの行ほど優先されます）。すでに追跡しているファイルは 追跡も外します（手元のファイルは残ります）。足したあとに「!」で始まる例外の行や 親フォルダーの除外のせいで ignore できないときは その理由を 教えます。", 11, false, 0.6);
+  note.TextWrapping(TextWrapping::Wrap);
+  note.TextTrimming(TextTrimming::None);
+  p.Children().Append(note);
+  Ctl::HyperlinkButton open;
+  open.Content(box_value(L".gitignore を開く"));
+  open.Click([](auto&&, auto&&) { OpenGitignore(); });
+  p.Children().Append(open);
+  d.Content(p);
+  d.PrimaryButtonText(L"ignore してコミット");
+  d.SecondaryButtonText(L"そのままコミット");
+  d.CloseButtonText(L"やめる");
+  d.DefaultButton(Ctl::ContentDialogButton::Primary);
+  auto r = co_await d.ShowAsync();
+  if (r == Ctl::ContentDialogResult::Secondary) { g_guardSkip = true; DoCommit(andPush); co_return; }
+  if (r != Ctl::ContentDialogResult::Primary) co_return;
+  std::vector<std::string> chosenPats, files;
+  for (size_t i = 0; i < pats.size(); ++i) {
+    if (!boxes[i].IsChecked().Value()) continue;
+    chosenPats.push_back(pats[i]);
+    for (const auto* s : groups[pats[i]]) files.push_back(s->path);
+  }
+  for (const auto& line : kgit::SplitLines(kgit::ToUtf8(std::wstring(extra.Text())))) {
+    std::string t = kgit::Trim(line);
+    if (!t.empty()) chosenPats.push_back(t);
+  }
+  int gen = G.gen;
+  std::wstring repo = CurW();
+  auto problems = std::make_shared<std::string>();
+  G.busyRing.IsActive(true);
+  Bg([=] { *problems = ApplyGuardIgnore(repo, chosenPats, files); },
+     [=] {
+       G.busyRing.IsActive(false);
+       if (gen != G.gen) return;
+       LoadCur(true);
+       if (!problems->empty()) {
+         Message("ignore できなかったファイルがあります", "次のファイルは .gitignore に行を足しても ignore されません。\n\n" + *problems +
+                 "\n.gitignore を開いて「!」の行や 親フォルダーの行を 直してから もう一度 コミットしてください。");
+         return;
+       }
+       SetStatus(".gitignore に " + std::to_string(chosenPats.size()) + " 行を足しました");
+       g_guardSkip = true;
+       DoCommit(andPush);
+     });
+}
+
+static void CommitGuardCheck(bool andPush, bool& handled) {
+  std::vector<std::string> paths;
+  bool anyStaged = false;
+  for (const auto& f : G.data.status.files) if (f.staged()) anyStaged = true;
+  for (const auto& f : G.data.status.files) {
+    if (anyStaged ? f.staged() : G.set.stageAllIfEmpty) paths.push_back(f.path);
+  }
+  if (paths.size() > 20000) return;
+  auto sus = FindSuspects(paths, CurW());
+  if (sus.empty()) return;
+  handled = true;
+  ShowCommitGuard(std::move(sus), andPush);
+}
+
 // ---------------------------------------------------------------- 画像・動画・バイナリのプレビュー
 enum class Kind { Text, Image, Video };
 static Kind KindOf(std::string path) {
@@ -3916,6 +4132,14 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
       if (GetEnvironmentVariableW(L"KGIT_TEST_TAB", t, 32) && wcscmp(t, L"history") == 0) G.tabs.SelectedItem(G.tabs.Items().GetAt(1));
       // テスト用：KGIT_TEST_FILE=ファイル名 で、変更のそのファイルを 3 秒後に開く
       wchar_t tf[260];
+      if (GetEnvironmentVariableW(L"KGIT_TEST_COMMIT", tf, 260)) {  // テスト用：3 秒後に コミットを押す
+        auto tm = G.dq.CreateTimer();
+        tm.Interval(std::chrono::seconds(3));
+        tm.IsRepeating(false);
+        tm.Tick([](auto&&, auto&&) { DoCommit(false); });
+        tm.Start();
+        static auto keep2 = tm;
+      }
       if (GetEnvironmentVariableW(L"KGIT_TEST_FILE", tf, 260)) {
         std::string want = kgit::ToUtf8(tf);
         auto tm = G.dq.CreateTimer();
