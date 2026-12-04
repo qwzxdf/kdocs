@@ -1,4 +1,4 @@
-// KGit（WinUI 3 版）。コードだけで UI を組む（XAML ファイルは使わない）。
+﻿// KGit（WinUI 3 版）。コードだけで UI を組む（XAML ファイルは使わない）。
 //   kgit_winui.exe          通常起動
 //   kgit_winui.exe --auto   Windows 起動時の自動同期（ウィンドウなし）
 //
@@ -1248,6 +1248,29 @@ static void BuildBranchMenu() {
     }));
   }
   if (merge.Items().Size() > 0) { m.Items().Append(merge); m.Items().Append(del); }
+  // main（なければ master）以外のブランチにいるときは、main の最新を取り込む近道を出す
+  {
+    std::string cur, def;
+    for (const auto& b : G.data.branches)
+      if (b.kind == 0 && b.head) cur = b.name;
+    for (const char* cand : {"main", "master"}) {
+      for (const auto& b : G.data.branches)
+        if (b.kind == 1 && b.name == std::string("origin/") + cand) { def = cand; break; }
+      if (!def.empty()) break;
+    }
+    if (!def.empty() && !cur.empty() && cur != def) {
+      m.Items().Append(Ctl::MenuFlyoutSeparator());
+      std::string up = "origin/" + def;
+      m.Items().Append(MenuItem(W(def + " の最新を、このブランチに取り込む（マージ）"), [def, up, cur] {
+        Confirm(def + " を取り込む", "origin から " + def + " を取得して、「" + cur + "」にマージします。", "取り込む",
+                [def, up] { RunOp(def + " を取り込み", {{"fetch", "origin", def}, {"merge", "--no-edit", up}}); });
+      }, L""));
+      m.Items().Append(MenuItem(W(def + " の最新の上に、このブランチを載せ替える（リベース）"), [def, up, cur] {
+        Confirm("リベース", "origin から " + def + " を取得して、「" + cur + "」の変更を、その上に載せ替えます。コミットの履歴が書き換わります。", "リベースする",
+                [def, up] { RunOp(def + " にリベース", {{"fetch", "origin", def}, {"rebase", up}}); });
+      }, L""));
+    }
+  }
   m.Items().Append(MenuItem(L"タグを付ける…", [] {
     InputDialog(L"タグを付ける", L"タグの名前", L"v1.0.0", L"付ける", [](std::string n) { RunOp("タグを付ける", {{"tag", n}}); });
   }, L""));
