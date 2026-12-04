@@ -403,7 +403,7 @@ void LoadRepo(const std::wstring& path, int nCommits, bool full, RepoData& d) {
                          "--format=%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s%x1f%ae%x1e"});
     });
     th.emplace_back([&] {
-      rr = RunGit(path, {"for-each-ref", "--format=%(refname)%1f%(upstream:short)%1f%(HEAD)",
+      rr = RunGit(path, {"for-each-ref", "--format=%(refname)%1f%(upstream:short)%1f%(HEAD)%1f%(committerdate:unix)",
                          "refs/heads", "refs/remotes", "refs/tags"});
     });
     th.emplace_back([&] { rt = RunGit(path, {"stash", "list", "--format=%gd%x1f%s"}); });
@@ -443,6 +443,7 @@ void LoadRepo(const std::wstring& path, int nCommits, bool full, RepoData& d) {
     else continue;
     b.upstream = f[1];
     b.head = f[2] == "*";
+    if (f.size() >= 4) b.time = atoll(f[3].c_str());
     d.branches.push_back(std::move(b));
   }
   // 「feature/x」のようなローカルのブランチ名を、リモートと取り違えていたら直す。

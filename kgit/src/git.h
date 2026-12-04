@@ -96,6 +96,7 @@ struct BranchInfo {
   std::string upstream;
   bool head = false;
   int kind = 0;  // 0 ローカル、1 リモート、2 タグ
+  int64_t time = 0;  // 先頭コミットの日時（UNIX 秒。新しい順に並べるため）
 };
 
 struct StashInfo {

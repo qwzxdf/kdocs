@@ -1634,24 +1634,47 @@ static void BuildRepoMenu() {
 // ブランチのメニューは、開くときに作る（ブランチが多くても、読み込みを遅くしない）
 template <class M>
 static void FillBranchMenu(M m) {
-  for (int kind = 0; kind < 2; ++kind) {
-    bool any = false;
-    for (const auto& b : G.data.branches) {
-      if (b.kind != kind) continue;
-      if (!any) {
-        Ctl::MenuFlyoutItem h;
-        h.Text(kind == 0 ? L"ローカルのブランチ" : L"リモートのブランチ");
-        h.IsEnabled(false);
-        m.Items().Append(h);
-        any = true;
+  // GitHub Desktop と同じ並び：既定のブランチを先頭に、あとは更新が新しい順。
+  // 同じ名前のローカルがあるリモート（origin/xxx）は、重複するので出さない
+  {
+    std::set<std::string> locals;
+    for (const auto& b : G.data.branches)
+      if (b.kind == 0) locals.insert(b.name);
+    auto isDefault = [&](const kgit::BranchInfo& b) {
+      for (const char* cand : {"main", "master"}) {
+        if (locals.count(cand)) return b.kind == 0 && b.name == cand;
+        if (b.kind == 1 && b.name == std::string("origin/") + cand) return true;
       }
+      return false;
+    };
+    std::vector<const kgit::BranchInfo*> def, rest;
+    for (const auto& b : G.data.branches) {
+      if (b.kind == 2) continue;
+      if (b.kind == 1) {
+        size_t sl = b.name.find('/');
+        if (sl != std::string::npos && locals.count(b.name.substr(sl + 1))) continue;
+      }
+      (isDefault(b) ? def : rest).push_back(&b);
+    }
+    std::stable_sort(rest.begin(), rest.end(), [](auto* a, auto* b) { return a->time > b->time; });
+    auto add = [&](const kgit::BranchInfo& b) {
       Ctl::ToggleMenuFlyoutItem mi;
       mi.Text(H(b.name));
-      mi.IsChecked(kind == 0 && b.head);
+      mi.IsChecked(b.kind == 0 && b.head);
+      if (b.time > 0) mi.KeyboardAcceleratorTextOverride(H(kgit::FormatRelTime(b.time)));
       std::string name = b.name;
+      int kind = b.kind;
       mi.Click([name, kind](auto&&, auto&&) { RunOp("ブランチを切り替え", {kind == 1 ? Cmd{"switch", "--track", name} : Cmd{"switch", name}}); });
       m.Items().Append(mi);
-    }
+    };
+    auto head = [&](const wchar_t* t) {
+      Ctl::MenuFlyoutItem h;
+      h.Text(t);
+      h.IsEnabled(false);
+      m.Items().Append(h);
+    };
+    if (!def.empty()) { head(L"既定のブランチ"); for (auto* b : def) add(*b); }
+    if (!rest.empty()) { head(L"ほかのブランチ（更新が新しい順）"); for (auto* b : rest) add(*b); }
   }
   m.Items().Append(Ctl::MenuFlyoutSeparator());
   m.Items().Append(MenuItem(L"新しいブランチ…", [] {
