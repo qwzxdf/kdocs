@@ -167,14 +167,15 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR cmdLine, int) {
   wc.lpfnWndProc = WndProc;
   wc.hInstance = hi;
   wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-  wc.hbrBackground = CreateSolidBrush(RGB(0x1b, 0x1a, 0x18));
+  bool savedDark = app::SavedDark();
+  wc.hbrBackground = CreateSolidBrush(savedDark ? RGB(0x20, 0x20, 0x20) : RGB(0xf3, 0xf3, 0xf3));
   wc.lpszClassName = L"KGitMain";
   wc.hIcon = LoadIconW(hi, MAKEINTRESOURCEW(1));
   wc.hIconSm = wc.hIcon;
   RegisterClassExW(&wc);
 
   HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"KGit", WS_OVERLAPPEDWINDOW, wp.x, wp.y, wp.w, wp.h, nullptr, nullptr, hi, nullptr);
-  BOOL dark = TRUE;
+  BOOL dark = savedDark ? TRUE : FALSE;
   DwmSetWindowAttribute(hwnd, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &dark, sizeof dark);
   ShowWindow(hwnd, wp.maximized ? SW_SHOWMAXIMIZED : SW_SHOW);
   UpdateWindow(hwnd);
@@ -209,7 +210,11 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR cmdLine, int) {
     }
     if (done) break;
     if (had) active = 4;
-    if (g_minimized) { Sleep(100); continue; }
+    if (g_minimized) {
+      app::Tick();  // 最小化中も、自動 Fetch は続ける
+      MsgWaitForMultipleObjects(1, &wake, FALSE, 1000, QS_ALLINPUT);
+      continue;
+    }
     // 何も起きていないときは、次の入力か、git の結果が届くまで眠る（CPU を使わない）
     if (!had && active <= 0 && !app::WantsFastFrames()) {
       MsgWaitForMultipleObjects(1, &wake, FALSE, 500, QS_ALLINPUT);
@@ -230,7 +235,8 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR cmdLine, int) {
     app::Frame();
     ImGui::Render();
 
-    const float clear[4] = {0.106f, 0.102f, 0.094f, 1.0f};
+    float clear[4];
+    app::ClearColor(clear);
     g_ctx->OMSetRenderTargets(1, &g_rtv, nullptr);
     g_ctx->ClearRenderTargetView(g_rtv, clear);
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());

@@ -1,10 +1,15 @@
 #include <windows.h>
 
+#include <dwmapi.h>
 #include <shellapi.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+
+#ifdef small
+#undef small  // rpcndr.h のマクロ（char）。変数名に使うため
+#endif
 
 #include "help.h"
 #include "imgui_internal.h"
@@ -28,70 +33,76 @@ static float D(float v) { return v * S.dpi; }
 
 void ApplyTheme(bool dark) {
   if (dark) {
-    // 墨のような暖かい灰色に、琥珀色をひとさじ。青紫のグラデーションは使わない。
-    T.bg = Rgb(0x1b1a18); T.panel = Rgb(0x23221f); T.panel2 = Rgb(0x2c2b27); T.line = Rgb(0x3b3934);
-    T.text = Rgb(0xe9e5db); T.dim = Rgb(0x9d988b); T.accent = Rgb(0xd9a441); T.accentText = Rgb(0x1b1a18);
-    T.add = Rgb(0x93c47e); T.del = Rgb(0xe47e70);
-    T.addBg = Rgb(0x93c47e, 34); T.delBg = Rgb(0xe47e70, 36); T.hunkBg = Rgb(0xd9a441, 26);
-    T.sel = Rgb(0xd9a441, 48); T.hover = Rgb(0xffffff, 14);
-    T.remote = Rgb(0x7fa8d6); T.tag = Rgb(0xcdb98b);
-    unsigned p[8] = {0xd9a441, 0x5fb0a8, 0xe47e70, 0x93c47e, 0xb48cba, 0x73a6d9, 0xcdb98b, 0xe493a8};
+    // Fluent（Windows 11）のダーク：中立の灰色と、システムの水色のアクセント。
+    T.bg = Rgb(0x202020); T.panel = Rgb(0x2a2a2a); T.panel2 = Rgb(0x343434); T.line = Rgb(0x404040);
+    T.text = Rgb(0xf5f5f5); T.dim = Rgb(0xa6a6a6); T.accent = Rgb(0x60cdff); T.accentText = Rgb(0x000000);
+    T.add = Rgb(0x6ccb5f); T.del = Rgb(0xff99a4);
+    T.addBg = Rgb(0x6ccb5f, 32); T.delBg = Rgb(0xff99a4, 34); T.hunkBg = Rgb(0x60cdff, 26);
+    T.sel = Rgb(0x60cdff, 46); T.hover = Rgb(0xffffff, 16);
+    T.remote = Rgb(0x78b4ff); T.tag = Rgb(0xe8c76a);
+    unsigned p[8] = {0x60cdff, 0x6ccb5f, 0xff99a4, 0xfce100, 0xc8a2ff, 0x58d6c8, 0xffb86c, 0xf1707b};
     for (int i = 0; i < 8; ++i) T.pal[i] = Rgb(p[i]);
   } else {
-    T.bg = Rgb(0xf4f1ea); T.panel = Rgb(0xfbf9f4); T.panel2 = Rgb(0xece8de); T.line = Rgb(0xd9d3c5);
-    T.text = Rgb(0x2b2a26); T.dim = Rgb(0x7b7667); T.accent = Rgb(0xb5792a); T.accentText = Rgb(0xffffff);
-    T.add = Rgb(0x3f8a3a); T.del = Rgb(0xc4443a);
-    T.addBg = Rgb(0x3f8a3a, 30); T.delBg = Rgb(0xc4443a, 30); T.hunkBg = Rgb(0xb5792a, 28);
-    T.sel = Rgb(0xb5792a, 44); T.hover = Rgb(0x000000, 14);
-    T.remote = Rgb(0x3f78b4); T.tag = Rgb(0x8f7a45);
-    unsigned p[8] = {0xb5792a, 0x2f8f86, 0xc4443a, 0x4f8f3f, 0x8a5e92, 0x3f78b4, 0x9a8650, 0xb4607a};
+    T.bg = Rgb(0xf3f3f3); T.panel = Rgb(0xfbfbfb); T.panel2 = Rgb(0xf0f0f0); T.line = Rgb(0xdcdcdc);
+    T.text = Rgb(0x1a1a1a); T.dim = Rgb(0x5f5f5f); T.accent = Rgb(0x0067c0); T.accentText = Rgb(0xffffff);
+    T.add = Rgb(0x0f7b0f); T.del = Rgb(0xc42b1c);
+    T.addBg = Rgb(0x0f7b0f, 28); T.delBg = Rgb(0xc42b1c, 28); T.hunkBg = Rgb(0x0067c0, 22);
+    T.sel = Rgb(0x0067c0, 40); T.hover = Rgb(0x000000, 14);
+    T.remote = Rgb(0x0067c0); T.tag = Rgb(0x9d5d00);
+    unsigned p[8] = {0x0067c0, 0x0f7b0f, 0xc42b1c, 0x9d5d00, 0x8764b8, 0x00828a, 0xca5010, 0xc239b3};
     for (int i = 0; i < 8; ++i) T.pal[i] = Rgb(p[i]);
   }
   ImGuiStyle& st = ImGui::GetStyle();
   st.WindowPadding = ImVec2(D(12), D(10));
-  st.FramePadding = ImVec2(D(10), D(5));
+  st.FramePadding = ImVec2(D(11), D(5));
   st.ItemSpacing = ImVec2(D(8), D(6));
   st.ItemInnerSpacing = ImVec2(D(6), D(4));
-  st.ScrollbarSize = D(11);
+  st.ScrollbarSize = D(10);
   st.GrabMinSize = D(10);
-  st.WindowRounding = D(10);
-  st.ChildRounding = D(8);
-  st.FrameRounding = D(6);
+  // Fluent の角丸：コントロール 4px、ポップアップ・ダイアログ 8px
+  st.WindowRounding = D(8);
+  st.ChildRounding = D(4);
+  st.FrameRounding = D(4);
   st.PopupRounding = D(8);
-  st.ScrollbarRounding = D(8);
-  st.GrabRounding = D(6);
-  st.TabRounding = D(6);
+  st.ScrollbarRounding = D(6);
+  st.GrabRounding = D(4);
+  st.TabRounding = D(4);
   st.WindowBorderSize = 1;
   st.ChildBorderSize = 0;
-  st.FrameBorderSize = 0;
+  st.FrameBorderSize = 1;  // ボタンや入力欄に、細い縁（Fluent のコントロールの縁）
   st.PopupBorderSize = 1;
   st.SelectableTextAlign = ImVec2(0, 0.5f);
   ImVec4* c = st.Colors;
+  auto mix = [](ImU32 a, ImU32 b, float t) {
+    ImVec4 x = ImGui::ColorConvertU32ToFloat4(a), y = ImGui::ColorConvertU32ToFloat4(b);
+    return ImVec4(x.x + (y.x - x.x) * t, x.y + (y.y - x.y) * t, x.z + (y.z - x.z) * t, 1.0f);
+  };
+  ImU32 white = Rgb(0xffffff), black = Rgb(0x000000);
   c[ImGuiCol_Text] = V4(T.text);
   c[ImGuiCol_TextDisabled] = V4(T.dim);
   c[ImGuiCol_WindowBg] = V4(T.panel);
   c[ImGuiCol_ChildBg] = V4(T.panel);
-  c[ImGuiCol_PopupBg] = V4(dark ? Rgb(0x262522) : Rgb(0xfbf9f4));
+  c[ImGuiCol_PopupBg] = V4(dark ? Rgb(0x2c2c2c) : Rgb(0xfcfcfc));
   c[ImGuiCol_Border] = V4(T.line);
-  c[ImGuiCol_FrameBg] = V4(T.panel2);
-  c[ImGuiCol_FrameBgHovered] = V4(dark ? Rgb(0x35342f) : Rgb(0xe3ded2));
-  c[ImGuiCol_FrameBgActive] = V4(dark ? Rgb(0x3d3b35) : Rgb(0xdad4c6));
+  c[ImGuiCol_FrameBg] = ImVec4(mix(T.panel, dark ? white : black, 0.06f));
+  c[ImGuiCol_FrameBgHovered] = ImVec4(mix(T.panel, dark ? white : black, 0.10f));
+  c[ImGuiCol_FrameBgActive] = V4(T.panel);
   c[ImGuiCol_TitleBg] = V4(T.panel);
   c[ImGuiCol_TitleBgActive] = V4(T.panel);
-  c[ImGuiCol_Button] = V4(T.panel2);
-  c[ImGuiCol_ButtonHovered] = V4(dark ? Rgb(0x3a3934) : Rgb(0xe0dbcf));
-  c[ImGuiCol_ButtonActive] = V4(dark ? Rgb(0x46443d) : Rgb(0xd5cfc0));
+  c[ImGuiCol_Button] = ImVec4(mix(T.panel, dark ? white : black, dark ? 0.08f : 0.03f));
+  c[ImGuiCol_ButtonHovered] = ImVec4(mix(T.panel, dark ? white : black, dark ? 0.13f : 0.07f));
+  c[ImGuiCol_ButtonActive] = ImVec4(mix(T.panel, dark ? white : black, dark ? 0.05f : 0.05f));
   c[ImGuiCol_Header] = V4(T.sel);
-  c[ImGuiCol_HeaderHovered] = V4(dark ? Rgb(0xffffff, 18) : Rgb(0x000000, 14));
+  c[ImGuiCol_HeaderHovered] = V4(dark ? Rgb(0xffffff, 20) : Rgb(0x000000, 14));
   c[ImGuiCol_HeaderActive] = V4(Alpha(T.accent, 0.3f));
   c[ImGuiCol_Separator] = V4(T.line);
   c[ImGuiCol_CheckMark] = V4(T.accent);
   c[ImGuiCol_SliderGrab] = V4(T.accent);
-  c[ImGuiCol_SliderGrabActive] = V4(T.accent);
+  c[ImGuiCol_SliderGrabActive] = V4(Alpha(T.accent, 0.8f));
   c[ImGuiCol_ScrollbarBg] = V4(Rgb(0, 0));
-  c[ImGuiCol_ScrollbarGrab] = V4(dark ? Rgb(0xffffff, 40) : Rgb(0x000000, 40));
-  c[ImGuiCol_ScrollbarGrabHovered] = V4(dark ? Rgb(0xffffff, 70) : Rgb(0x000000, 70));
-  c[ImGuiCol_ScrollbarGrabActive] = V4(dark ? Rgb(0xffffff, 100) : Rgb(0x000000, 100));
+  c[ImGuiCol_ScrollbarGrab] = V4(dark ? Rgb(0xffffff, 60) : Rgb(0x000000, 60));
+  c[ImGuiCol_ScrollbarGrabHovered] = V4(dark ? Rgb(0xffffff, 100) : Rgb(0x000000, 100));
+  c[ImGuiCol_ScrollbarGrabActive] = V4(dark ? Rgb(0xffffff, 140) : Rgb(0x000000, 140));
   c[ImGuiCol_Tab] = V4(Rgb(0, 0));
   c[ImGuiCol_TabHovered] = V4(T.hover);
   c[ImGuiCol_TabSelected] = V4(T.panel2);
@@ -99,8 +110,24 @@ void ApplyTheme(bool dark) {
   c[ImGuiCol_TabDimmed] = V4(Rgb(0, 0));
   c[ImGuiCol_TabDimmedSelected] = V4(T.panel2);
   c[ImGuiCol_TextSelectedBg] = V4(Alpha(T.accent, 0.35f));
-  c[ImGuiCol_ModalWindowDimBg] = V4(Rgb(0, 130));
+  c[ImGuiCol_ModalWindowDimBg] = V4(Rgb(0, dark ? 140 : 90));
   c[ImGuiCol_NavCursor] = V4(Alpha(T.accent, 0.8f));
+  ApplyWindowTheme();
+}
+
+void ApplyWindowTheme() {
+  if (!S.hwnd) return;
+  BOOL dark = S.set.dark ? TRUE : FALSE;
+  DwmSetWindowAttribute(S.hwnd, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &dark, sizeof dark);
+  // Windows 11：タイトル バーを、背景と同じ色にする（Windows 10 では無視される）
+  ImVec4 b = V4(T.bg);
+  COLORREF col = RGB((int)(b.x * 255 + 0.5f), (int)(b.y * 255 + 0.5f), (int)(b.z * 255 + 0.5f));
+  DwmSetWindowAttribute(S.hwnd, 35 /*DWMWA_CAPTION_COLOR*/, &col, sizeof col);
+}
+
+void ClearColor(float c[4]) {
+  ImVec4 b = V4(T.bg);
+  c[0] = b.x; c[1] = b.y; c[2] = b.z; c[3] = 1.0f;
 }
 
 void LoadFonts(float dpi) {
@@ -114,18 +141,37 @@ void LoadFonts(float dpi) {
     if (exists(dir + n)) { jp = dir + n; break; }
   }
   jpBold = exists(dir + "YuGothB.ttc") ? dir + "YuGothB.ttc" : jp;
+  // Fluent の文字は Segoe UI。日本語は、足りない字を游ゴシックで補う（マージ）
+  std::string seg = dir + "segoeui.ttf", segB = dir + "segoeuib.ttf";
+  bool hasSeg = exists(seg);
   float size = S.set.fontSize;
-  if (jp.empty()) {
+  auto load = [&](const std::string& latin, const std::string& jpFile) -> ImFont* {
+    ImFont* f = nullptr;
+    if (hasSeg && exists(latin)) {
+      f = io.Fonts->AddFontFromFileTTF(latin.c_str(), size);
+      if (!jpFile.empty()) {
+        ImFontConfig m;
+        m.MergeMode = true;
+        io.Fonts->AddFontFromFileTTF(jpFile.c_str(), size, &m);
+      }
+    } else if (!jpFile.empty()) {
+      f = io.Fonts->AddFontFromFileTTF(jpFile.c_str(), size);
+    }
+    return f;
+  };
+  if (jp.empty() && !hasSeg) {
     S.font = S.bold = S.mono = io.Fonts->AddFontDefault();
   } else {
-    S.font = io.Fonts->AddFontFromFileTTF(jp.c_str(), size);
-    S.bold = io.Fonts->AddFontFromFileTTF(jpBold.c_str(), size);
+    S.font = load(seg, jp);
+    S.bold = load(segB, jpBold);
     std::string consola = dir + "consola.ttf";
     if (exists(consola)) {
       S.mono = io.Fonts->AddFontFromFileTTF(consola.c_str(), size);
-      ImFontConfig m;
-      m.MergeMode = true;
-      io.Fonts->AddFontFromFileTTF(jp.c_str(), size, &m);
+      if (!jp.empty()) {
+        ImFontConfig m;
+        m.MergeMode = true;
+        io.Fonts->AddFontFromFileTTF(jp.c_str(), size, &m);
+      }
     } else {
       S.mono = S.font;
     }
@@ -145,8 +191,9 @@ static bool Btn(const char* label, bool enabled = true, bool primary = false, Im
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, V4(Alpha(T.accent, 0.75f)));
     ImGui::PushStyleColor(ImGuiCol_Text, V4(T.accentText));
   }
+  if (primary) ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0);
   bool r = ImGui::Button(label, size);
-  if (primary) ImGui::PopStyleColor(4);
+  if (primary) { ImGui::PopStyleVar(); ImGui::PopStyleColor(4); }
   if (!enabled) ImGui::EndDisabled();
   return r;
 }
@@ -595,7 +642,7 @@ static void DrawSidebarTabs(float w) {
     ImVec2 ts = ImGui::CalcTextSize(labels[i].c_str());
     dl->AddText(act ? S.bold : S.font, ImGui::GetFontSize(), ImVec2(mn.x + (tw - ts.x) * 0.5f, mn.y + (h - ts.y) * 0.5f),
                 act ? T.text : (hov ? T.text : T.dim), labels[i].c_str());
-    if (act) dl->AddRectFilled(ImVec2(mn.x, mn.y + h - D(3)), ImVec2(mn.x + tw, mn.y + h), T.accent);
+    if (act) dl->AddRectFilled(ImVec2(mn.x + tw * 0.5f - D(16), mn.y + h - D(3)), ImVec2(mn.x + tw * 0.5f + D(16), mn.y + h), T.accent, D(2));
     ImGui::PopID();
   }
   dl->AddLine(ImVec2(p0.x, p0.y + h), ImVec2(p0.x + w, p0.y + h), T.line);
@@ -1474,6 +1521,31 @@ static void DrawSettingsPopup() {
     ImGui::Separator();
     ImGui::TextDisabled("動き");
     changed |= ImGui::Checkbox("リポジトリを開いたとき、自動で Fetch する", &S.set.fetchOnOpen);
+    ImGui::TextDisabled("開いている間の自動 Fetch / Pull");
+    {
+      static const int kMin[] = {0, 1, 3, 5, 10, 15, 30, 60};
+      int idx = 3;
+      for (int i = 0; i < 8; ++i) if (kMin[i] == S.set.autoMinutes) idx = i;
+      std::string cur = S.set.autoMinutes == 0 ? "しない" : std::to_string(S.set.autoMinutes) + " 分ごと";
+      ImGui::SetNextItemWidth(D(150));
+      if (ImGui::BeginCombo("間隔", cur.c_str())) {
+        for (int i = 0; i < 8; ++i) {
+          std::string l = kMin[i] == 0 ? "しない" : std::to_string(kMin[i]) + " 分ごと";
+          if (ImGui::Selectable(l.c_str(), i == idx)) { S.set.autoMinutes = kMin[i]; ResetAutoTimer(); changed = true; }
+        }
+        ImGui::EndCombo();
+      }
+      ImGui::BeginDisabled(S.set.autoMinutes == 0);
+      changed |= ImGui::Checkbox("新しい変更があれば、安全なときだけ自動で Pull する", &S.set.autoPull);
+      ImGui::EndDisabled();
+      ImGui::TextDisabled("Pull は「手元に変更がなく、早送りできるとき」だけ行います。登録したリポジトリすべてが対象です。");
+      ImGui::BeginDisabled(S.autoRunning || S.set.repos.empty());
+      if (Btn("いま実行")) AutoSyncNow();
+      ImGui::EndDisabled();
+      ImGui::SameLine();
+      if (S.autoRunning) ImGui::TextDisabled("実行中…");
+      else if (S.lastAuto) ImGui::TextDisabled("最終 %s：%s", FormatRelTime(S.lastAuto).c_str(), S.autoText.c_str());
+    }
     changed |= ImGui::Checkbox("ステージが空のとき、コミットは変更をすべて対象にする", &S.set.stageAllIfEmpty);
     ImGui::TextDisabled("Pull のしかた");
     changed |= ImGui::RadioButton("早送りだけ（安全）", &S.set.pullMode, 0);

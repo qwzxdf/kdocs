@@ -49,6 +49,8 @@ static void LoadSettingsFile(Settings& s, WindowPlacement* wp) {
     else if (k == "stageAll") s.stageAllIfEmpty = v == "1";
     else if (k == "showLog") s.showLog = v == "1";
     else if (k == "pullMode") s.pullMode = std::clamp(atoi(v.c_str()), 0, 2);
+    else if (k == "autoMinutes") s.autoMinutes = std::clamp(atoi(v.c_str()), 0, 240);
+    else if (k == "autoPull") s.autoPull = v == "1";
     else if (k == "fontSize") s.fontSize = std::clamp((float)atof(v.c_str()), 12.0f, 28.0f);
     else if (k == "leftW") S.leftW = std::clamp((float)atof(v.c_str()), 280.0f, 700.0f);
     else if (k == "rightW") S.rightW = std::clamp((float)atof(v.c_str()), 260.0f, 800.0f);
@@ -81,6 +83,8 @@ static void WriteSettings() {
   f << "showLog=" << (S.set.showLog ? 1 : 0) << "\n";
   f << "pullMode=" << S.set.pullMode << "\n";
   f << "fontSize=" << S.set.fontSize << "\n";
+  f << "autoMinutes=" << S.set.autoMinutes << "\n";
+  f << "autoPull=" << (S.set.autoPull ? 1 : 0) << "\n";
   f << "leftW=" << S.leftW << "\n";
   f << "rightW=" << S.rightW << "\n";
   f << "win=" << g_placement.x << ',' << g_placement.y << ',' << g_placement.w << ',' << g_placement.h << ','
@@ -757,6 +761,46 @@ void InitRepo(const std::string& dir) {
 
 // ------------------------------------------------------------ 自動同期（--auto）
 
+struct SyncOutcome {
+  std::string line;
+  bool updated = false, failed = false;
+};
+
+// 1 つのリポジトリを、Fetch して、手元に変更がなく早送りできるときだけ Pull する。
+// Pull は --ff-only 固定（作業中のファイルや、手元のコミットを壊さないため）。
+static SyncOutcome SyncRepo(const std::string& repoPath, int attempts, bool pull) {
+  SyncOutcome o;
+  std::string name = BaseName(repoPath);
+  std::wstring path = ToWide(repoPath);
+  GitResult f;
+  // 起動直後はネットワークがまだつながっていないことがあるので、必要なら少し待って試し直す
+  for (int attempt = 0; attempt < attempts; ++attempt) {
+    f = RunGit(path, {"fetch", "--all", "--prune"});
+    if (f.ok()) break;
+    if (attempt + 1 < attempts) Sleep(15000);
+  }
+  if (!f.ok()) {
+    o.line = name + ": Fetch に失敗しました（ネットワークか認証）";
+    o.failed = true;
+    return o;
+  }
+  RepoData d;
+  LoadRepo(path, 0, false, d);
+  const RepoStatus& st = d.status;
+  if (!d.ok) { o.line = name + ": リポジトリを開けませんでした"; o.failed = true; }
+  else if (!pull) o.line = name + (st.behind > 0 ? ": " + std::to_string(st.behind) + " 件の新しい変更があります" : ": 最新です");
+  else if (st.InTrouble()) o.line = name + ": 作業の途中なので、Fetch だけにしました";
+  else if (!st.files.empty()) o.line = name + ": 変更があるので、Fetch だけにしました";
+  else if (st.upstream.empty()) o.line = name + ": 追跡先がないので、Fetch だけにしました";
+  else if (st.behind > 0 && st.ahead == 0) {
+    GitResult p = RunGit(path, {"pull", "--ff-only"});
+    if (p.ok()) { o.line = name + ": " + std::to_string(st.behind) + " 件の更新を取り込みました"; o.updated = true; }
+    else { o.line = name + ": Pull に失敗しました"; o.failed = true; }
+  } else if (st.behind > 0) o.line = name + ": 手元にも未 Push のコミットがあるので、Fetch だけにしました";
+  else o.line = name + ": 最新です";
+  return o;
+}
+
 AutoSyncSummary RunAutoSync() {
   AutoSyncSummary sum;
   InitProcessEnv();
@@ -768,39 +812,11 @@ AutoSyncSummary RunAutoSync() {
     if (!r.autoSync) continue;
     ++sum.repos;
     th.emplace_back([&, r] {
-      std::string name = BaseName(r.path);
-      std::wstring path = ToWide(r.path);
-      std::string line;
-      bool updated = false, failed = false;
-      GitResult f;
-      // 起動直後はネットワークがまだつながっていないことがあるので、少し待って数回試す
-      for (int attempt = 0; attempt < 4; ++attempt) {
-        f = RunGit(path, {"fetch", "--all", "--prune"});
-        if (f.ok()) break;
-        if (attempt < 3) Sleep(15000);
-      }
-      if (!f.ok()) {
-        line = name + ": Fetch に失敗しました（ネットワークか認証）";
-        failed = true;
-      } else {
-        RepoData d;
-        LoadRepo(path, 0, false, d);
-        const RepoStatus& st = d.status;
-        if (!d.ok) { line = name + ": リポジトリを開けませんでした"; failed = true; }
-        else if (st.InTrouble()) line = name + ": 作業の途中なので、Fetch だけにしました";
-        else if (!st.files.empty()) line = name + ": 変更があるので、Fetch だけにしました";
-        else if (st.upstream.empty()) line = name + ": 追跡先がないので、Fetch だけにしました";
-        else if (st.behind > 0 && st.ahead == 0) {
-          GitResult p = RunGit(path, {"pull", "--ff-only"});
-          if (p.ok()) { line = name + ": " + std::to_string(st.behind) + " 件の更新を取り込みました"; updated = true; }
-          else { line = name + ": Pull に失敗しました"; failed = true; }
-        } else if (st.behind > 0) line = name + ": 手元にも未 Push のコミットがあるので、Fetch だけにしました";
-        else line = name + ": 最新です";
-      }
+      SyncOutcome o = SyncRepo(r.path, 4, true);
       std::lock_guard<std::mutex> lk(mu);
-      sum.lines.push_back(line);
-      if (updated) ++sum.updated;
-      if (failed) ++sum.failed;
+      sum.lines.push_back(o.line);
+      if (o.updated) ++sum.updated;
+      if (o.failed) ++sum.failed;
     });
   }
   for (auto& t : th) t.join();
@@ -816,7 +832,63 @@ AutoSyncSummary RunAutoSync() {
   return sum;
 }
 
+// ------------------------------------------------------------ 開いている間の自動 Fetch / Pull
+
+void ResetAutoTimer() {
+  S.nextAuto = S.set.autoMinutes > 0 ? GetTickCount64() + (unsigned long long)S.set.autoMinutes * 60000ULL : 0;
+}
+
+// 登録した（同期する）リポジトリと、いま開いているものを、裏のスレッドで順に同期する。
+void AutoSyncNow() {
+  if (S.autoRunning) return;
+  std::vector<std::string> paths;
+  for (const auto& r : S.set.repos) if (r.autoSync) paths.push_back(r.path);
+  std::string curPath = S.cur >= 0 ? CurrentPath() : std::string();
+  if (!curPath.empty() && std::find(paths.begin(), paths.end(), curPath) == paths.end()) paths.push_back(curPath);
+  if (paths.empty()) { ResetAutoTimer(); return; }
+  S.autoRunning = true;
+  bool pull = S.set.autoPull;
+  int gen = S.gen;
+  auto res = std::make_shared<std::vector<SyncOutcome>>();
+  Async([=] { for (const auto& p : paths) res->push_back(SyncRepo(p, 1, pull)); },
+        [=] {
+          S.autoRunning = false;
+          ResetAutoTimer();
+          S.lastAuto = (long long)time(nullptr);
+          int updated = 0, failed = 0, behind = 0;
+          std::string detail;
+          for (const auto& o : *res) {
+            if (o.updated) ++updated;
+            if (o.failed) ++failed;
+            if (o.line.find("新しい変更があります") != std::string::npos) ++behind;
+            detail += o.line + "\n";
+          }
+          S.log.push_back({"自動 Fetch / Pull（" + std::to_string(res->size()) + " 件）", Trim(detail), failed ? 1 : 0});
+          if (failed) S.autoText = std::to_string(failed) + " 件で失敗しました（オフラインか、認証が必要かもしれません）";
+          else if (updated) S.autoText = std::to_string(updated) + " 件のリポジトリを、最新にしました";
+          else if (behind) S.autoText = std::to_string(behind) + " 件に、新しい変更があります";
+          else S.autoText = "すべて最新です";
+          if (updated || failed) SetStatus("自動同期：" + S.autoText, failed != 0);
+          if (gen == S.gen && S.cur >= 0 && !S.busy) {
+            S.lastFetch = S.lastAuto;
+            Reload(true);
+          }
+        });
+}
+
+void Tick() {
+  DrainDone();
+  if (S.set.autoMinutes <= 0 || S.nextAuto == 0 || S.autoRunning || S.busy || S.fetching || S.loading) return;
+  if (GetTickCount64() >= S.nextAuto) AutoSyncNow();
+}
+
 // ------------------------------------------------------------ 起動・終了
+
+bool SavedDark() {
+  Settings s;
+  LoadSettingsFile(s, nullptr);
+  return s.dark;
+}
 
 void Init(HWND hwnd, float dpi) {
   S.hwnd = hwnd;
@@ -826,6 +898,7 @@ void Init(HWND hwnd, float dpi) {
   LoadFonts(dpi);
   ApplyTheme(S.set.dark);
   S.autoSyncLog = ReadAutoSyncLog();
+  ResetAutoTimer();
   if (!S.set.repos.empty()) {
     int a = std::clamp(S.set.active, 0, (int)S.set.repos.size() - 1);
     S.forceTab = a;
@@ -834,7 +907,7 @@ void Init(HWND hwnd, float dpi) {
 }
 
 void Frame() {
-  DrainDone();
+  Tick();
   DrawUI();
 }
 
@@ -858,7 +931,7 @@ void AfterFrame() {
 }
 
 bool WantsFastFrames() {
-  return ImGui::GetIO().WantTextInput || S.busy || S.loading || S.fetching || S.rs.loadingLists ||
+  return ImGui::GetIO().WantTextInput || S.busy || S.loading || S.fetching || S.autoRunning || S.rs.loadingLists ||
          S.detailLoading || S.diff.loading;
 }
 

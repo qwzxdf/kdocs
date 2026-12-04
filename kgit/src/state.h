@@ -41,6 +41,8 @@ struct Settings {
   bool showLog = false;
   int pullMode = 0;  // 0 早送りのみ、1 リベース、2 マージ
   float fontSize = 17.0f;
+  int autoMinutes = 5;    // 開いている間の自動 Fetch の間隔（分）。0 でやらない
+  bool autoPull = true;   // Fetch のあと、安全なときだけ早送りで Pull する
 };
 
 // 確認ダイアログに出す操作
@@ -154,6 +156,12 @@ struct State {
   ImFont* mono = nullptr;
 
   std::string autoSyncLog;
+
+  // 開いている間の自動 Fetch / Pull
+  unsigned long long nextAuto = 0;  // 次に走らせる時刻（GetTickCount64 のミリ秒）
+  bool autoRunning = false;
+  long long lastAuto = 0;           // 最後に走った時刻（UNIX 秒）
+  std::string autoText;             // 最後の結果（設定とステータスバーに出す）
 };
 
 extern State S;
@@ -199,6 +207,9 @@ std::string CurrentBranchLabel();
 // ---- ui.cpp（描画）----
 void ApplyTheme(bool dark);
 void LoadFonts(float dpi);
+void ApplyWindowTheme();  // タイトル バーの色を、テーマに合わせる
+void ResetAutoTimer();    // app.cpp：自動 Fetch の間隔を、いまから数え直す
+void AutoSyncNow();       // app.cpp：自動 Fetch / Pull をいま走らせる
 void DrawUI();
 
 }  // namespace app
