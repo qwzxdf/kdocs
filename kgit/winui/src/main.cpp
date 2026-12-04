@@ -127,6 +127,8 @@ struct Globals {
   Ctl::ProgressRing busyRing{nullptr};
   Ctl::SelectorBar tabs{nullptr};
   Ctl::Grid changesPane{nullptr}, historyPane{nullptr};
+  Ctl::Grid cfilesPane{nullptr};            // コミットの変更ファイル（GitHub Desktop の、真ん中の列）
+  Ctl::TextBlock cInfo{nullptr}, cCount{nullptr};
   Ctl::InfoBar banner{nullptr};
   Ctl::CheckBox stageAll{nullptr}, amend{nullptr};
   Ctl::TextBox cSearch{nullptr}, hSearch{nullptr};
@@ -134,6 +136,7 @@ struct Globals {
   Ctl::Button commitBtn{nullptr}, commitPushBtn{nullptr};
   Ctl::TextBlock diffTitle{nullptr};
   Ctl::Primitives::ToggleButton wsBtn{nullptr};
+  Ctl::Primitives::ToggleButton sbsBtn{nullptr};
   std::vector<kgit::DiffLine> diffLines;
   std::function<void()> lastDiff;
   bool diffIgnoreWs = false;
@@ -406,6 +409,20 @@ struct VList {
   }
 };
 static VList g_changes, g_history, g_diff;
+struct SbsRow { int full = -1; int l = -1, r = -1; };
+static std::vector<SbsRow> g_sbs;
+static std::vector<int> g_sbsOf;
+
+// コミットを選んだときの、変更ファイルの一覧（ファイルごとの差分）
+struct CSeg { char st = 'M'; std::string path; int add = 0, del = 0; std::vector<kgit::DiffLine> lines; };
+static std::vector<CSeg> g_csegs;
+static VList g_cfiles;
+static bool g_commitMode = false;
+static void SetCommitMode(bool on) {
+  g_commitMode = on;
+  if (G.cfilesPane) G.cfilesPane.Visibility(on ? Visibility::Visible : Visibility::Collapsed);
+  g_diff.lv.Margin(ThicknessHelper::FromLengths(on ? 284 : 0, 0, 0, 0));
+}
 
 static Style CompactItemStyle(int minH, int padL) {
   std::wstring x = L"<Style TargetType='ListViewItem' xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>"
@@ -682,9 +699,11 @@ static void OpenGitignore() {
 
 // ---------------------------------------------------------------- 差分（取得も解析も、ワーカーで）
 static void LeaveSpecial();
+static void ApplyDiffView();
 static void OpenDiffWith(const std::string& title, std::function<std::vector<kgit::DiffLine>(const std::wstring&)> produce) {
   if (G.cur < 0) return;
   LeaveSpecial();
+  SetCommitMode(false);
   G.diffTitle.Text(H(title));
   int gen = G.gen;
   std::wstring path = CurW();
@@ -699,7 +718,7 @@ static void OpenDiffWith(const std::string& title, std::function<std::vector<kgi
          l.text = "（差分はありません。バイナリのときは、テキストの差分として表示できません）";
          G.diffLines.push_back(l);
        }
-       g_diff.Set((int)G.diffLines.size());
+       ApplyDiffView();
        int a = 0, d = 0;
        for (const auto& l : G.diffLines) { if (l.type == '+') ++a; else if (l.type == '-') ++d; }
        G.diffAdd.Text(a ? L"+" + std::to_wstring(a) : L"");
@@ -726,77 +745,127 @@ static void OpenChangeDiff(const FileChange& f) {
   else OpenDiff(f.path, {"diff", G.data.status.noCommits ? "--cached" : "HEAD", "--no-color", "--", f.path});
 }
 
+static UIElement StatusBadge(const FileChange& f);
+static UIElement CFileRow(int i) {
+  const CSeg& sg = g_csegs[(size_t)i];
+  FileChange fc;
+  fc.x = sg.st;
+  fc.y = ' ';
+  fc.path = sg.path;
+  Ctl::Grid g;
+  g.Height(30);
+  g.ColumnSpacing(6);
+  { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); g.ColumnDefinitions().Append(c); }
+  { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::Auto()); g.ColumnDefinitions().Append(c); }
+  size_t slash = sg.path.find_last_of('/');
+  std::string name = slash == std::string::npos ? sg.path : sg.path.substr(slash + 1);
+  std::string dir = slash == std::string::npos ? "" : sg.path.substr(0, slash + 1);
+  // 先頭のフォルダーは薄く、ファイル名は濃く（長いときは、フォルダーのほうを省く）
+  Ctl::Grid names;
+  { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Auto)); names.ColumnDefinitions().Append(c); }
+  { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::Auto()); names.ColumnDefinitions().Append(c); }
+  auto nm = TB(W(name), 13, true);
+  nm.TextTrimming(TextTrimming::CharacterEllipsis);
+  nm.VerticalAlignment(VerticalAlignment::Center);
+  Ctl::StackPanel sp;
+  sp.Orientation(Ctl::Orientation::Horizontal);
+  sp.VerticalAlignment(VerticalAlignment::Center);
+  sp.Children().Append(nm);
+  if (!dir.empty()) {
+    auto d = TB(W(dir), 11, false, 0.5);
+    d.Margin(ThicknessHelper::FromLengths(6, 0, 0, 0));
+    d.TextTrimming(TextTrimming::CharacterEllipsis);
+    d.MaxWidth(110);
+    sp.Children().Append(d);
+  }
+  Ctl::ToolTipService::SetToolTip(g, box_value(W(sg.path)));
+  Ctl::Grid::SetColumn(sp, 0);
+  g.Children().Append(sp);
+  auto badge = StatusBadge(fc);
+  Ctl::Grid::SetColumn(badge.as<FrameworkElement>(), 1);
+  g.Children().Append(badge);
+  g.Background(Argb(1, 0, 0, 0));
+  return g;
+}
+
+static void ShowCommitFile(int i) {
+  if (i < 0 || i >= (int)g_csegs.size()) return;
+  const CSeg& sg = g_csegs[(size_t)i];
+  G.diffLines = sg.lines;
+  if (G.diffLines.empty()) {
+    kgit::DiffLine l;
+    l.type = 'h';
+    l.text = "（差分はありません。バイナリのときは、テキストの差分として表示できません）";
+    G.diffLines.push_back(l);
+  }
+  ApplyDiffView();
+  G.dEmpty.Visibility(Visibility::Collapsed);
+}
+
 static void OpenCommit(const std::string& hash, const std::string& subj) {
   if (!G.pend.empty()) { if (!SaveInlineNow()) G.pend.clear(); }
+  if (G.cur < 0) return;
   G.selHash = hash;
   G.selPath.clear();
   G.editable = false;
   bool ws = G.diffIgnoreWs;
   G.lastDiff = [hash, subj] { OpenCommit(hash, subj); };
-  OpenDiffWith(hash.substr(0, 7) + "  " + subj, [hash, ws](const std::wstring& p) {
-    kgit::CommitDetail d;
-    kgit::LoadCommitDetail(p, hash, d);
-    Cmd c = {"show", "--format=", "-p", "--no-color", hash};
-    if (ws) c.insert(c.begin() + 1, "-w");
-    std::vector<kgit::DiffLine> out;
-    auto head = [&](const std::string& t) { kgit::DiffLine l; l.type = 'h'; l.text = t; out.push_back(l); };
-    if (d.ok) {
-      head("作者：" + d.author + " <" + d.email + ">");
-      head("日付：" + d.date);
-      head("");
-      for (const auto& m : kgit::SplitLines(d.message)) head(m);
-      head("");
-    }
-    // 差分を、ファイルごとに分けて解析する（ファイルの見出しと、先頭の一覧を付けるため）
-    struct Seg { std::string path; std::vector<kgit::DiffLine> lines; int add = 0, del = 0; };
-    std::vector<Seg> segs;
-    {
-      std::string text = kgit::RunGit(p, c).out;
-      std::vector<std::string> cur;
-      std::string curPath;
-      auto flush = [&] {
-        if (cur.empty()) return;
-        std::string joined;
-        for (const auto& ln : cur) joined += ln + '\n';
-        Seg sg;
-        sg.path = curPath;
-        sg.lines = kgit::ParseDiff(joined, 20000);
-        for (const auto& l : sg.lines) { if (l.type == '+') ++sg.add; else if (l.type == '-') ++sg.del; }
-        segs.push_back(std::move(sg));
-        cur.clear();
-      };
-      for (const auto& ln : kgit::SplitLines(text)) {
-        if (ln.rfind("diff --git ", 0) == 0) {
-          flush();
-          size_t b = ln.rfind(" b/");
-          curPath = b == std::string::npos ? ln : ln.substr(b + 3);
-        }
-        cur.push_back(ln);
-      }
-      flush();
-    }
-    auto stOf = [&](const std::string& path) { for (const auto& f : d.files) if (f.path == path) return f.st; return 'M'; };
-    int ta = 0, td = 0;
-    for (const auto& sg : segs) { ta += sg.add; td += sg.del; }
-    head("変更されたファイル：" + std::to_string(segs.size()) + " 件　　+" + std::to_string(ta) + "  \xE2\x88\x92" + std::to_string(td));
-    size_t firstS = out.size();
-    for (const auto& sg : segs) {
-      kgit::DiffLine l;
-      l.type = 'S';
-      l.text = std::string(1, stOf(sg.path)) + '\t' + sg.path + '\t' + std::to_string(sg.add) + '\t' + std::to_string(sg.del);
-      out.push_back(l);
-    }
-    head("");
-    for (size_t k = 0; k < segs.size(); ++k) {
-      out[firstS + k].newNo = (int)out.size();  // 一覧の行から、そのファイルの見出しへ飛ぶ
-      kgit::DiffLine l;
-      l.type = 'F';
-      l.text = out[firstS + k].text;
-      out.push_back(l);
-      out.insert(out.end(), segs[k].lines.begin(), segs[k].lines.end());
-    }
-    return out;
-  });
+  LeaveSpecial();
+  SetCommitMode(true);
+  G.diffTitle.Text(H(hash.substr(0, 7) + "  " + subj));
+  int gen = G.gen;
+  std::wstring path = CurW();
+  auto det = std::make_shared<kgit::CommitDetail>();
+  auto segs = std::make_shared<std::vector<CSeg>>();
+  Bg([=] {
+       kgit::LoadCommitDetail(path, hash, *det);
+       Cmd c = {"show", "--format=", "-p", "--no-color", hash};
+       if (ws) c.insert(c.begin() + 1, "-w");
+       std::string text = kgit::RunGit(path, c).out;
+       std::vector<std::string> cur;
+       std::string curPath;
+       auto flush = [&] {
+         if (cur.empty()) return;
+         std::string joined;
+         for (const auto& ln : cur) joined += ln + '\n';
+         CSeg sg;
+         sg.path = curPath;
+         sg.st = 'M';
+         for (const auto& f : det->files) if (f.path == curPath) sg.st = f.st;
+         sg.lines = kgit::ParseDiff(joined, 20000);
+         for (const auto& l : sg.lines) { if (l.type == '+') ++sg.add; else if (l.type == '-') ++sg.del; }
+         segs->push_back(std::move(sg));
+         cur.clear();
+       };
+       for (const auto& ln : kgit::SplitLines(text)) {
+         if (ln.rfind("diff --git ", 0) == 0) {
+           flush();
+           size_t b = ln.rfind(" b/");
+           curPath = b == std::string::npos ? ln : ln.substr(b + 3);
+         }
+         cur.push_back(ln);
+       }
+       flush();
+     },
+     [=] {
+       if (gen != G.gen || hash != G.selHash) return;
+       g_csegs = std::move(*segs);
+       int ta = 0, td = 0;
+       for (const auto& sg : g_csegs) { ta += sg.add; td += sg.del; }
+       G.diffAdd.Text(ta ? L"+" + std::to_wstring(ta) : L"");
+       G.diffDel.Text(td ? L"\u2212" + std::to_wstring(td) : L"");
+       std::string info;
+       if (det->ok) {
+         info = det->author + " <" + det->email + '>' + '\n' + det->date;
+         std::string msg = kgit::Trim(det->message);
+         if (!msg.empty()) info += "\n\n" + msg;
+       }
+       G.cInfo.Text(H(info));
+       G.cCount.Text(std::to_wstring(g_csegs.size()) + L" 件の変更ファイル");
+       g_cfiles.Set((int)g_csegs.size(), g_csegs.empty() ? -1 : 0);
+       if (g_csegs.empty()) { G.diffLines.clear(); ApplyDiffView(); G.dEmpty.Visibility(Visibility::Visible); }
+       else ShowCommitFile(0);
+     });
 }
 
 // ---------------------------------------------------------------- 作者のアイコン
@@ -847,7 +916,7 @@ static UIElement FileLine(const kgit::DiffLine& l, bool summary) {
   fc.path = f[1];
   Ctl::Grid g;
   g.ColumnSpacing(10);
-  g.Height(summary ? 40 : 36);
+  g.Height(summary ? 32 : 30);
   g.Padding(ThicknessHelper::FromLengths(8, 0, 8, 0));
   { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::Auto()); g.ColumnDefinitions().Append(c); }
   { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); g.ColumnDefinitions().Append(c); }
@@ -859,7 +928,7 @@ static UIElement FileLine(const kgit::DiffLine& l, bool summary) {
   std::string name = slash == std::string::npos ? f[1] : f[1].substr(slash + 1);
   std::string dir = slash == std::string::npos ? "" : f[1].substr(0, slash + 1);
   Ctl::StackPanel sp;
-  sp.Orientation(summary ? Ctl::Orientation::Vertical : Ctl::Orientation::Horizontal);
+  sp.Orientation(Ctl::Orientation::Horizontal);
   sp.Spacing(8);
   sp.VerticalAlignment(VerticalAlignment::Center);
   sp.Children().Append(TB(W(name), 14, true));
@@ -877,11 +946,11 @@ static UIElement FileLine(const kgit::DiffLine& l, bool summary) {
   if (summary) {
     int target = l.newNo;
     g.Background(Argb(1, 0, 0, 0));
-    g.Tapped([target](auto&&, auto&&) { g_diff.lv.ScrollIntoView(box_value(target), Ctl::ScrollIntoViewAlignment::Leading); });
+    g.Tapped([target](auto&&, auto&&) { g_diff.lv.ScrollIntoView(box_value(G.set.sideBySide && target < (int)g_sbsOf.size() ? g_sbsOf[(size_t)target] : target), Ctl::ScrollIntoViewAlignment::Leading); });
     Ctl::ToolTipService::SetToolTip(g, box_value(L"クリックで、この差分へ移動します"));
   } else {
     g.Background(Argb(40, 128, 128, 128));
-    g.Margin(ThicknessHelper::FromLengths(0, 10, 0, 2));
+    g.Margin(ThicknessHelper::FromLengths(0, 8, 0, 2));
   }
   return g;
 }
@@ -969,6 +1038,94 @@ static UIElement DiffRow(int i) {
   else if (l.type == '-') g.Background(Argb(46, 230, 70, 70));
   else if (l.type == '@') g.Background(Argb(30, 80, 140, 255));
   return g;
+}
+
+// ---------------------------------------------------------------- 左右に並べる差分
+// 連続する「−」と「+」の塊を、上から順に左右へ対にする（数が違えば、足りない側は空欄）
+static void BuildSbs() {
+  g_sbs.clear();
+  g_sbsOf.assign(G.diffLines.size(), 0);
+  size_t n = G.diffLines.size();
+  for (size_t i = 0; i < n;) {
+    char t = G.diffLines[i].type;
+    if (t == '-' || t == '+') {
+      std::vector<int> dels, adds;
+      size_t j = i;
+      while (j < n && G.diffLines[j].type == '-') dels.push_back((int)j++);
+      while (j < n && G.diffLines[j].type == '+') adds.push_back((int)j++);
+      size_t m = std::max(dels.size(), adds.size());
+      for (size_t k = 0; k < m; ++k) {
+        SbsRow r;
+        if (k < dels.size()) r.l = dels[k];
+        if (k < adds.size()) r.r = adds[k];
+        if (k < dels.size()) g_sbsOf[(size_t)dels[k]] = (int)g_sbs.size();
+        if (k < adds.size()) g_sbsOf[(size_t)adds[k]] = (int)g_sbs.size();
+        g_sbs.push_back(r);
+      }
+      i = j;
+      continue;
+    }
+    SbsRow r;
+    if (t == ' ') { r.l = r.r = (int)i; } else r.full = (int)i;
+    g_sbsOf[i] = (int)g_sbs.size();
+    g_sbs.push_back(r);
+    ++i;
+  }
+}
+
+static UIElement FileLine(const kgit::DiffLine& l, bool summary);
+static UIElement DiffRow(int i);
+static UIElement SbsRowView(int idx) {
+  const SbsRow& sr = g_sbs[(size_t)idx];
+  if (sr.full >= 0) return DiffRow(sr.full);
+  Ctl::Grid g;
+  auto col = [&](double w, bool star) {
+    Ctl::ColumnDefinition c;
+    c.Width(star ? GridLengthHelper::FromValueAndType(1, GridUnitType::Star) : GridLengthHelper::FromPixels(w));
+    g.ColumnDefinitions().Append(c);
+  };
+  col(44, false); col(0, true); col(1, false); col(44, false); col(0, true);
+  Media::FontFamily mono(L"Consolas");
+  auto side = [&](int li, int c0, bool left) {
+    Ctl::Border bg;
+    Ctl::Grid::SetColumn(bg, c0);
+    Ctl::Grid::SetColumnSpan(bg, 2);
+    if (li >= 0) {
+      const auto& l = G.diffLines[(size_t)li];
+      if (l.type == '+') bg.Background(Argb(46, 60, 190, 80));
+      else if (l.type == '-') bg.Background(Argb(46, 230, 70, 70));
+      auto num = TB(std::to_wstring(left ? l.oldNo : l.newNo), 12, false, 0.5);
+      num.FontFamily(mono);
+      num.HorizontalAlignment(HorizontalAlignment::Right);
+      num.Margin(ThicknessHelper::FromLengths(0, 0, 8, 0));
+      Ctl::Grid::SetColumn(num, c0);
+      auto t = TB(W(l.text), 13);
+      t.FontFamily(mono);
+      t.TextTrimming(TextTrimming::None);
+      t.TextWrapping(TextWrapping::NoWrap);
+      t.IsTextSelectionEnabled(true);
+      t.Margin(ThicknessHelper::FromLengths(4, 0, 0, 0));
+      Ctl::Grid::SetColumn(t, c0 + 1);
+      g.Children().Append(bg);
+      g.Children().Append(num);
+      g.Children().Append(t);
+    } else {
+      bg.Background(Argb(18, 128, 128, 128));  // 相手側にだけある行のとき、こちらは空欄
+      g.Children().Append(bg);
+    }
+  };
+  side(sr.l, 0, true);
+  Ctl::Border sep;
+  sep.Background(Argb(60, 128, 128, 128));
+  Ctl::Grid::SetColumn(sep, 2);
+  g.Children().Append(sep);
+  side(sr.r, 3, false);
+  return g;
+}
+
+static void ApplyDiffView() {
+  if (G.set.sideBySide) { BuildSbs(); g_diff.Set((int)g_sbs.size()); }
+  else g_diff.Set((int)G.diffLines.size());
 }
 
 static std::string StatusWord(const FileChange& f) {
@@ -1060,7 +1217,7 @@ static UIElement ChangeRow(int i) {
     Ctl::StackPanel h;
     h.Orientation(Ctl::Orientation::Horizontal);
     h.Spacing(8);
-    h.Height(30);
+    h.Height(26);
     h.VerticalAlignment(VerticalAlignment::Bottom);
     Ctl::Border dot;
     dot.Width(8);
@@ -1082,7 +1239,7 @@ static UIElement ChangeRow(int i) {
   }
   const FileChange f = G.data.status.files[(size_t)code];
   Ctl::Grid g;
-  g.Height(46);
+  g.Height(32);
   g.ColumnSpacing(6);
   { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::FromPixels(32)); g.ColumnDefinitions().Append(c); }
   { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::FromPixels(22)); g.ColumnDefinitions().Append(c); }
@@ -1112,10 +1269,11 @@ static UIElement ChangeRow(int i) {
   std::string dir = slash == std::string::npos ? "" : full.substr(0, slash + 1);
   // 上の段にファイル名、下の段にフォルダー
   Ctl::StackPanel sp;
-  sp.Orientation(Ctl::Orientation::Vertical);
+  sp.Orientation(Ctl::Orientation::Horizontal);
+  sp.Spacing(8);
   sp.VerticalAlignment(VerticalAlignment::Center);
   sp.Children().Append(TB(W(name), 14, true));
-  if (!dir.empty()) sp.Children().Append(TB(W(dir), 11, false, 0.55));
+  if (!dir.empty()) sp.Children().Append(TB(W(dir), 12, false, 0.55));
   Ctl::Grid::SetColumn(sp, 2);
   g.Children().Append(sp);
   auto ns = G.numstat.find(f.path);
@@ -1145,7 +1303,7 @@ static Media::SolidColorBrush LaneBrush(int c) {
 }
 
 static UIElement GraphCell(const kgit::Commit& c, int lanes) {
-  const double lw = 14, h = 38;
+  const double lw = 14, h = 30;
   Ctl::Canvas cv;
   cv.Width(lanes * lw + 6);
   cv.Height(h);
@@ -1435,8 +1593,8 @@ static void OpenTerminal() {
   if ((INT_PTR)r <= 32) ShellExecuteW(nullptr, L"open", L"cmd.exe", (L"/K cd /d \"" + dir + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
 }
 
-static void BuildRepoMenu() {
-  Ctl::MenuFlyout m;
+template <class M>
+static void FillRepoMenu(M m) {
   for (int i = 0; i < (int)G.set.repos.size(); ++i) {
     m.Items().Append(MenuItem(W(kg::BaseName(G.set.repos[(size_t)i].path)), [i] { if (i != G.cur) SwitchTo(i); }, i == G.cur ? L"" : L""));
   }
@@ -1455,13 +1613,17 @@ static void BuildRepoMenu() {
       else { G.data = RepoData(); ++G.gen; G.loaded = false; Refresh(); }
     }, L""));
   }
+}
+static void BuildRepoMenu() {
+  Ctl::MenuFlyout m;
+  FillRepoMenu(m);
   m.Placement(Ctl::Primitives::FlyoutPlacementMode::BottomEdgeAlignedLeft);  // 下に開く
   G.repoBtn.Flyout(m);
 }
 
 // ブランチのメニューは、開くときに作る（ブランチが多くても、読み込みを遅くしない）
-static void BuildBranchMenu() {
-  Ctl::MenuFlyout m;
+template <class M>
+static void FillBranchMenu(M m) {
   for (int kind = 0; kind < 2; ++kind) {
     bool any = false;
     for (const auto& b : G.data.branches) {
@@ -1528,6 +1690,10 @@ static void BuildBranchMenu() {
   m.Items().Append(MenuItem(L"タグを付ける…", [] {
     InputDialog(L"タグを付ける", L"タグの名前", L"v1.0.0", L"付ける", [](std::string n) { RunOp("タグを付ける", {{"tag", n}}); });
   }, L""));
+}
+static void BuildBranchMenu() {
+  Ctl::MenuFlyout m;
+  FillBranchMenu(m);
   m.Placement(Ctl::Primitives::FlyoutPlacementMode::BottomEdgeAlignedLeft);  // 下に開く
   G.branchBtn.Flyout(m);
 }
@@ -1639,8 +1805,8 @@ static fire_and_forget EncodingDialog() {
 }
 
 // 「…」メニュー
-static void BuildMoreMenu() {
-  Ctl::MenuFlyout m;
+template <class M>
+static void FillMoreMenu(M m) {
   bool has = G.cur >= 0 && G.loaded;
   m.Items().Append(MenuItem(L"更新して読み直す（F5）", [] { LoadCur(true); }, L""));
   m.Items().Append(MenuItem(L"変更をスタッシュにしまう…", [] {
@@ -1673,6 +1839,10 @@ static void BuildMoreMenu() {
   m.Items().Append(MenuItem(L"文字コード・改行をそろえる（.editorconfig）…", [] { EncodingDialog(); }, L""));
   m.Items().Append(Ctl::MenuFlyoutSeparator());
   m.Items().Append(MenuItem(L"実行した git のログ", [] { ShowLog(); }, L""));
+}
+static void BuildMoreMenu() {
+  Ctl::MenuFlyout m;
+  FillMoreMenu(m);
   m.Placement(Ctl::Primitives::FlyoutPlacementMode::BottomEdgeAlignedLeft);  // 下に開く
   G.moreBtn.Flyout(m);
 }
@@ -1731,6 +1901,57 @@ static void UpdateToolbar() {
   G.moreBtn.IsEnabled(G.cur >= 0);
 }
 
+// ---------------------------------------------------------------- メニューバー（GitHub Desktop と同じ並び）
+static fire_and_forget ShowSettings();
+static Ctl::MenuBar g_menuBar{nullptr};
+static Ctl::MenuBarItem g_mFile{nullptr}, g_mRepo{nullptr}, g_mBranch{nullptr}, g_mView{nullptr}, g_mHelp{nullptr};
+static void RebuildMenuBar() {
+  if (!g_menuBar) return;
+  bool has = G.cur >= 0 && G.loaded;
+  g_mFile.Items().Clear();
+  FillRepoMenu(g_mFile);
+  g_mFile.Items().Append(Ctl::MenuFlyoutSeparator());
+  g_mFile.Items().Append(MenuItem(L"設定…", [] { ShowSettings(); }, L""));
+  g_mFile.Items().Append(MenuItem(L"終了", [] { G.window.Close(); }, L""));
+  g_mRepo.Items().Clear();
+  if (has) {
+    g_mRepo.Items().Append(MenuItem(L"Fetch", [] { DoFetch(); }, L""));
+    g_mRepo.Items().Append(MenuItem(L"Pull", [] { DoPull(); }, L""));
+    g_mRepo.Items().Append(MenuItem(L"Push", [] { DoPush(); }, L""));
+    g_mRepo.Items().Append(Ctl::MenuFlyoutSeparator());
+  }
+  FillMoreMenu(g_mRepo);
+  g_mBranch.Items().Clear();
+  if (has) FillBranchMenu(g_mBranch);
+  else g_mBranch.Items().Append(MenuItem(L"（リポジトリを開くと使えます）", [] {}, L""));
+  g_mView.Items().Clear();
+  {
+    Ctl::ToggleMenuFlyoutItem t;
+    t.Text(L"差分を左右に並べる");
+    t.IsChecked(G.set.sideBySide);
+    t.Click([](auto&&, auto&&) {
+      G.set.sideBySide = !G.set.sideBySide;
+      if (G.sbsBtn) G.sbsBtn.IsChecked(G.set.sideBySide);
+      ApplyDiffView();
+      SaveSettingsAsync();
+    });
+    g_mView.Items().Append(t);
+    Ctl::ToggleMenuFlyoutItem w;
+    w.Text(L"差分で空白を無視する");
+    w.IsChecked(G.diffIgnoreWs);
+    w.Click([](auto&&, auto&&) {
+      G.diffIgnoreWs = !G.diffIgnoreWs;
+      if (G.wsBtn) G.wsBtn.IsChecked(G.diffIgnoreWs);
+      if (G.lastDiff) G.lastDiff();
+    });
+    g_mView.Items().Append(w);
+  }
+  g_mView.Items().Append(Ctl::MenuFlyoutSeparator());
+  g_mView.Items().Append(MenuItem(L"更新して読み直す（F5）", [] { LoadCur(true); }, L""));
+  g_mHelp.Items().Clear();
+  g_mHelp.Items().Append(MenuItem(L"実行した git のログ", [] { ShowLog(); }, L""));
+}
+
 static void Refresh() {
   UpdateToolbar();
   UpdateBanner();
@@ -1747,6 +1968,7 @@ static void Refresh() {
     auto it = G.tabs.Items().GetAt(0).as<Ctl::SelectorBarItem>();
     it.Text(H("変更" + std::string(fs.empty() ? "" : "  " + std::to_string(fs.size()))));
   }
+  RebuildMenuBar();
 }
 
 // ---------------------------------------------------------------- アプリ内の通知（右下に積む）
@@ -2013,8 +2235,11 @@ static void SetPane(int mode) {
   G.dhead.Visibility(res ? Visibility::Collapsed : Visibility::Visible);
   g_diff.lv.Visibility(diff ? Visibility::Visible : Visibility::Collapsed);
   G.dEmpty.Visibility(diff && G.diffLines.empty() ? Visibility::Visible : Visibility::Collapsed);
+  if (G.cfilesPane) G.cfilesPane.Visibility(diff && g_commitMode ? Visibility::Visible : Visibility::Collapsed);
+  g_diff.lv.Margin(ThicknessHelper::FromLengths(diff && g_commitMode ? 284 : 0, 0, 0, 0));
   G.editor.Visibility(edit ? Visibility::Visible : Visibility::Collapsed);
   G.wsBtn.Visibility(diff ? Visibility::Visible : Visibility::Collapsed);
+  G.sbsBtn.Visibility(diff ? Visibility::Visible : Visibility::Collapsed);
   G.editBtn.Visibility(diff && G.editable ? Visibility::Visible : Visibility::Collapsed);
   G.saveBtn.Visibility(edit || (diff && !G.pend.empty()) ? Visibility::Visible : Visibility::Collapsed);
   G.closeEditBtn.Visibility(edit ? Visibility::Visible : Visibility::Collapsed);
@@ -2514,7 +2739,7 @@ static Ctl::Grid BuildUi() {
     const auto& f = G.data.status.files[(size_t)G.cIdx[(size_t)i]];
     if (f.conflicted) OpenResolver(f); else OpenChangeDiff(f);
   };
-  g_history.Init(CompactItemStyle(40, 4), true);
+  g_history.Init(CompactItemStyle(0, 4), true);
   g_history.make = HistoryRow;
   g_history.onSelect = [](int i) {
     if (i >= (int)G.hIdx.size()) return;
@@ -2718,15 +2943,56 @@ static Ctl::Grid BuildUi() {
   dbtns.Children().Append(G.editBtn);
   dbtns.Children().Append(G.saveBtn);
   dbtns.Children().Append(G.closeEditBtn);
+  G.sbsBtn = Ctl::Primitives::ToggleButton();
+  G.sbsBtn.Content(IconText(L"\uE8A0", L"左右に並べる"));
+  G.sbsBtn.IsChecked(G.set.sideBySide);
+  Ctl::ToolTipService::SetToolTip(G.sbsBtn, box_value(L"差分を、変更前（左）と変更後（右）に並べて見ます"));
+  G.sbsBtn.Click([](auto&&, auto&&) { G.set.sideBySide = G.sbsBtn.IsChecked().Value(); ApplyDiffView(); SaveSettingsAsync(); });
+  dbtns.Children().Append(G.sbsBtn);
   dbtns.Children().Append(G.wsBtn);
   Ctl::Grid::SetColumn(dbtns, 1);
   dhead.Children().Append(dbtns);
   Ctl::Grid::SetRow(dhead, 0);
   right.Children().Append(dhead);
   g_diff.Init(CompactItemStyle(0, 0));
-  g_diff.make = DiffRow;
+  g_diff.make = [](int i) -> UIElement { return G.set.sideBySide ? SbsRowView(i) : DiffRow(i); };
   Ctl::Grid::SetRow(g_diff.lv, 1);
   right.Children().Append(g_diff.lv);
+  // コミットの変更ファイル（差分の左に重ねる列）
+  {
+    G.cfilesPane = Ctl::Grid();
+    G.cfilesPane.Width(280);
+    G.cfilesPane.HorizontalAlignment(HorizontalAlignment::Left);
+    G.cfilesPane.Visibility(Visibility::Collapsed);
+    AddRow(G.cfilesPane, true);
+    AddRow(G.cfilesPane, true);
+    AddRow(G.cfilesPane, false);
+    G.cInfo = TB(L"", 12, false, 0.75);
+    G.cInfo.TextWrapping(TextWrapping::Wrap);
+    G.cInfo.TextTrimming(TextTrimming::None);
+    G.cInfo.MaxHeight(120);
+    G.cInfo.Margin(ThicknessHelper::FromLengths(8, 0, 8, 8));
+    Ctl::Grid::SetRow(G.cInfo, 0);
+    G.cfilesPane.Children().Append(G.cInfo);
+    G.cCount = TB(L"", 12, true, 0.8);
+    G.cCount.Margin(ThicknessHelper::FromLengths(8, 4, 8, 6));
+    Ctl::Grid::SetRow(G.cCount, 1);
+    G.cfilesPane.Children().Append(G.cCount);
+    g_cfiles.Init(CompactItemStyle(0, 4), true);
+    g_cfiles.make = CFileRow;
+    g_cfiles.onSelect = [](int i) { ShowCommitFile(i); };
+    Ctl::Grid::SetRow(g_cfiles.lv, 2);
+    G.cfilesPane.Children().Append(g_cfiles.lv);
+    Ctl::Border sep;
+    sep.Width(1);
+    sep.HorizontalAlignment(HorizontalAlignment::Right);
+    sep.Background(Argb(50, 128, 128, 128));
+    Ctl::Grid::SetRow(sep, 0);
+    Ctl::Grid::SetRowSpan(sep, 3);
+    G.cfilesPane.Children().Append(sep);
+    Ctl::Grid::SetRow(G.cfilesPane, 1);
+    right.Children().Append(G.cfilesPane);
+  }
   Ctl::Grid::SetRow(G.dEmpty, 1);
   right.Children().Append(G.dEmpty);
   // 直接編集（差分の代わりに、ファイルの中身を書き換える）
@@ -2786,7 +3052,23 @@ static Ctl::Grid BuildUi() {
   root.AllowDrop(true);
   root.DragOver([](auto&&, DragEventArgs const& e) { e.AcceptedOperation(DT::DataPackageOperation::Copy); });
   root.Drop([](auto&&, DragEventArgs const& e) { OnDrop(e); });
-  return root;
+  // 一番上に、メニューバーを置く
+  g_menuBar = Ctl::MenuBar();
+  auto mk = [&](const wchar_t* t) { Ctl::MenuBarItem it; it.Title(t); g_menuBar.Items().Append(it); return it; };
+  g_mFile = mk(L"ファイル");
+  g_mRepo = mk(L"リポジトリ");
+  g_mBranch = mk(L"ブランチ");
+  g_mView = mk(L"表示");
+  g_mHelp = mk(L"ヘルプ");
+  RebuildMenuBar();
+  Ctl::Grid shell;
+  AddRow(shell, true);
+  AddRow(shell, false);
+  Ctl::Grid::SetRow(g_menuBar, 0);
+  Ctl::Grid::SetRow(root, 1);
+  shell.Children().Append(g_menuBar);
+  shell.Children().Append(root);
+  return shell;
 }
 
 struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {

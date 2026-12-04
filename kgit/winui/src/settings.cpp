@@ -48,6 +48,7 @@ void LoadSettings(Settings& s) {
     else if (k == "autoMinutes") s.autoMinutes = std::clamp(atoi(v.c_str()), 0, 240);
     else if (k == "autoPull") s.autoPull = v == "1";
     else if (k == "avatars") s.avatars = v == "1";
+    else if (k == "sideBySide") s.sideBySide = v == "1";
     else if (k == "win") {
       int x, y, w, h, m;
       if (sscanf_s(v.c_str(), "%d,%d,%d,%d,%d", &x, &y, &w, &h, &m) == 5 && w > 400 && h > 300) {
@@ -68,6 +69,7 @@ void SaveSettings(const Settings& s) {
   f << "autoMinutes=" << s.autoMinutes << "\n";
   f << "autoPull=" << (s.autoPull ? 1 : 0) << "\n";
   f << "avatars=" << (s.avatars ? 1 : 0) << "\n";
+  f << "sideBySide=" << (s.sideBySide ? 1 : 0) << "\n";
   f << "win=" << s.winX << ',' << s.winY << ',' << s.winW << ',' << s.winH << ',' << (s.maximized ? 1 : 0) << "\n";
 }
 
