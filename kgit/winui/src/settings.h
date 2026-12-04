@@ -23,6 +23,7 @@ struct Settings {
   bool autoPull = true;
   // GitHub の OAuth App の Client ID（サインイン用。Device Flow では公開してよい値）。既定は KGit 用の OAuth App
   std::string ghClientId = "Ov23li97O2KT2orKgBRj";
+  bool notify = true;       // だれかの Push などを 通知センターにためる
   bool loginAsked = false;  // 初回起動のサインイン案内を、出したか
   bool sideBySide = false; // 差分を、左右に並べて見る
   bool avatars = true;      // コミットした人のアイコンを、GitHub / Gravatar から取ってくる

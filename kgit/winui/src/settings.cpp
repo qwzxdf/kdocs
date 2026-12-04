@@ -52,6 +52,7 @@ void LoadSettings(Settings& s) {
     else if (k == "avatars") s.avatars = v == "1";
     else if (k == "sideBySide") s.sideBySide = v == "1";
     else if (k == "ghClientId") s.ghClientId = v;
+    else if (k == "notify") s.notify = v == "1";
     else if (k == "loginAsked") s.loginAsked = v == "1";
     else if (k == "win") {
       int x, y, w, h, m;
@@ -74,6 +75,7 @@ void SaveSettings(const Settings& s) {
   f << "autoPull=" << (s.autoPull ? 1 : 0) << "\n";
   f << "avatars=" << (s.avatars ? 1 : 0) << "\n";
   f << "sideBySide=" << (s.sideBySide ? 1 : 0) << "\n";
+  f << "notify=" << (s.notify ? 1 : 0) << "\n";
   f << "loginAsked=" << (s.loginAsked ? 1 : 0) << "\n";
   if (!s.ghClientId.empty()) f << "ghClientId=" << s.ghClientId << "\n";
   f << "win=" << s.winX << ',' << s.winY << ',' << s.winW << ',' << s.winH << ',' << (s.maximized ? 1 : 0) << "\n";

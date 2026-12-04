@@ -3192,10 +3192,10 @@ static void AutoSyncNow() {
        for (const auto& o : *res) {
          if (o.failed) failSig += o.path + "|";
          else if (o.behind > 0 || o.updated) {
-           Toast(o.updated ? Ctl::InfoBarSeverity::Success : Ctl::InfoBarSeverity::Informational, kg::BaseName(o.path), o.line, o.path);
+           if (G.set.notify) Toast(o.updated ? Ctl::InfoBarSeverity::Success : Ctl::InfoBarSeverity::Informational, kg::BaseName(o.path), o.line, o.path);
            std::string txt = o.line.rfind(kg::BaseName(o.path) + ": ", 0) == 0 ? o.line.substr(kg::BaseName(o.path).size() + 2) : o.line;
            if (!o.commits.empty()) txt += "\n" + o.commits;
-           AddNote(o.path, o.tip, txt);
+           if (G.set.notify) AddNote(o.path, o.tip, txt);
          }
        }
        if (!failSig.empty() && failSig != G.lastFailSig) {
@@ -3230,47 +3230,149 @@ static fire_and_forget ShowSettings() {
   d.Title(box_value(L"設定"));
   d.CloseButtonText(L"閉じる");
   Ctl::StackPanel p;
-  p.Spacing(12);
-  p.MinWidth(460);
-  auto combo = [&](const wchar_t* header, std::vector<std::wstring> items, int sel) {
+  p.Spacing(18);
+  p.Width(490);
+  // 1 行：左に「題と説明」、右に「操作する部品」
+  auto settingRow = [](const wchar_t* title, const wchar_t* desc, UIElement ctl) {
+    Ctl::Grid g;
+    g.Padding(ThicknessHelper::FromLengths(16, 12, 16, 12));
+    g.ColumnSpacing(16);
+    AddCol(g, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+    AddCol(g, GridLengthHelper::Auto());
+    Ctl::StackPanel t;
+    t.Spacing(2);
+    t.VerticalAlignment(VerticalAlignment::Center);
+    t.Children().Append(TB(title, 14));
+    if (desc && *desc) {
+      auto s = TB(desc, 12, false, 0.6);
+      s.TextWrapping(TextWrapping::Wrap);
+      s.TextTrimming(TextTrimming::None);
+      t.Children().Append(s);
+    }
+    Ctl::Grid::SetColumn(t, 0);
+    g.Children().Append(t);
+    ctl.as<FrameworkElement>().VerticalAlignment(VerticalAlignment::Center);
+    Ctl::Grid::SetColumn(ctl.as<FrameworkElement>(), 1);
+    g.Children().Append(ctl);
+    return g;
+  };
+  // 見出しと カード（行のあいだに 細い線）
+  auto section = [&](const wchar_t* name, std::vector<UIElement> rows) {
+    Ctl::StackPanel s;
+    s.Spacing(6);
+    auto h = TB(name, 13, true, 0.7);
+    h.Margin(ThicknessHelper::FromLengths(4, 0, 0, 0));
+    s.Children().Append(h);
+    Ctl::Border card;
+    card.CornerRadius(CornerRadiusHelper::FromUniformRadius(8));
+    card.Background(Argb(16, 128, 128, 128));
+    card.BorderBrush(Argb(40, 128, 128, 128));
+    card.BorderThickness(ThicknessHelper::FromUniformLength(1));
+    Ctl::StackPanel inner;
+    for (size_t i = 0; i < rows.size(); ++i) {
+      if (i) {
+        Ctl::Border line;
+        line.Height(1);
+        line.Background(Argb(36, 128, 128, 128));
+        inner.Children().Append(line);
+      }
+      inner.Children().Append(rows[i]);
+    }
+    card.Child(inner);
+    s.Children().Append(card);
+    p.Children().Append(s);
+  };
+  auto combo = [](std::vector<std::wstring> items, int sel) {
     Ctl::ComboBox c;
-    c.Header(box_value(header));
+    c.MinWidth(180);
     for (auto& s : items) c.Items().Append(box_value(s));
     c.SelectedIndex(sel);
-    p.Children().Append(c);
     return c;
   };
-  auto toggle = [&](const wchar_t* header, bool on) {
+  auto toggle = [](bool on) {
     Ctl::ToggleSwitch t;
-    t.Header(box_value(header));
-    t.OnContent(box_value(L"オン"));
-    t.OffContent(box_value(L"オフ"));
+    t.OnContent(box_value(L""));
+    t.OffContent(box_value(L""));
+    t.MinWidth(0);
     t.IsOn(on);
-    p.Children().Append(t);
     return t;
   };
-  auto theme = combo(L"テーマ", {L"システムに合わせる", L"ライト", L"ダーク"}, G.set.theme);
   static const int kMin[] = {0, 1, 3, 5, 10, 15, 30, 60};
   int idx = 3;
   for (int i = 0; i < 8; ++i) if (kMin[i] == G.set.autoMinutes) idx = i;
-  auto interval = combo(L"開いている間の自動 Fetch の間隔", {L"しない", L"1 分ごと", L"3 分ごと", L"5 分ごと", L"10 分ごと", L"15 分ごと", L"30 分ごと", L"60 分ごと"}, idx);
-  auto autoPull = toggle(L"新しい変更があれば 安全なときだけ自動で Pull する（手元に変更がなく 早送りできるときだけ）", G.set.autoPull);
-  auto startup = toggle(L"Windows の起動時に バックグラウンドで Fetch と Pull をする", kg::IsStartupRegistered());
-  auto fetchOpen = toggle(L"リポジトリを開いたとき 自動で Fetch する", G.set.fetchOnOpen);
-  auto avatars = toggle(L"コミットした人のアイコンを取ってくる（メールアドレスから GitHub / Gravatar へ問い合わせます）", G.set.avatars);
-  auto stageAll = toggle(L"ステージが空のとき コミットは変更をすべて対象にする", G.set.stageAllIfEmpty);
-  auto pullMode = combo(L"手動の Pull のしかた", {L"早送りだけ（安全）", L"リベース", L"マージ"}, G.set.pullMode);
-  p.Children().Append(TB(L"同期するリポジトリ", 14, true));
+  auto theme = combo({L"システムに合わせる", L"ライト", L"ダーク"}, G.set.theme);
+  auto interval = combo({L"しない", L"1 分ごと", L"3 分ごと", L"5 分ごと", L"10 分ごと", L"15 分ごと", L"30 分ごと", L"60 分ごと"}, idx);
+  auto autoPull = toggle(G.set.autoPull);
+  auto startup = toggle(kg::IsStartupRegistered());
+  auto fetchOpen = toggle(G.set.fetchOnOpen);
+  auto notify = toggle(G.set.notify);
+  auto avatars = toggle(G.set.avatars);
+  auto stageAll = toggle(G.set.stageAllIfEmpty);
+  auto pullMode = combo({L"早送りだけ（安全）", L"リベース", L"マージ"}, G.set.pullMode);
+
+  section(L"外観", {settingRow(L"テーマ", L"", theme)});
+  section(L"自動の同期", {
+    settingRow(L"自動 Fetch の間隔", L"アプリを開いている間 リモートの新しい変更を確かめます", interval),
+    settingRow(L"自動で Pull する", L"手元に変更がなく 早送りできるときだけ 取り込みます", autoPull),
+    settingRow(L"リポジトリを開いたとき Fetch する", L"", fetchOpen),
+    settingRow(L"Windows の起動時にも 同期する", L"バックグラウンドで Fetch と Pull をします", startup)});
+  // 同期するリポジトリ
   std::vector<Ctl::CheckBox> checks;
-  for (const auto& r : G.set.repos) {
-    Ctl::CheckBox c;
-    c.Content(box_value(H(kg::BaseName(r.path) + "   " + r.path)));
-    c.IsChecked(r.autoSync);
-    p.Children().Append(c);
-    checks.push_back(c);
+  {
+    Ctl::StackPanel rl;
+    rl.Spacing(2);
+    for (const auto& r : G.set.repos) {
+      Ctl::CheckBox c;
+      Ctl::StackPanel sp;
+      sp.Orientation(Ctl::Orientation::Horizontal);
+      sp.Spacing(10);
+      sp.Children().Append(TB(W(kg::BaseName(r.path)), 14));
+      sp.Children().Append(TB(W(r.path), 11, false, 0.5));
+      c.Content(sp);
+      c.IsChecked(r.autoSync);
+      rl.Children().Append(c);
+      checks.push_back(c);
+    }
+    if (G.set.repos.empty()) rl.Children().Append(TB(L"リポジトリがありません", 12, false, 0.6));
+    Ctl::ScrollViewer rsv;
+    rsv.MaxHeight(150);
+    rsv.Content(rl);
+    Ctl::Grid g;
+    g.Padding(ThicknessHelper::FromLengths(16, 12, 16, 12));
+    Ctl::StackPanel box;
+    box.Spacing(6);
+    box.Children().Append(TB(L"自動で同期するリポジトリ", 14));
+    box.Children().Append(rsv);
+    g.Children().Append(box);
+    section(L"同期するリポジトリ", {g});
+  }
+  section(L"コミットと Pull", {
+    settingRow(L"ステージが空のとき すべてを対象にする", L"チェックがひとつもなくても コミットを押せば 変更すべてを入れます", stageAll),
+    settingRow(L"手動の Pull のしかた", L"", pullMode)});
+  section(L"表示", {settingRow(L"コミットした人のアイコン", L"メールアドレスから GitHub / Gravatar へ問い合わせて 取ってきます", avatars)});
+  section(L"通知", {settingRow(L"だれかの Push を ためる", L"ツールバーのベルに 未読の数を出します", notify)});
+  {
+    Ctl::Button chg;
+    chg.Content(box_value(L"変更…"));
+    auto path = TB(W(DefaultCloneDir()), 12, false, 0.7);
+    path.TextTrimming(TextTrimming::CharacterEllipsis);
+    path.MaxWidth(150);
+    chg.Click([path](auto&&, auto&&) {
+      std::string dir = PickFolder();
+      if (dir.empty()) return;
+      G.set.cloneDir = dir;
+      path.Text(W(dir));
+      SaveSettingsAsync();
+    });
+    Ctl::StackPanel c;
+    c.Orientation(Ctl::Orientation::Horizontal);
+    c.Spacing(10);
+    c.Children().Append(path);
+    c.Children().Append(chg);
+    section(L"クローン", {settingRow(L"クローンの置き場所", L"リモートからクローンするとき 最初に入る場所です", c)});
   }
   Ctl::ScrollViewer sv;
-  sv.MaxHeight(520);
+  sv.MaxHeight(560);
   sv.Content(p);
   d.Content(sv);
   co_await d.ShowAsync();
@@ -3278,6 +3380,8 @@ static fire_and_forget ShowSettings() {
   G.set.autoMinutes = kMin[std::clamp(interval.SelectedIndex(), 0, 7)];
   G.set.autoPull = autoPull.IsOn();
   G.set.fetchOnOpen = fetchOpen.IsOn();
+  G.set.notify = notify.IsOn();
+  if (g_bell) g_bell.Visibility(G.set.notify ? Visibility::Visible : Visibility::Collapsed);
   { bool was = G.set.avatars; G.set.avatars = avatars.IsOn(); if (was != G.set.avatars) RebuildHistory(); }
   G.set.stageAllIfEmpty = stageAll.IsOn();
   G.set.pullMode = std::max(0, pullMode.SelectedIndex());
@@ -3873,6 +3977,7 @@ static Ctl::Grid BuildUi() {
     g_bell.Children().Append(g_bellBadge);
     LoadNotes();
     UpdateBell();
+    g_bell.Visibility(G.set.notify ? Visibility::Visible : Visibility::Collapsed);
     Ctl::Grid::SetColumn(g_bell, 5);
     bar.Children().Append(g_bell);
   }
@@ -4328,6 +4433,14 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
       if (GetEnvironmentVariableW(L"KGIT_TEST_TAB", t, 32) && wcscmp(t, L"history") == 0) G.tabs.SelectedItem(G.tabs.Items().GetAt(1));
       // テスト用：KGIT_TEST_FILE=ファイル名 で、変更のそのファイルを 3 秒後に開く
       wchar_t tf[260];
+      if (GetEnvironmentVariableW(L"KGIT_TEST_SETTINGS", tf, 260)) {  // テスト用：設定を開く
+        auto tm = G.dq.CreateTimer();
+        tm.Interval(std::chrono::seconds(2));
+        tm.IsRepeating(false);
+        tm.Tick([](auto&&, auto&&) { ShowSettings(); });
+        tm.Start();
+        static auto keep4 = tm;
+      }
       if (GetEnvironmentVariableW(L"KGIT_TEST_NOTE", tf, 260)) {  // テスト用：通知を 2 件足して ベルを開く
         AddNote(CurPath(), "t1", "2 件の更新を取り込みました\nyusei: ライティングを直した\nDela: Fix ui");
         AddNote(CurPath(), "t2", "1 件の新しい変更があります\nyamamoto: 画像を追加");
