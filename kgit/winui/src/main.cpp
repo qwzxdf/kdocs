@@ -26,6 +26,7 @@
 #include <winrt/Microsoft.UI.Windowing.h>
 #include <winrt/Microsoft.UI.Xaml.Controls.Primitives.h>
 #include <winrt/Microsoft.UI.Xaml.Controls.h>
+#include <winrt/Microsoft.UI.Xaml.Documents.h>
 #include <winrt/Microsoft.UI.Xaml.Input.h>
 #include <winrt/Microsoft.UI.Xaml.Markup.h>
 #include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
@@ -1378,6 +1379,92 @@ static std::wstring AvatarUrl(const std::string& emailRaw) {
   return L"https://www.gravatar.com/avatar/" + W(Md5Hex(e)) + L"?s=48&d=404";
 }
 
+// ---------------------------------------------------------------- コードの色（Viasfora / VS Dark+・Light+ に合わせる）
+static bool IsDarkEffective();
+namespace syn {
+enum K { Plain, Keyword, Control, Type, Func, Macro, Var, Str, Num, Comment, Pre, Rb0, Rb1, Rb2 };
+struct Pal { uint32_t c[14]; };
+// 順番は enum K。Plain は 0（指定しない）
+static const Pal kDark = {{0, 0x569cd6, 0xd8a0df, 0x4ec9b0, 0xdcdcaa, 0xbd63c5, 0x9cdcfe, 0xd69d85, 0xb5cea8, 0x57a64a, 0x9b9b9b, 0xffd700, 0xda70d6, 0x179fff}};
+static const Pal kLight = {{0, 0x0000ff, 0x8f08c4, 0x2b91af, 0x74531f, 0x6f008a, 0x1f377f, 0xa31515, 0x000000, 0x008000, 0x808080, 0xc99a00, 0xb03bb0, 0x0b6fd6}};
+static bool In(const std::wstring& w, std::initializer_list<const wchar_t*> l) { for (auto s : l) if (w == s) return true; return false; }
+static bool IsControl(const std::wstring& w) {
+  return In(w, {L"if", L"else", L"for", L"while", L"do", L"switch", L"case", L"default", L"break", L"continue", L"return", L"goto", L"try", L"catch", L"throw", L"co_return", L"co_yield", L"co_await", L"foreach", L"yield", L"await", L"finally"});
+}
+static bool IsKeyword(const std::wstring& w) {
+  return In(w, {L"class", L"struct", L"enum", L"union", L"namespace", L"using", L"typedef", L"template", L"typename", L"const", L"constexpr", L"consteval", L"constinit", L"static", L"extern", L"inline", L"virtual", L"override", L"final", L"explicit", L"public", L"private", L"protected", L"new", L"delete", L"this", L"operator", L"sizeof", L"alignof", L"decltype", L"auto", L"void", L"bool", L"char", L"short", L"int", L"long", L"float", L"double", L"unsigned", L"signed", L"true", L"false", L"nullptr", L"null", L"volatile", L"mutable", L"noexcept", L"concept", L"requires", L"static_cast", L"dynamic_cast", L"reinterpret_cast", L"const_cast", L"var", L"string", L"object", L"interface", L"abstract", L"sealed", L"readonly", L"async", L"def", L"function", L"let", L"import", L"from", L"export", L"in", L"is", L"as", L"not", L"and", L"or", L"None", L"True", L"False", L"self", L"cbuffer", L"float2", L"float3", L"float4", L"uint", L"matrix", L"register"});
+}
+static bool IdStart(wchar_t c) { return (c >= L'A' && c <= L'Z') || (c >= L'a' && c <= L'z') || c == L'_' || c > 0x7f; }
+static bool IdChar(wchar_t c) { return IdStart(c) || (c >= L'0' && c <= L'9'); }
+}  // namespace syn
+
+// 1 行のコードを、色つきの Run に分けて TextBlock へ入れる。括弧の色は、その行の中の入れ子の深さで決める
+static void Colorize(Ctl::TextBlock& tb, const std::wstring& prefix, const std::wstring& s) {
+  using namespace syn;
+  const Pal& pal = IsDarkEffective() ? kDark : kLight;
+  auto inl = tb.Inlines();
+  auto emit = [&](const std::wstring& txt, K k) {
+    if (txt.empty()) return;
+    winrt::Microsoft::UI::Xaml::Documents::Run r;
+    r.Text(winrt::hstring(txt));
+    if (k != Plain) r.Foreground(Argb(255, (uint8_t)(pal.c[k] >> 16), (uint8_t)(pal.c[k] >> 8), (uint8_t)pal.c[k]));
+    inl.Append(r);
+  };
+  emit(prefix, Plain);
+  size_t n = s.size(), i = 0, first = s.find_first_not_of(L" \t");
+  int depth = 0;
+  std::wstring plain;
+  auto flush = [&] { emit(plain, Plain); plain.clear(); };
+  auto put = [&](size_t a, size_t b, K k) { flush(); emit(s.substr(a, b - a), k); };
+  if (first != std::wstring::npos) {  // 行頭の # はプリプロセッサ、* や /* は 複数行コメントの続きとみなす（足した近似）
+    if (s[first] == L'#') { put(0, n, Pre); return; }
+    if (s[first] == L'*' || s.compare(first, 2, L"/*") == 0) { put(0, n, Comment); return; }
+  }
+  while (i < n) {
+    wchar_t c = s[i];
+    if (c == L'/' && i + 1 < n && s[i + 1] == L'/') { put(i, n, Comment); break; }
+    if (c == L'/' && i + 1 < n && s[i + 1] == L'*') {
+      size_t e = s.find(L"*/", i + 2);
+      size_t end = e == std::wstring::npos ? n : e + 2;
+      put(i, end, Comment); i = end; continue;
+    }
+    if (c == L'"' || c == L'\'') {
+      size_t j = i + 1;
+      while (j < n && s[j] != c) { if (s[j] == L'\\') ++j; ++j; }
+      j = std::min(j + 1, n);
+      put(i, j, Str); i = j; continue;
+    }
+    if (c >= L'0' && c <= L'9') {
+      size_t j = i;
+      while (j < n && (IdChar(s[j]) || s[j] == L'.' || s[j] == L'\'')) ++j;
+      put(i, j, Num); i = j; continue;
+    }
+    if (IdStart(c)) {
+      size_t j = i;
+      while (j < n && IdChar(s[j])) ++j;
+      std::wstring w = s.substr(i, j - i);
+      size_t k = j;
+      while (k < n && s[k] == L' ') ++k;
+      bool call = k < n && s[k] == L'(';
+      bool allCaps = w.size() > 1 && std::all_of(w.begin(), w.end(), [](wchar_t x) { return (x >= L'A' && x <= L'Z') || x == L'_' || (x >= L'0' && x <= L'9'); });
+      K kind = Plain;
+      if (IsControl(w)) kind = Control;
+      else if (IsKeyword(w)) kind = Keyword;
+      else if (allCaps) kind = Macro;
+      else if (call) kind = Func;
+      else if (w.size() > 2 && w.compare(w.size() - 2, 2, L"_t") == 0) kind = Type;
+      else if (w[0] >= L'A' && w[0] <= L'Z') kind = Type;
+      else if (w.size() > 1 && w[0] == L'm' && w[1] == L'_') kind = Var;
+      else kind = Var;
+      put(i, j, kind); i = j; continue;
+    }
+    if (c == L'(' || c == L'[' || c == L'{') { put(i, i + 1, (K)(Rb0 + depth % 3)); ++depth; ++i; continue; }
+    if (c == L')' || c == L']' || c == L'}') { if (depth > 0) --depth; put(i, i + 1, (K)(Rb0 + depth % 3)); ++i; continue; }
+    plain += c; ++i;
+  }
+  flush();
+}
+
 // ---------------------------------------------------------------- 行の組み立て
 static void UpdateSaveBtn();
 static UIElement StatusBadge(const FileChange& f);
@@ -1500,7 +1587,8 @@ static UIElement DiffRow(int i) {
     if (l.type == '+') g.Background(Argb(46, 60, 190, 80));
     return g;
   }
-  auto t = TB(W(plain ? l.text : prefix + l.text), 13, l.type == '@');
+  auto t = TB(plain ? W(l.text) : L"", 13, l.type == '@');
+  if (!plain) Colorize(t, W(prefix), W(l.text));
   t.FontFamily(mono);
   t.TextTrimming(TextTrimming::None);
   t.TextWrapping(TextWrapping::NoWrap);
@@ -1574,7 +1662,8 @@ static UIElement SbsRowView(int idx) {
       num.HorizontalAlignment(HorizontalAlignment::Right);
       num.Margin(ThicknessHelper::FromLengths(0, 0, 8, 0));
       Ctl::Grid::SetColumn(num, c0);
-      auto t = TB(W(l.text), 13);
+      auto t = TB(L"", 13);
+      Colorize(t, L"", W(l.text));
       t.FontFamily(mono);
       t.TextTrimming(TextTrimming::None);
       t.TextWrapping(TextWrapping::NoWrap);
@@ -4161,6 +4250,14 @@ static Ctl::Grid BuildUi() {
     s.Items().IndexOf(s.SelectedItem(), i);
     G.changesPane.Visibility(i == 0 ? Visibility::Visible : Visibility::Collapsed);
     G.historyPane.Visibility(i == 1 ? Visibility::Visible : Visibility::Collapsed);
+    if (i == 0) {  // 変更に戻ったら、右の差分を 変更一覧の一番上のファイルにする（履歴の差分のままにしない）
+      for (size_t k = 0; k < G.cIdx.size(); ++k) {
+        if (G.cIdx[k] < 0) continue;
+        g_changes.lv.SelectedIndex((int)k);
+        if (g_changes.onSelect) g_changes.onSelect((int)k);  // すでにその行が選ばれていても 開き直す
+        break;
+      }
+    }
     if (i == 1 && g_history.lv.Items().Size() > 0) {  // 履歴を開いたら、一番上のコミットにフォーカスする
       g_history.lv.SelectedIndex(0);
       g_history.lv.ScrollIntoView(box_value(0));
