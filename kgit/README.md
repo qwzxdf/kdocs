@@ -25,3 +25,12 @@ Visual Studio（C++）と、PATH 上の git が要る。ImGui（v1.93.0-docking�
 ## インストーラー
 
 `installer\build_installer.ps1` で `installer\Output\KGit-Setup-<版>.exe` ができる（Inno Setup 6 が必要）。「PC の起動時に、KGit を自動で起動する（起動時の自動 Fetch / Pull ができます）」は、既定でオン。オンのまま入れると `HKCU\...\Run` に `kgit.exe --auto` が登録され、設定画面のチェックと同じ状態になる。
+
+## WinUI 3 版（`winui/`）
+
+本物の Fluent（WinUI 3）で作った版です。`winui\build.ps1` でビルドします（初回は `winui/deps` の NuGet 復元が要ります）。
+
+- 変更・履歴（コミットグラフつき）・差分（空白を無視）・コミット（amend、コミットして Push）・ブランチ（作成・マージ・削除・タグ）・スタッシュ・競合の解決・クローン・ignore の管理・自動 Fetch / Pull・ドラッグ＆ドロップでの追加
+- ショートカット: Ctrl+Enter でコミット、F5 で読み直し、Ctrl+O でフォルダーを開く、Ctrl+F で絞り込み、Ctrl+, で設定
+- 起動は約 200ms（ImGui 版は約 37ms）。実行には Windows App Runtime 1.8 が必要です
+- git・ファイルの読み書き・差分の解析は、すべてワーカー スレッドで行います

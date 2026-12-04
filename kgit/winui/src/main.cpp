@@ -1,16 +1,23 @@
 // KGit（WinUI 3 版）。コードだけで UI を組む（XAML ファイルは使わない）。
 //   kgit_winui.exe          通常起動
 //   kgit_winui.exe --auto   Windows 起動時の自動同期（ウィンドウなし）
+//
+// 速さのための方針
+//   - 窓を出してから、リポジトリを読む（Bootstrap と並べて、git を先に走らせる）
+//   - git・ファイルの読み書き・差分の解析は、全部ワーカー スレッドで行い、UI スレッドは描くだけ
+//   - 一覧は仮想化して、見えている行だけ UI を作る。メニューは、開くときに作る
 #include <windows.h>
+#include <dwmapi.h>
 #include <shellapi.h>
 #include <shobjidl.h>
-#include <dwmapi.h>
 #include <unknwn.h>
 
 #include <winrt/Windows.ApplicationModel.DataTransfer.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Graphics.h>
+#include <winrt/Windows.Storage.h>
+#include <winrt/Windows.System.h>
 #include <winrt/Windows.UI.h>
 #include <winrt/Microsoft.UI.Dispatching.h>
 #include <winrt/Microsoft.UI.Text.h>
@@ -20,6 +27,7 @@
 #include <winrt/Microsoft.UI.Xaml.Input.h>
 #include <winrt/Microsoft.UI.Xaml.Markup.h>
 #include <winrt/Microsoft.UI.Xaml.Media.h>
+#include <winrt/Microsoft.UI.Xaml.Shapes.h>
 #include <winrt/Microsoft.UI.Xaml.XamlTypeInfo.h>
 #include <winrt/Microsoft.UI.Xaml.h>
 
@@ -28,6 +36,9 @@
 #include <microsoft.ui.xaml.window.h>
 
 #include <algorithm>
+#include <cstdlib>
+#include <ctime>
+#include <cwchar>
 #include <fstream>
 #include <functional>
 #include <future>
@@ -43,6 +54,9 @@ using namespace winrt;
 using namespace winrt::Microsoft::UI::Xaml;
 namespace Ctl = winrt::Microsoft::UI::Xaml::Controls;
 namespace Media = winrt::Microsoft::UI::Xaml::Media;
+namespace Shp = winrt::Microsoft::UI::Xaml::Shapes;
+namespace Inp = winrt::Microsoft::UI::Xaml::Input;
+namespace DT = winrt::Windows::ApplicationModel::DataTransfer;
 
 namespace {
 
@@ -74,6 +88,7 @@ using kgit::GitResult;
 using kgit::RepoData;
 
 static hstring H(const std::string& s) { return hstring(kgit::ToWide(s)); }
+static std::wstring W(const std::string& s) { return kgit::ToWide(s); }
 
 // ---------------------------------------------------------------- 全体の状態
 struct Globals {
@@ -99,16 +114,26 @@ struct Globals {
 
   // 画面部品
   Ctl::DropDownButton repoBtn{nullptr}, branchBtn{nullptr};
-  Ctl::Button syncBtn{nullptr};
+  Ctl::Button syncBtn{nullptr}, moreBtn{nullptr};
   Ctl::TextBlock syncMain{nullptr}, syncSub{nullptr};
+  Ctl::FontIcon syncIcon{nullptr};
   Ctl::TextBlock status{nullptr};
   Ctl::ProgressRing busyRing{nullptr};
   Ctl::SelectorBar tabs{nullptr};
-  Ctl::Grid changesPane{nullptr};
+  Ctl::Grid changesPane{nullptr}, historyPane{nullptr};
+  Ctl::InfoBar banner{nullptr};
+  Ctl::CheckBox stageAll{nullptr}, amend{nullptr};
+  Ctl::TextBox cSearch{nullptr}, hSearch{nullptr};
   Ctl::TextBox summary{nullptr}, body{nullptr};
-  Ctl::Button commitBtn{nullptr};
+  Ctl::Button commitBtn{nullptr}, commitPushBtn{nullptr};
   Ctl::TextBlock diffTitle{nullptr};
+  Ctl::Primitives::ToggleButton wsBtn{nullptr};
   std::vector<kgit::DiffLine> diffLines;
+  std::function<void()> lastDiff;
+  bool diffIgnoreWs = false;
+  std::string cFilter, hFilter;
+  std::vector<int> cIdx, hIdx;
+  std::vector<std::string> log;
   int syncMode = 0;
 } G;
 
@@ -122,12 +147,18 @@ static void Bg(std::function<void()> work, std::function<void()> done) {
 }
 
 static std::string CurPath() { return G.cur >= 0 && G.cur < (int)G.set.repos.size() ? G.set.repos[(size_t)G.cur].path : std::string(); }
-static std::wstring CurW() { return kgit::ToWide(CurPath()); }
+static std::wstring CurW() { return W(CurPath()); }
 
 static void SetStatus(const std::string& t, bool err = false) {
   if (!G.status) return;
   G.status.Text(H(t));
   G.status.Opacity(err ? 1.0 : 0.7);
+}
+
+// 設定の書き込みは、ワーカーで行う（UI を止めない）
+static void SaveSettingsAsync() {
+  kg::Settings copy = G.set;
+  std::thread([copy] { kg::SaveSettings(copy); }).detach();
 }
 
 static Ctl::TextBlock TB(const std::wstring& t, double size = 14, bool bold = false, double opacity = 1.0) {
@@ -141,12 +172,45 @@ static Ctl::TextBlock TB(const std::wstring& t, double size = 14, bool bold = fa
   return b;
 }
 
+static Ctl::FontIcon Icon(const wchar_t* glyph, double size = 16) {
+  Ctl::FontIcon i;
+  i.Glyph(glyph);
+  i.FontSize(size);
+  return i;
+}
+
+// アイコンと文字を並べたボタンの中身
+static Ctl::StackPanel IconText(const wchar_t* glyph, const std::wstring& text) {
+  Ctl::StackPanel sp;
+  sp.Orientation(Ctl::Orientation::Horizontal);
+  sp.Spacing(8);
+  sp.Children().Append(Icon(glyph, 14));
+  sp.Children().Append(TB(text, 14));
+  return sp;
+}
+
 static Media::SolidColorBrush Argb(uint8_t a, uint8_t r, uint8_t g, uint8_t b) {
-  return Media::SolidColorBrush(Windows::UI::ColorHelper::FromArgb(a, r, g, b));
+  return Media::SolidColorBrush(winrt::Windows::UI::ColorHelper::FromArgb(a, r, g, b));
 }
 
 static Style ResStyle(const wchar_t* key) {
   try { return Application::Current().Resources().Lookup(box_value(key)).as<Style>(); } catch (...) { return nullptr; }
+}
+
+static Ctl::MenuFlyoutItem MenuItem(const std::wstring& text, std::function<void()> fn, const wchar_t* glyph = nullptr) {
+  Ctl::MenuFlyoutItem mi;
+  mi.Text(text);
+  if (glyph) mi.Icon(Icon(glyph));
+  mi.Click([fn](auto&&, auto&&) { fn(); });
+  return mi;
+}
+
+// メニューの中身は、開くときに初めて作る（行を作るたびに作らない）
+static void LazyMenu(Ctl::MenuFlyout m, std::function<void(Ctl::MenuFlyout)> fill) {
+  m.Opening([fill](winrt::Windows::Foundation::IInspectable const& s, auto&&) {
+    auto mm = s.as<Ctl::MenuFlyout>();
+    if (mm.Items().Size() == 0) fill(mm);
+  });
 }
 
 static fire_and_forget Dialog(hstring title, hstring text, hstring ok, std::function<void()> yes) {
@@ -176,10 +240,31 @@ static void Confirm(const std::string& title, const std::string& text, const std
   Dialog(H(title), H(text), H(ok), std::move(yes));
 }
 
+static void Message(const std::string& title, const std::string& text) { Dialog(H(title), H(text), L"", nullptr); }
+
+// 1 行の入力を求める
+static fire_and_forget InputDialog(std::wstring title, std::wstring header, std::wstring placeholder, std::wstring ok,
+                                   std::function<void(std::string)> fn) {
+  Ctl::ContentDialog d;
+  d.XamlRoot(G.root.XamlRoot());
+  d.Title(box_value(title));
+  Ctl::TextBox tb;
+  tb.Header(box_value(header));
+  tb.PlaceholderText(placeholder);
+  tb.MinWidth(380);
+  d.Content(tb);
+  d.PrimaryButtonText(ok);
+  d.CloseButtonText(L"キャンセル");
+  d.DefaultButton(Ctl::ContentDialogButton::Primary);
+  auto r = co_await d.ShowAsync();
+  std::string v = kgit::Trim(kgit::ToUtf8(std::wstring(tb.Text())));
+  if (r == Ctl::ContentDialogResult::Primary && !v.empty()) fn(v);
+}
+
 static void CopyText(const std::string& s) {
-  Windows::ApplicationModel::DataTransfer::DataPackage dp;
+  DT::DataPackage dp;
   dp.SetText(H(s));
-  Windows::ApplicationModel::DataTransfer::Clipboard::SetContent(dp);
+  DT::Clipboard::SetContent(dp);
 }
 
 static HWND WindowHandle() {
@@ -208,6 +293,11 @@ static std::string PickFolder() {
   return out;
 }
 
+static std::string Lower(std::string s) {
+  for (auto& c : s) if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+  return s;
+}
+
 // 仮想化された一覧（見えている行だけ、行の UI を作る）
 struct VList {
   Ctl::ListView lv{nullptr};
@@ -228,7 +318,7 @@ struct VList {
     });
   }
   void Set(int n) {
-    std::vector<Windows::Foundation::IInspectable> v;
+    std::vector<winrt::Windows::Foundation::IInspectable> v;
     v.reserve((size_t)n);
     for (int i = 0; i < n; ++i) v.push_back(box_value(i));
     lv.ItemsSource(single_threaded_vector(std::move(v)));
@@ -247,6 +337,8 @@ static Style CompactItemStyle(int minH, int padL) {
 // ---------------------------------------------------------------- 読み込みと操作
 static void Refresh();
 static void LoadCur(bool full);
+static void RebuildChanges();
+static void RebuildHistory();
 
 static void ApplyData(const std::shared_ptr<RepoData>& d, bool full, int seq) {
   if (seq < G.applied) return;
@@ -305,9 +397,11 @@ static void RunOp(const std::string& label, std::vector<Cmd> cmds, bool full = t
   auto data = std::make_shared<RepoData>();
   auto fail = std::make_shared<std::string>();
   auto fetched = std::make_shared<bool>(false);
+  auto logs = std::make_shared<std::vector<std::string>>();
   Bg([=] {
        for (const auto& c : cmds) {
          GitResult r = kgit::RunGit(path, c);
+         logs->push_back(kgit::CommandLine(c) + "\n" + kgit::Trim(r.out + (r.err.empty() ? "" : "\n" + r.err)));
          if (!r.ok()) { *fail = kgit::Trim(r.err.empty() ? r.out : r.err); if (fail->empty()) *fail = "git " + c[0] + " が失敗しました"; break; }
          if (c[0] == "fetch") *fetched = true;
        }
@@ -316,10 +410,12 @@ static void RunOp(const std::string& label, std::vector<Cmd> cmds, bool full = t
      [=] {
        G.busy = false;
        G.busyRing.IsActive(false);
+       for (auto& l : *logs) G.log.push_back(l);
+       if (G.log.size() > 300) G.log.erase(G.log.begin(), G.log.begin() + 100);
        if (gen != G.gen) return;
        if (*fetched) G.lastFetch = (long long)time(nullptr);
        ApplyData(data, full, seq);
-       if (!fail->empty()) { SetStatus(label + "に失敗しました", true); Dialog(H(label + "に失敗しました"), H(*fail), L"", nullptr); }
+       if (!fail->empty()) { SetStatus(label + "に失敗しました", true); Message(label + "に失敗しました", *fail); }
        else { SetStatus(label + "が終わりました"); if (after) after(); }
      });
 }
@@ -331,7 +427,7 @@ static std::string RemoteName() {
 
 static void DoFetch() { RunOp("Fetch", {{"fetch", "--all", "--prune"}}); }
 static void DoPull() {
-  if (G.data.status.upstream.empty()) { Dialog(L"Pull できません", L"このブランチには、取り込み元（追跡先）が決まっていません。\n先に Push すると、送り先が設定されます。", L"", nullptr); return; }
+  if (G.data.status.upstream.empty()) { Message("Pull できません", "このブランチには、取り込み元（追跡先）が決まっていません。\n先に Push すると、送り先が設定されます。"); return; }
   Cmd c = G.set.pullMode == 0 ? Cmd{"pull", "--ff-only"} : G.set.pullMode == 1 ? Cmd{"pull", "--rebase"} : Cmd{"pull", "--no-rebase", "--no-edit"};
   RunOp("Pull", {c});
 }
@@ -340,15 +436,17 @@ static Cmd PushCmd() {
   return {"push", "-u", RemoteName(), "HEAD"};
 }
 static void DoPush() {
-  if (G.data.status.detached) { Dialog(L"Push できません", L"いまは、どのブランチにもいない状態（detached HEAD）です。", L"", nullptr); return; }
-  if (G.data.remotes.empty()) { Dialog(L"Push できません", L"このリポジトリには、リモートが登録されていません。", L"", nullptr); return; }
+  if (G.data.status.detached) { Message("Push できません", "いまは、どのブランチにもいない状態（detached HEAD）です。"); return; }
+  if (G.data.remotes.empty()) { Message("Push できません", "このリポジトリには、リモートが登録されていません。"); return; }
   RunOp("Push", {PushCmd()});
 }
 
-static void DoCommit() {
+static void DoCommit(bool andPush) {
+  if (G.cur < 0 || !G.loaded) return;
   std::string sum = kgit::Trim(kgit::ToUtf8(std::wstring(G.summary.Text())));
   std::string body = kgit::Trim(kgit::ToUtf8(std::wstring(G.body.Text())));
-  if (sum.empty()) { SetStatus("コミットの要約（1 行目）を書いてください", true); return; }
+  bool amend = G.amend.IsChecked().Value();
+  if (sum.empty() && !amend) { SetStatus("コミットの要約（1 行目）を書いてください", true); return; }
   bool anyStaged = false, anyChange = false;
   for (const auto& f : G.data.status.files) {
     if (f.conflicted) { SetStatus("競合が残っています。先に解決してください", true); return; }
@@ -357,19 +455,35 @@ static void DoCommit() {
   }
   std::vector<Cmd> cmds;
   if (!anyStaged) {
-    if (!anyChange) { SetStatus("コミットする変更がありません", true); return; }
-    if (!G.set.stageAllIfEmpty) { SetStatus("ステージされた変更がありません。チェックを入れてください", true); return; }
-    cmds.push_back({"add", "-A"});
+    if (!anyChange && !amend) { SetStatus("コミットする変更がありません", true); return; }
+    if (anyChange && !G.set.stageAllIfEmpty) { SetStatus("ステージされた変更がありません。チェックを入れてください", true); return; }
+    if (anyChange) cmds.push_back({"add", "-A"});
   }
-  Cmd c = {"commit", "-m", sum};
-  if (!body.empty()) { c.push_back("-m"); c.push_back(body); }
+  Cmd c = {"commit"};
+  if (amend) c.push_back("--amend");
+  if (sum.empty()) c.push_back("--no-edit");
+  else { c.push_back("-m"); c.push_back(sum); }
+  if (!sum.empty() && !body.empty()) { c.push_back("-m"); c.push_back(body); }
   cmds.push_back(c);
-  RunOp("コミット", cmds, true, [] { G.summary.Text(L""); G.body.Text(L""); });
+  if (andPush) {
+    if (G.data.remotes.empty()) { SetStatus("リモートが登録されていないので、Push はできません", true); return; }
+    cmds.push_back(PushCmd());
+  }
+  RunOp(andPush ? "コミットして Push" : "コミット", cmds, true, [] { G.summary.Text(L""); G.body.Text(L""); G.amend.IsChecked(false); });
 }
 
-// ---------------------------------------------------------------- .gitignore
-static bool AppendGitignore(const std::string& pattern) {
-  std::wstring path = CurW() + L"\\.gitignore";
+// ---------------------------------------------------------------- .gitignore（ファイルの読み書きは、ワーカーで）
+static std::vector<std::string> SplitNul(const std::string& s) {
+  std::vector<std::string> v;
+  std::string cur;
+  for (char c : s) { if (c == '\0') { if (!cur.empty()) v.push_back(cur); cur.clear(); } else cur += c; }
+  if (!cur.empty()) v.push_back(cur);
+  return v;
+}
+
+// 行を足す。すでに同じ行があれば false
+static bool AppendGitignore(const std::wstring& dir, const std::string& pattern) {
+  std::wstring path = dir + L"\\.gitignore";
   std::string text;
   { std::ifstream in(path, std::ios::binary); std::stringstream ss; ss << in.rdbuf(); text = ss.str(); }
   std::string eol = text.find("\r\n") != std::string::npos ? "\r\n" : "\n";
@@ -388,33 +502,28 @@ static bool AppendGitignore(const std::string& pattern) {
   return true;
 }
 
-static std::vector<std::string> SplitNul(const std::string& s) {
-  std::vector<std::string> v;
-  std::string cur;
-  for (char c : s) { if (c == '\0') { if (!cur.empty()) v.push_back(cur); cur.clear(); } else cur += c; }
-  if (!cur.empty()) v.push_back(cur);
-  return v;
-}
-
 static void OfferUntrack(const std::vector<std::string>& files, const std::string& head, const Cmd& rm) {
-  if (files.empty()) { LoadCur(true); return; }
+  LoadCur(true);
+  if (files.empty()) return;
   std::string d = head + "\nGit の管理から外します（ファイルは手元に残ります）。\n\n";
   for (size_t i = 0; i < files.size() && i < 8; ++i) d += "  " + files[i] + "\n";
   if (files.size() > 8) d += "  …ほか " + std::to_string(files.size() - 8) + " 件\n";
-  LoadCur(true);
   Confirm("追跡をやめる", d, "追跡をやめる", [rm] { RunOp("追跡をやめる", {rm}); });
 }
 
 static void IgnorePattern(const std::string& pattern, const std::string& pathspec, bool tracked) {
-  bool added = AppendGitignore(pattern);
-  SetStatus(added ? "「" + pattern + "」を .gitignore に足しました" : "「" + pattern + "」は、すでに .gitignore にあります");
-  if (!tracked) { LoadCur(true); return; }
   int gen = G.gen;
-  auto res = std::make_shared<GitResult>();
   std::wstring path = CurW();
-  Bg([=] { *res = kgit::RunGit(path, {"ls-files", "-z", "--", pathspec}); },
+  auto added = std::make_shared<bool>(false);
+  auto res = std::make_shared<GitResult>();
+  Bg([=] {
+       *added = AppendGitignore(path, pattern);
+       if (tracked) *res = kgit::RunGit(path, {"ls-files", "-z", "--", pathspec});
+     },
      [=] {
+       SetStatus(*added ? "「" + pattern + "」を .gitignore に足しました" : "「" + pattern + "」は、すでに .gitignore にあります");
        if (gen != G.gen) return;
+       if (!tracked) { LoadCur(true); return; }
        auto files = SplitNul(res->out);
        OfferUntrack(files, "「" + pattern + "」を .gitignore に足しました。\nでも、すでに追跡されている " + std::to_string(files.size()) + " 件は、.gitignore だけでは外れません。",
                     {"rm", "-r", "--cached", "--ignore-unmatch", "--", pathspec});
@@ -437,36 +546,72 @@ static void ApplyIgnoreToTracked() {
 }
 
 static void OpenGitignore() {
-  std::wstring p = CurW() + L"\\.gitignore";
-  if (GetFileAttributesW(p.c_str()) == INVALID_FILE_ATTRIBUTES) std::ofstream(p, std::ios::binary).put('\n');
-  ShellExecuteW(nullptr, L"open", p.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+  std::wstring dir = CurW();
+  Bg([=] {
+       std::wstring p = dir + L"\\.gitignore";
+       if (GetFileAttributesW(p.c_str()) == INVALID_FILE_ATTRIBUTES) std::ofstream(p, std::ios::binary).put('\n');
+     },
+     [=] { ShellExecuteW(nullptr, L"open", (dir + L"\\.gitignore").c_str(), nullptr, nullptr, SW_SHOWNORMAL); });
 }
 
-// ---------------------------------------------------------------- 差分
-static void OpenDiff(const std::string& title, Cmd cmd) {
+// ---------------------------------------------------------------- 差分（取得も解析も、ワーカーで）
+static void OpenDiffWith(const std::string& title, std::function<std::vector<kgit::DiffLine>(const std::wstring&)> produce) {
   if (G.cur < 0) return;
   G.diffTitle.Text(H(title));
   int gen = G.gen;
   std::wstring path = CurW();
-  auto res = std::make_shared<GitResult>();
-  Bg([=] { *res = kgit::RunGit(path, cmd); },
+  auto lines = std::make_shared<std::vector<kgit::DiffLine>>();
+  Bg([=] { *lines = produce(path); },
      [=] {
        if (gen != G.gen) return;
-       G.diffLines = kgit::ParseDiff(res->out, 20000);
+       G.diffLines = std::move(*lines);
        if (G.diffLines.empty()) {
          kgit::DiffLine l;
          l.type = 'h';
-         l.text = res->out.empty() ? "（差分はありません）" : "（テキストの差分として表示できません）";
+         l.text = "（差分はありません。バイナリのときは、テキストの差分として表示できません）";
          G.diffLines.push_back(l);
        }
        g_diff.Set((int)G.diffLines.size());
      });
 }
 
+static void OpenDiff(const std::string& title, Cmd cmd) {
+  bool ws = G.diffIgnoreWs;
+  G.lastDiff = [title, cmd] { OpenDiff(title, cmd); };
+  if (ws && !cmd.empty()) cmd.insert(cmd.begin() + 1, "-w");
+  OpenDiffWith(title, [cmd](const std::wstring& p) { return kgit::ParseDiff(kgit::RunGit(p, cmd).out, 20000); });
+}
+
 static void OpenChangeDiff(const FileChange& f) {
   G.selPath = f.path;
   if (f.untracked()) OpenDiff(f.path, {"diff", "--no-index", "--no-color", "--", "NUL", f.path});
   else OpenDiff(f.path, {"diff", G.data.status.noCommits ? "--cached" : "HEAD", "--no-color", "--", f.path});
+}
+
+static void OpenCommit(const std::string& hash, const std::string& subj) {
+  bool ws = G.diffIgnoreWs;
+  G.lastDiff = [hash, subj] { OpenCommit(hash, subj); };
+  OpenDiffWith(hash.substr(0, 7) + "  " + subj, [hash, ws](const std::wstring& p) {
+    kgit::CommitDetail d;
+    kgit::LoadCommitDetail(p, hash, d);
+    Cmd c = {"show", "--format=", "-p", "--no-color", hash};
+    if (ws) c.insert(c.begin() + 1, "-w");
+    std::vector<kgit::DiffLine> out;
+    auto head = [&](const std::string& t) { kgit::DiffLine l; l.type = 'h'; l.text = t; out.push_back(l); };
+    if (d.ok) {
+      head("作者：" + d.author + " <" + d.email + ">");
+      head("日付：" + d.date);
+      head("");
+      for (const auto& m : kgit::SplitLines(d.message)) head(m);
+      head("");
+      head("変更されたファイル：" + std::to_string(d.files.size()) + " 件");
+      for (const auto& f : d.files) head("  " + std::string(1, f.st) + "  " + f.path);
+      head("");
+    }
+    auto body = kgit::ParseDiff(kgit::RunGit(p, c).out, 20000);
+    out.insert(out.end(), body.begin(), body.end());
+    return out;
+  });
 }
 
 // ---------------------------------------------------------------- 行の組み立て
@@ -488,11 +633,15 @@ static UIElement DiffRow(int i) {
   };
   if (l.type != '@' && l.type != 'h') { num(l.oldNo, 0); num(l.newNo, 1); }
   std::string prefix = l.type == '+' ? "+ " : l.type == '-' ? "- " : "  ";
-  auto t = TB(kgit::ToWide((l.type == '@' || l.type == 'h') ? l.text : prefix + l.text), 13, l.type == '@');
+  bool plain = l.type == '@' || l.type == 'h';
+  auto t = TB(W(plain ? l.text : prefix + l.text), 13, l.type == '@');
   t.FontFamily(mono);
   t.TextTrimming(TextTrimming::None);
   t.TextWrapping(TextWrapping::NoWrap);
-  Ctl::Grid::SetColumn(t, 2);
+  t.IsTextSelectionEnabled(true);
+  if (l.type == 'h') { t.FontFamily(Media::FontFamily(L"Segoe UI Variable")); t.FontSize(13); }
+  Ctl::Grid::SetColumn(t, l.type == 'h' ? 0 : 2);
+  if (l.type == 'h') Ctl::Grid::SetColumnSpan(t, 3);
   g.Children().Append(t);
   if (l.type == '+') g.Background(Argb(46, 60, 190, 80));
   else if (l.type == '-') g.Background(Argb(46, 230, 70, 70));
@@ -505,15 +654,58 @@ static std::string StatusWord(const FileChange& f) {
   return std::string(1, c);
 }
 
-static Ctl::MenuFlyoutItem MenuItem(const std::wstring& text, std::function<void()> fn) {
-  Ctl::MenuFlyoutItem mi;
-  mi.Text(text);
-  mi.Click([fn](auto&&, auto&&) { fn(); });
-  return mi;
+static void FillChangeMenu(Ctl::MenuFlyout m, const FileChange& f) {
+  bool untr = f.untracked();
+  if (f.conflicted) {
+    m.Items().Append(MenuItem(L"手元の版を使う（ours）", [f] { RunOp("手元の版を採用", {{"checkout", "--ours", "--", f.path}, {"add", "--", f.path}}); }, L""));
+    m.Items().Append(MenuItem(L"相手の版を使う（theirs）", [f] { RunOp("相手の版を採用", {{"checkout", "--theirs", "--", f.path}, {"add", "--", f.path}}); }, L""));
+    m.Items().Append(MenuItem(L"解決済みにする（いまのファイルのまま）", [f] { RunOp("解決済みにする", {{"add", "--", f.path}}); }, L""));
+    m.Items().Append(Ctl::MenuFlyoutSeparator());
+  }
+  m.Items().Append(MenuItem(untr ? L"ファイルを消す…" : L"変更を破棄…", [f] {
+    if (f.untracked()) Confirm("新しいファイルを消す", "「" + f.path + "」を消します。元に戻せません。", "消す", [f] { RunOp("ファイルを消す", {{"clean", "-f", "-d", "--", f.path}}); });
+    else Confirm("変更を破棄", "「" + f.path + "」の変更を捨てて、最後のコミットの状態に戻します。元に戻せません。", "破棄する",
+                 [f] { RunOp("変更を破棄", {{"restore", "--source=HEAD", "--staged", "--worktree", "--", f.path}}); });
+  }, L""));
+  m.Items().Append(MenuItem(L"エディターで開く", [f] { ShellExecuteW(nullptr, L"open", (CurW() + L"\\" + W(f.path)).c_str(), nullptr, nullptr, SW_SHOWNORMAL); }, L""));
+  m.Items().Append(MenuItem(L"エクスプローラーで表示", [f] {
+    std::wstring arg = L"/select,\"" + CurW() + L"\\" + W(f.path) + L"\"";
+    for (auto& ch : arg) if (ch == L'/') ch = L'\\';
+    ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+  }, L""));
+  m.Items().Append(MenuItem(L"パスをコピー", [f] { CopyText(f.path); }, L""));
+  if (!untr) m.Items().Append(MenuItem(L"このファイルの履歴を見る", [f] {
+    OpenDiff(f.path + "（履歴）", {"log", "-p", "--follow", "-n", "30", "--no-color", "--format=%n%h  %an  %ad  %s", "--date=short", "--", f.path});
+  }, L""));
+  m.Items().Append(Ctl::MenuFlyoutSeparator());
+  bool isDir = !f.path.empty() && f.path.back() == '/';
+  std::string clean = isDir ? f.path.substr(0, f.path.size() - 1) : f.path;
+  size_t sl = clean.find_last_of('/');
+  std::string nm = sl == std::string::npos ? clean : clean.substr(sl + 1);
+  size_t dot = nm.find_last_of('.');
+  std::string ext = (dot == std::string::npos || dot == 0) ? "" : nm.substr(dot);
+  std::string dr = sl == std::string::npos ? "" : clean.substr(0, sl);
+  bool tr = !untr;
+  Ctl::MenuFlyoutSubItem sub;
+  sub.Text(L"ignore（管理に入れない）");
+  sub.Icon(Icon(L""));
+  auto sitem = [&](const std::string& t, std::function<void()> fn) { sub.Items().Append(MenuItem(W(t), fn)); };
+  sitem(isDir ? "このフォルダーを ignore する" : "このファイルを ignore する", [=] { IgnorePattern("/" + clean + (isDir ? "/" : ""), clean, tr); });
+  if (!isDir && !ext.empty()) sitem("拡張子 *" + ext + " のファイルを、すべて ignore する", [=] { IgnorePattern("*" + ext, "*" + ext, tr); });
+  if (!dr.empty()) sitem("フォルダー " + dr + "/ ごと ignore する", [=] { IgnorePattern("/" + dr + "/", dr, tr); });
+  if (!isDir) sitem("同じ名前（" + nm + "）を、どこでも ignore する", [=] { IgnorePattern(nm, ":(glob)**/" + nm, tr); });
+  sub.Items().Append(Ctl::MenuFlyoutSeparator());
+  sitem(".gitignore に合うのに追跡中のファイルを、外す…", [] { ApplyIgnoreToTracked(); });
+  sitem(".gitignore を開く", [] { OpenGitignore(); });
+  m.Items().Append(sub);
+  if (tr) m.Items().Append(MenuItem(L"追跡をやめる（ファイルは残す）…", [clean] {
+    Confirm("追跡をやめる", "「" + clean + "」を Git の管理から外します。ファイルは手元に残ります。", "追跡をやめる",
+            [clean] { RunOp("追跡をやめる", {{"rm", "-r", "--cached", "--", clean}}); });
+  }, L""));
 }
 
 static UIElement ChangeRow(int i) {
-  const FileChange f = G.data.status.files[(size_t)i];
+  const FileChange f = G.data.status.files[(size_t)G.cIdx[(size_t)i]];
   Ctl::Grid g;
   g.ColumnSpacing(6);
   { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::FromPixels(32)); g.ColumnDefinitions().Append(c); }
@@ -531,97 +723,159 @@ static UIElement ChangeRow(int i) {
   });
   Ctl::Grid::SetColumn(cb, 0);
   g.Children().Append(cb);
-  auto badge = TB(kgit::ToWide(StatusWord(f)), 12, true);
+  auto badge = TB(W(StatusWord(f)), 12, true);
   badge.HorizontalAlignment(HorizontalAlignment::Center);
+  if (f.conflicted) badge.Foreground(Argb(255, 232, 80, 60));
   Ctl::Grid::SetColumn(badge, 1);
   g.Children().Append(badge);
-  size_t slash = f.path.find_last_of('/');
-  std::string name = slash == std::string::npos ? f.path : f.path.substr(slash + 1);
-  std::string dir = slash == std::string::npos ? "" : f.path.substr(0, slash + 1);
+  // フォルダー（末尾が /）でも、名前が空にならないようにする
+  std::string full = f.path;
+  while (!full.empty() && full.back() == '/') full.pop_back();
+  size_t slash = full.find_last_of('/');
+  std::string name = slash == std::string::npos ? full : full.substr(slash + 1);
+  if (!f.path.empty() && f.path.back() == '/') name += "/";
+  std::string dir = slash == std::string::npos ? "" : full.substr(0, slash + 1);
   Ctl::StackPanel sp;
   sp.Orientation(Ctl::Orientation::Horizontal);
   sp.Spacing(8);
-  sp.Children().Append(TB(kgit::ToWide(name), 14));
-  sp.Children().Append(TB(kgit::ToWide(dir), 12, false, 0.55));
+  sp.Children().Append(TB(W(name), 14));
+  sp.Children().Append(TB(W(dir), 12, false, 0.55));
   Ctl::Grid::SetColumn(sp, 2);
   g.Children().Append(sp);
 
-  // 右クリック
   Ctl::MenuFlyout m;
-  bool untr = f.untracked();
-  m.Items().Append(MenuItem(untr ? L"ファイルを消す…" : L"変更を破棄…", [f] {
-    if (f.untracked()) Confirm("新しいファイルを消す", "「" + f.path + "」を消します。元に戻せません。", "消す", [f] { RunOp("ファイルを消す", {{"clean", "-f", "--", f.path}}); });
-    else Confirm("変更を破棄", "「" + f.path + "」の変更を捨てて、最後のコミットの状態に戻します。元に戻せません。", "破棄する",
-                 [f] { RunOp("変更を破棄", {{"restore", "--source=HEAD", "--staged", "--worktree", "--", f.path}}); });
-  }));
-  m.Items().Append(MenuItem(L"エクスプローラーで表示", [f] {
-    std::wstring arg = L"/select,\"" + CurW() + L"\\" + kgit::ToWide(f.path) + L"\"";
-    for (auto& ch : arg) if (ch == L'/') ch = L'\\';
-    ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
-  }));
-  m.Items().Append(MenuItem(L"パスをコピー", [f] { CopyText(f.path); }));
-  m.Items().Append(Ctl::MenuFlyoutSeparator());
-  {
-    bool isDir = !f.path.empty() && f.path.back() == '/';
-    std::string clean = isDir ? f.path.substr(0, f.path.size() - 1) : f.path;
-    size_t sl = clean.find_last_of('/');
-    std::string nm = sl == std::string::npos ? clean : clean.substr(sl + 1);
-    size_t dot = nm.find_last_of('.');
-    std::string ext = (dot == std::string::npos || dot == 0) ? "" : nm.substr(dot);
-    std::string dr = sl == std::string::npos ? "" : clean.substr(0, sl);
-    bool tr = !untr;
-    Ctl::MenuFlyoutSubItem sub;
-    sub.Text(L"ignore（管理に入れない）");
-    auto sitem = [&](const std::string& t, std::function<void()> fn) { sub.Items().Append(MenuItem(kgit::ToWide(t), fn)); };
-    sitem(isDir ? "このフォルダーを ignore する" : "このファイルを ignore する", [=] { IgnorePattern("/" + clean + (isDir ? "/" : ""), clean, tr); });
-    if (!isDir && !ext.empty()) sitem("拡張子 *" + ext + " のファイルを、すべて ignore する", [=] { IgnorePattern("*" + ext, "*" + ext, tr); });
-    if (!dr.empty()) sitem("フォルダー " + dr + "/ ごと ignore する", [=] { IgnorePattern("/" + dr + "/", dr, tr); });
-    if (!isDir) sitem("同じ名前（" + nm + "）を、どこでも ignore する", [=] { IgnorePattern(nm, ":(glob)**/" + nm, tr); });
-    sub.Items().Append(Ctl::MenuFlyoutSeparator());
-    sitem(".gitignore に合うのに追跡中のファイルを、外す…", [] { ApplyIgnoreToTracked(); });
-    sitem(".gitignore を開く", [] { OpenGitignore(); });
-    m.Items().Append(sub);
-    if (tr) m.Items().Append(MenuItem(L"追跡をやめる（ファイルは残す）…", [clean] {
-      Confirm("追跡をやめる", "「" + clean + "」を Git の管理から外します。ファイルは手元に残ります。", "追跡をやめる",
-              [clean] { RunOp("追跡をやめる", {{"rm", "-r", "--cached", "--", clean}}); });
-    }));
-  }
+  LazyMenu(m, [f](Ctl::MenuFlyout mm) { FillChangeMenu(mm, f); });
   g.ContextFlyout(m);
   g.Tapped([f](auto&&, auto&&) { OpenChangeDiff(f); });
   g.Background(Argb(1, 0, 0, 0));  // 透明な所も、押せるようにする
   return g;
 }
 
+// コミットグラフ（レーンの線と、コミットの丸）
+static Media::SolidColorBrush LaneBrush(int c) {
+  static const uint32_t pal[8] = {0x4c8bf5, 0x3fb97a, 0xe5a628, 0xe0584f, 0xa078d8, 0x2fb5b0, 0xe67e22, 0xd16ba5};
+  uint32_t v = pal[c & 7];
+  return Argb(255, (v >> 16) & 255, (v >> 8) & 255, v & 255);
+}
+
+static UIElement GraphCell(const kgit::Commit& c, int lanes) {
+  const double lw = 14, h = 38;
+  Ctl::Canvas cv;
+  cv.Width(lanes * lw + 6);
+  cv.Height(h);
+  for (const auto& sg : c.segs) {
+    Shp::Line ln;
+    ln.X1(sg.x0 * lw + lw / 2 + 3);
+    ln.X2(sg.x1 * lw + lw / 2 + 3);
+    ln.Y1(sg.y0 * h / 2);
+    ln.Y2(sg.y1 * h / 2);
+    ln.Stroke(LaneBrush(sg.color));
+    ln.StrokeThickness(2);
+    cv.Children().Append(ln);
+  }
+  Shp::Ellipse e;
+  e.Width(9);
+  e.Height(9);
+  e.Fill(LaneBrush(c.colColor));
+  Ctl::Canvas::SetLeft(e, c.col * lw + lw / 2 + 3 - 4.5);
+  Ctl::Canvas::SetTop(e, h / 2 - 4.5);
+  cv.Children().Append(e);
+  return cv;
+}
+
+static void FillCommitMenu(Ctl::MenuFlyout m, const std::string& hash) {
+  m.Items().Append(MenuItem(L"ハッシュをコピー", [hash] { CopyText(hash); }, L""));
+  m.Items().Append(MenuItem(L"このコミットに切り替える（detached）", [hash] { RunOp("コミットに切り替え", {{"switch", "--detach", hash}}); }, L""));
+  m.Items().Append(MenuItem(L"ここから新しいブランチを作る…", [hash] {
+    InputDialog(L"新しいブランチ", L"ブランチの名前", L"feature/xxx", L"作る", [hash](std::string n) { RunOp("ブランチを作成", {{"switch", "-c", n, hash}}); });
+  }, L""));
+  m.Items().Append(MenuItem(L"タグを付ける…", [hash] {
+    InputDialog(L"タグを付ける", L"タグの名前", L"v1.0.0", L"付ける", [hash](std::string n) { RunOp("タグを付ける", {{"tag", n, hash}}); });
+  }, L""));
+  m.Items().Append(Ctl::MenuFlyoutSeparator());
+  m.Items().Append(MenuItem(L"チェリーピック（このコミットだけコピー）", [hash] { RunOp("チェリーピック", {{"cherry-pick", hash}}); }, L""));
+  m.Items().Append(MenuItem(L"打ち消すコミットを作る（リバート）", [hash] { RunOp("リバート", {{"revert", "--no-edit", hash}}); }, L""));
+  Ctl::MenuFlyoutSubItem rs;
+  rs.Text(L"ここまで戻す（リセット）");
+  rs.Icon(Icon(L""));
+  rs.Items().Append(MenuItem(L"soft：コミットだけ取り消す", [hash] { RunOp("リセット（soft）", {{"reset", "--soft", hash}}); }));
+  rs.Items().Append(MenuItem(L"mixed：コミットとステージを取り消す", [hash] { RunOp("リセット（mixed）", {{"reset", "--mixed", hash}}); }));
+  rs.Items().Append(MenuItem(L"hard：変更も全部捨てる…", [hash] {
+    Confirm("リセット（hard）", "作業中の変更も全部捨てて、このコミットの状態に戻します。元に戻せません。", "戻す", [hash] { RunOp("リセット（hard）", {{"reset", "--hard", hash}}); });
+  }));
+  m.Items().Append(rs);
+}
+
 static UIElement HistoryRow(int i) {
-  const kgit::Commit& c = G.data.commits[(size_t)i];
+  const kgit::Commit& c = G.data.commits[(size_t)G.hIdx[(size_t)i]];
+  bool graph = G.hFilter.empty();
+  int lanes = std::clamp(G.data.maxLanes, 1, 12);
   Ctl::Grid g;
-  g.ColumnSpacing(10);
+  g.ColumnSpacing(8);
+  { Ctl::ColumnDefinition cd; cd.Width(GridLengthHelper::Auto()); g.ColumnDefinitions().Append(cd); }
   { Ctl::ColumnDefinition cd; cd.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); g.ColumnDefinitions().Append(cd); }
   { Ctl::ColumnDefinition cd; cd.Width(GridLengthHelper::Auto()); g.ColumnDefinitions().Append(cd); }
+  if (graph) {
+    auto gc = GraphCell(c, lanes);
+    Ctl::Grid::SetColumn(gc.as<FrameworkElement>(), 0);
+    g.Children().Append(gc);
+  }
   Ctl::StackPanel sp;
   sp.Orientation(Ctl::Orientation::Horizontal);
   sp.Spacing(6);
+  sp.VerticalAlignment(VerticalAlignment::Center);
   for (const auto& r : c.refs) {
     Ctl::Border b;
     b.CornerRadius(CornerRadiusHelper::FromUniformRadius(4));
     b.Padding(ThicknessHelper::FromLengths(6, 1, 6, 1));
     b.Background(r.kind == 2 ? Argb(70, 200, 160, 40) : r.kind == 1 ? Argb(60, 90, 140, 255) : Argb(70, 40, 160, 90));
-    b.Child(TB(kgit::ToWide((r.head ? "● " : "") + r.name), 12));
+    Ctl::StackPanel inner;
+    inner.Orientation(Ctl::Orientation::Horizontal);
+    inner.Spacing(4);
+    inner.Children().Append(Icon(r.kind == 2 ? L"" : r.kind == 1 ? L"" : L"", 11));
+    inner.Children().Append(TB(W((r.head ? "● " : "") + r.name), 12));
+    b.Child(inner);
     sp.Children().Append(b);
   }
-  sp.Children().Append(TB(kgit::ToWide(c.subject), 14));
-  Ctl::Grid::SetColumn(sp, 0);
+  sp.Children().Append(TB(W(c.subject), 14));
+  Ctl::Grid::SetColumn(sp, 1);
   g.Children().Append(sp);
-  auto meta = TB(kgit::ToWide(c.author + "  " + kgit::FormatRelTime(c.time)), 12, false, 0.55);
-  Ctl::Grid::SetColumn(meta, 1);
+  auto meta = TB(W(c.author + "  " + kgit::FormatRelTime(c.time)), 12, false, 0.55);
+  Ctl::Grid::SetColumn(meta, 2);
   g.Children().Append(meta);
   std::string hash = c.hash, subj = c.subject;
-  g.Tapped([hash, subj](auto&&, auto&&) { OpenDiff(hash.substr(0, 7) + "  " + subj, {"show", "--format=", "-p", "--no-color", hash}); });
+  g.Tapped([hash, subj](auto&&, auto&&) { OpenCommit(hash, subj); });
+  Ctl::MenuFlyout m;
+  LazyMenu(m, [hash](Ctl::MenuFlyout mm) { FillCommitMenu(mm, hash); });
+  g.ContextFlyout(m);
   g.Background(Argb(1, 0, 0, 0));
   return g;
 }
 
-// ---------------------------------------------------------------- ツールバー
+// ---------------------------------------------------------------- 一覧の絞り込み
+static void RebuildChanges() {
+  G.cIdx.clear();
+  const auto& fs = G.data.status.files;
+  for (int i = 0; i < (int)fs.size(); ++i) if (G.cFilter.empty() || Lower(fs[(size_t)i].path).find(G.cFilter) != std::string::npos) G.cIdx.push_back(i);
+  g_changes.Set((int)G.cIdx.size());
+}
+
+static void RebuildHistory() {
+  G.hIdx.clear();
+  const auto& cs = G.data.commits;
+  for (int i = 0; i < (int)cs.size(); ++i) {
+    if (!G.hFilter.empty()) {
+      const auto& c = cs[(size_t)i];
+      std::string hay = Lower(c.subject + " " + c.author + " " + c.hash);
+      for (const auto& r : c.refs) hay += " " + Lower(r.name);
+      if (hay.find(G.hFilter) == std::string::npos) continue;
+    }
+    G.hIdx.push_back(i);
+  }
+  g_history.Set((int)G.hIdx.size());
+}
+
+// ---------------------------------------------------------------- リポジトリの切り替え
 static void SwitchTo(int i) {
   if (i < 0 || i >= (int)G.set.repos.size()) return;
   G.cur = i;
@@ -630,6 +884,7 @@ static void SwitchTo(int i) {
   G.loaded = false;
   G.data = RepoData();
   G.diffLines.clear();
+  G.lastDiff = nullptr;
   g_diff.Set(0);
   G.diffTitle.Text(L"");
   Refresh();
@@ -638,7 +893,7 @@ static void SwitchTo(int i) {
     int gen = G.gen;
     G.dq.TryEnqueue(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low, [gen] { if (gen == G.gen) BackgroundFetch(); });
   }
-  kg::SaveSettings(G.set);
+  SaveSettingsAsync();
 }
 
 static void AddRepo(const std::string& dir) {
@@ -647,26 +902,117 @@ static void AddRepo(const std::string& dir) {
   SwitchTo((int)G.set.repos.size() - 1);
 }
 
+// クローン（URL と、置く場所）
+static fire_and_forget CloneDialog() {
+  Ctl::ContentDialog d;
+  d.XamlRoot(G.root.XamlRoot());
+  d.Title(box_value(L"リモートからクローン"));
+  Ctl::StackPanel p;
+  p.Spacing(10);
+  p.MinWidth(480);
+  Ctl::TextBox url;
+  url.Header(box_value(L"リポジトリの URL"));
+  url.PlaceholderText(L"https://github.com/user/repo.git");
+  Ctl::TextBox dir;
+  dir.Header(box_value(L"置き場所（この中に、リポジトリの名前のフォルダーができます）"));
+  Ctl::Button browse;
+  browse.Content(IconText(L"", L"参照…"));
+  browse.Click([dir](auto&&, auto&&) { std::string f = PickFolder(); if (!f.empty()) dir.Text(H(f)); });
+  p.Children().Append(url);
+  p.Children().Append(dir);
+  p.Children().Append(browse);
+  d.Content(p);
+  d.PrimaryButtonText(L"クローン");
+  d.CloseButtonText(L"キャンセル");
+  d.DefaultButton(Ctl::ContentDialogButton::Primary);
+  auto r = co_await d.ShowAsync();
+  if (r != Ctl::ContentDialogResult::Primary) co_return;
+  std::string u = kgit::Trim(kgit::ToUtf8(std::wstring(url.Text())));
+  std::string base = kgit::Trim(kgit::ToUtf8(std::wstring(dir.Text())));
+  if (u.empty() || base.empty()) { SetStatus("URL と置き場所を入れてください", true); co_return; }
+  std::string name = u;
+  while (!name.empty() && (name.back() == '/' || name.back() == '\\')) name.pop_back();
+  if (name.size() > 4 && name.substr(name.size() - 4) == ".git") name.resize(name.size() - 4);
+  size_t sl = name.find_last_of("/\\:");
+  if (sl != std::string::npos) name = name.substr(sl + 1);
+  std::string target = base + "\\" + name;
+  G.busyRing.IsActive(true);
+  SetStatus("クローンしています…");
+  auto res = std::make_shared<GitResult>();
+  Bg([=] { *res = kgit::RunGit(W(base), {"clone", u, target}); },
+     [=] {
+       G.busyRing.IsActive(false);
+       if (res->ok()) { SetStatus("クローンが終わりました"); AddRepo(target); }
+       else { SetStatus("クローンに失敗しました", true); Message("クローンに失敗しました", kgit::Trim(res->err.empty() ? res->out : res->err)); }
+     });
+}
+
+static void NewRepo() {
+  std::string d = PickFolder();
+  if (d.empty()) return;
+  auto res = std::make_shared<GitResult>();
+  Bg([=] { *res = kgit::RunGit(W(d), {"init"}); },
+     [=] { if (res->ok()) AddRepo(d); else Message("git init に失敗しました", kgit::Trim(res->err)); });
+}
+
+static void ShowLog() {
+  std::string all;
+  for (const auto& l : G.log) all += "$ " + l + "\n\n";
+  if (all.empty()) all = "（まだ、実行した git のコマンドはありません）";
+  Dialog(L"実行した git のログ", H(all), L"", nullptr);
+}
+
+static std::string WebUrl(std::string u) {
+  u = kgit::Trim(u);
+  if (u.size() > 4 && u.substr(u.size() - 4) == ".git") u.resize(u.size() - 4);
+  if (u.rfind("git@", 0) == 0) { size_t c = u.find(':'); if (c != std::string::npos) return "https://" + u.substr(4, c - 4) + "/" + u.substr(c + 1); }
+  if (u.rfind("ssh://git@", 0) == 0) return "https://" + u.substr(10);
+  return u;
+}
+
+static void OpenRemoteOnWeb() {
+  if (G.data.remotes.empty()) { SetStatus("リモートが登録されていません", true); return; }
+  std::wstring path = CurW();
+  std::string remote = RemoteName();
+  auto res = std::make_shared<GitResult>();
+  Bg([=] { *res = kgit::RunGit(path, {"remote", "get-url", remote}); },
+     [=] {
+       if (!res->ok()) { SetStatus("リモートの URL を読めませんでした", true); return; }
+       ShellExecuteW(nullptr, L"open", W(WebUrl(res->out)).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+     });
+}
+
+static void OpenTerminal() {
+  std::wstring dir = CurW();
+  std::wstring arg = L"-d \"" + dir + L"\"";
+  HINSTANCE r = ShellExecuteW(nullptr, L"open", L"wt.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+  if ((INT_PTR)r <= 32) ShellExecuteW(nullptr, L"open", L"cmd.exe", (L"/K cd /d \"" + dir + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+}
+
 static void BuildRepoMenu() {
   Ctl::MenuFlyout m;
   for (int i = 0; i < (int)G.set.repos.size(); ++i) {
-    m.Items().Append(MenuItem(kgit::ToWide(kg::BaseName(G.set.repos[(size_t)i].path)), [i] { if (i != G.cur) SwitchTo(i); }));
+    m.Items().Append(MenuItem(W(kg::BaseName(G.set.repos[(size_t)i].path)), [i] { if (i != G.cur) SwitchTo(i); }, i == G.cur ? L"" : L""));
   }
   if (!G.set.repos.empty()) m.Items().Append(Ctl::MenuFlyoutSeparator());
-  m.Items().Append(MenuItem(L"フォルダーを開く…", [] { std::string d = PickFolder(); if (!d.empty()) AddRepo(d); }));
+  m.Items().Append(MenuItem(L"フォルダーを開く…（Ctrl+O）", [] { std::string d = PickFolder(); if (!d.empty()) AddRepo(d); }, L""));
+  m.Items().Append(MenuItem(L"リモートからクローン…", [] { CloneDialog(); }, L""));
+  m.Items().Append(MenuItem(L"フォルダーを選んで、新しく作る（git init）…", [] { NewRepo(); }, L""));
   if (G.cur >= 0) {
+    m.Items().Append(Ctl::MenuFlyoutSeparator());
     m.Items().Append(MenuItem(L"この一覧から外す（フォルダーは消えません）", [] {
       if (G.cur < 0) return;
       G.set.repos.erase(G.set.repos.begin() + G.cur);
       G.cur = -1;
-      kg::SaveSettings(G.set);
+      SaveSettingsAsync();
       if (!G.set.repos.empty()) SwitchTo(0);
       else { G.data = RepoData(); ++G.gen; G.loaded = false; Refresh(); }
-    }));
+    }, L""));
   }
   G.repoBtn.Flyout(m);
 }
 
+// ブランチのメニューは、開くときに作る（ブランチが多くても、読み込みを遅くしない）
 static void BuildBranchMenu() {
   Ctl::MenuFlyout m;
   for (int kind = 0; kind < 2; ++kind) {
@@ -688,7 +1034,96 @@ static void BuildBranchMenu() {
       m.Items().Append(mi);
     }
   }
+  m.Items().Append(Ctl::MenuFlyoutSeparator());
+  m.Items().Append(MenuItem(L"新しいブランチ…", [] {
+    InputDialog(L"新しいブランチ", L"ブランチの名前", L"feature/xxx", L"作って切り替える", [](std::string n) { RunOp("ブランチを作成", {{"switch", "-c", n}}); });
+  }, L""));
+  Ctl::MenuFlyoutSubItem merge, del;
+  merge.Text(L"今のブランチに、マージする");
+  merge.Icon(Icon(L""));
+  del.Text(L"ブランチを削除");
+  del.Icon(Icon(L""));
+  for (const auto& b : G.data.branches) {
+    if (b.kind != 0 || b.head) continue;
+    std::string name = b.name;
+    merge.Items().Append(MenuItem(W(name), [name] {
+      Confirm("マージ", "「" + name + "」を、いまのブランチに取り込みます。", "マージする", [name] { RunOp("マージ", {{"merge", "--no-edit", name}}); });
+    }));
+    del.Items().Append(MenuItem(W(name), [name] {
+      Confirm("ブランチを削除", "手元のブランチ「" + name + "」を消します。マージしていない変更があるときは、消せません。", "消す",
+              [name] { RunOp("ブランチを削除", {{"branch", "-d", name}}); });
+    }));
+  }
+  if (merge.Items().Size() > 0) { m.Items().Append(merge); m.Items().Append(del); }
+  m.Items().Append(MenuItem(L"タグを付ける…", [] {
+    InputDialog(L"タグを付ける", L"タグの名前", L"v1.0.0", L"付ける", [](std::string n) { RunOp("タグを付ける", {{"tag", n}}); });
+  }, L""));
   G.branchBtn.Flyout(m);
+}
+
+// 「…」メニュー
+static void BuildMoreMenu() {
+  Ctl::MenuFlyout m;
+  bool has = G.cur >= 0 && G.loaded;
+  m.Items().Append(MenuItem(L"更新して読み直す（F5）", [] { LoadCur(true); }, L""));
+  m.Items().Append(MenuItem(L"変更をスタッシュにしまう…", [] {
+    InputDialog(L"スタッシュにしまう", L"メモ（省略できます）", L"作業の途中", L"しまう", [](std::string n) { RunOp("スタッシュ", {{"stash", "push", "-u", "-m", n}}); });
+  }, L""));
+  if (has && !G.data.stashes.empty()) {
+    Ctl::MenuFlyoutSubItem st;
+    st.Text(L"しまった変更（スタッシュ）");
+    st.Icon(Icon(L""));
+    for (const auto& s : G.data.stashes) {
+      Ctl::MenuFlyoutSubItem one;
+      one.Text(W(s.subject.empty() ? s.ref : s.subject));
+      std::string ref = s.ref;
+      one.Items().Append(MenuItem(L"適用（一覧には残す）", [ref] { RunOp("スタッシュを適用", {{"stash", "apply", ref}}); }));
+      one.Items().Append(MenuItem(L"ポップ（戻して、一覧から消す）", [ref] { RunOp("スタッシュをポップ", {{"stash", "pop", ref}}); }));
+      one.Items().Append(MenuItem(L"捨てる…", [ref] { Confirm("スタッシュを捨てる", "しまった変更を、捨てます。元に戻せません。", "捨てる", [ref] { RunOp("スタッシュを捨てる", {{"stash", "drop", ref}}); }); }));
+      st.Items().Append(one);
+    }
+    m.Items().Append(st);
+  }
+  m.Items().Append(MenuItem(L"直前のコミットを取り消す（変更は残す）…", [] {
+    Confirm("直前のコミットを取り消す", "最後のコミットを取り消して、その変更をステージに戻します。ファイルの中身は変わりません。", "取り消す",
+            [] { RunOp("コミットを取り消し", {{"reset", "--soft", "HEAD~1"}}); });
+  }, L""));
+  m.Items().Append(Ctl::MenuFlyoutSeparator());
+  m.Items().Append(MenuItem(L"Web で開く（GitHub など）", [] { OpenRemoteOnWeb(); }, L""));
+  m.Items().Append(MenuItem(L"エクスプローラーで開く", [] { if (G.cur >= 0) ShellExecuteW(nullptr, L"open", CurW().c_str(), nullptr, nullptr, SW_SHOWNORMAL); }, L""));
+  m.Items().Append(MenuItem(L"ターミナルで開く", [] { if (G.cur >= 0) OpenTerminal(); }, L""));
+  m.Items().Append(MenuItem(L".gitignore を開く", [] { if (G.cur >= 0) OpenGitignore(); }, L""));
+  m.Items().Append(Ctl::MenuFlyoutSeparator());
+  m.Items().Append(MenuItem(L"実行した git のログ", [] { ShowLog(); }, L""));
+  G.moreBtn.Flyout(m);
+}
+
+// 競合・マージ中の帯
+static void UpdateBanner() {
+  const auto& st = G.data.status;
+  std::string op = st.rebasing ? "rebase" : st.merging ? "merge" : st.picking ? "cherry-pick" : st.reverting ? "revert" : "";
+  int n = st.ConflictCount();
+  bool show = G.loaded && (!op.empty() || n > 0);
+  G.banner.IsOpen(show);
+  if (!show) return;
+  std::string name = op == "rebase" ? "リベース中" : op == "merge" ? "マージ中" : op == "cherry-pick" ? "チェリーピック中" : op == "revert" ? "リバート中" : "競合があります";
+  G.banner.Title(H(name));
+  G.banner.Message(H(n > 0 ? std::to_string(n) + " 件の競合があります。ファイルを右クリックして、解決してください" : "競合は解決済みです。続行してください"));
+  Ctl::StackPanel sp;
+  sp.Orientation(Ctl::Orientation::Horizontal);
+  sp.Spacing(8);
+  if (!op.empty()) {
+    Ctl::Button cont, abort;
+    cont.Content(IconText(L"", L"続行"));
+    abort.Content(IconText(L"", L"中止"));
+    cont.IsEnabled(n == 0);
+    cont.Click([op](auto&&, auto&&) { RunOp("続行", {op == "merge" ? Cmd{"commit", "--no-edit"} : Cmd{op, "--continue"}}); });
+    abort.Click([op](auto&&, auto&&) { Confirm("中止", "いまの操作を中止して、始める前の状態に戻します。", "中止する", [op] { RunOp("中止", {{op, "--abort"}}); }); });
+    sp.Children().Append(cont);
+    sp.Children().Append(abort);
+  }
+  G.banner.ActionButton(nullptr);
+  G.banner.Content(sp);
 }
 
 static void UpdateToolbar() {
@@ -697,31 +1132,40 @@ static void UpdateToolbar() {
   G.repoBtn.Content(box_value(G.cur >= 0 ? H(kg::BaseName(CurPath())) : hstring(L"リポジトリを選ぶ")));
   G.branchBtn.Content(box_value(has ? H(st.detached ? "(detached)" : st.branch) : hstring(L"ブランチ")));
   G.branchBtn.IsEnabled(has);
-  std::string big = "Fetch", subText = "リモートを確認します";
+  std::string big = "Fetch", sub = "リモートを確認します";
+  const wchar_t* glyph = L"";  // 同期
   std::string remote = RemoteName();
   int mode = 0;
   if (has) {
     bool published = !st.upstream.empty() && !st.gone;
-    if (!published && !G.data.remotes.empty() && !st.detached && !st.noCommits) { mode = 2; big = "ブランチを公開（Push）"; subText = "このブランチは、まだ " + remote + " にありません"; }
-    else if (st.behind > 0) { mode = 1; big = "Pull  ↓" + std::to_string(st.behind); subText = st.ahead > 0 ? "手元にも、まだ送っていない ↑" + std::to_string(st.ahead) + " 件があります" : remote + " に新しい変更があります"; }
-    else if (st.ahead > 0) { mode = 2; big = "Push  ↑" + std::to_string(st.ahead); subText = "まだ送っていないコミットがあります"; }
-    else { big = "Fetch " + remote; subText = G.lastFetch ? "最終 Fetch：" + kgit::FormatRelTime(G.lastFetch) : std::string("まだ Fetch していません"); }
+    if (!published && !G.data.remotes.empty() && !st.detached && !st.noCommits) { mode = 2; glyph = L""; big = "ブランチを公開（Push）"; sub = "このブランチは、まだ " + remote + " にありません"; }
+    else if (st.behind > 0) { mode = 1; glyph = L""; big = "Pull  ↓" + std::to_string(st.behind); sub = st.ahead > 0 ? "手元にも、まだ送っていない ↑" + std::to_string(st.ahead) + " 件があります" : remote + " に新しい変更があります"; }
+    else if (st.ahead > 0) { mode = 2; glyph = L""; big = "Push  ↑" + std::to_string(st.ahead); sub = "まだ送っていないコミットがあります"; }
+    else { big = "Fetch " + remote; sub = G.lastFetch ? "最終 Fetch：" + kgit::FormatRelTime(G.lastFetch) : std::string("まだ Fetch していません"); }
   }
   G.syncMode = mode;
+  G.syncIcon.Glyph(glyph);
   G.syncMain.Text(H(big));
-  G.syncSub.Text(H(subText));
+  G.syncSub.Text(H(sub));
   G.syncBtn.IsEnabled(has && !G.data.remotes.empty());
+  G.moreBtn.IsEnabled(G.cur >= 0);
 }
 
 static void Refresh() {
   UpdateToolbar();
-  BuildBranchMenu();
-  g_changes.Set((int)G.data.status.files.size());
-  g_history.Set((int)G.data.commits.size());
-  G.commitBtn.IsEnabled(G.loaded && !G.data.status.files.empty());
+  UpdateBanner();
+  RebuildChanges();
+  RebuildHistory();
+  const auto& fs = G.data.status.files;
+  bool all = !fs.empty();
+  for (const auto& f : fs) if (!f.staged()) { all = false; break; }
+  G.stageAll.IsChecked(all);
+  G.stageAll.IsEnabled(G.loaded && !fs.empty());
+  G.commitBtn.IsEnabled(G.loaded && (!fs.empty() || G.amend.IsChecked().Value()));
+  G.commitPushBtn.IsEnabled(G.commitBtn.IsEnabled() && !G.data.remotes.empty());
   if (G.tabs) {
     auto it = G.tabs.Items().GetAt(0).as<Ctl::SelectorBarItem>();
-    it.Text(H("変更" + std::string(G.data.status.files.empty() ? "" : "  " + std::to_string(G.data.status.files.size()))));
+    it.Text(H("変更" + std::string(fs.empty() ? "" : "  " + std::to_string(fs.size()))));
   }
 }
 
@@ -741,7 +1185,12 @@ static void AutoSyncNow() {
   bool pull = G.set.autoPull;
   int gen = G.gen;
   auto res = std::make_shared<std::vector<kg::SyncOutcome>>();
-  Bg([=] { for (const auto& p : paths) res->push_back(kg::SyncRepo(p, 1, pull)); },
+  // リポジトリごとに、並べて走らせる
+  Bg([=] {
+       std::vector<std::future<kg::SyncOutcome>> fs;
+       for (const auto& p : paths) fs.push_back(std::async(std::launch::async, [p, pull] { return kg::SyncRepo(p, 1, pull); }));
+       for (auto& f : fs) res->push_back(f.get());
+     },
      [=] {
        G.autoRunning = false;
        ResetAutoTimer();
@@ -760,7 +1209,7 @@ static bool IsDarkEffective() {
   if (G.set.theme == 1) return false;
   if (G.set.theme == 2) return true;
   DWORD v = 1, sz = sizeof v;
-  RegGetValueW(HKEY_CURRENT_USER, L"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &v, &sz);
+  RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &v, &sz);
   return v == 0;
 }
 
@@ -806,6 +1255,7 @@ static fire_and_forget ShowSettings() {
   auto autoPull = toggle(L"新しい変更があれば、安全なときだけ自動で Pull する（手元に変更がなく、早送りできるときだけ）", G.set.autoPull);
   auto startup = toggle(L"Windows の起動時に、バックグラウンドで Fetch と Pull をする", kg::IsStartupRegistered());
   auto fetchOpen = toggle(L"リポジトリを開いたとき、自動で Fetch する", G.set.fetchOnOpen);
+  auto stageAll = toggle(L"ステージが空のとき、コミットは変更をすべて対象にする", G.set.stageAllIfEmpty);
   auto pullMode = combo(L"手動の Pull のしかた", {L"早送りだけ（安全）", L"リベース", L"マージ"}, G.set.pullMode);
   p.Children().Append(TB(L"同期するリポジトリ", 14, true));
   std::vector<Ctl::CheckBox> checks;
@@ -825,13 +1275,26 @@ static fire_and_forget ShowSettings() {
   G.set.autoMinutes = kMin[std::clamp(interval.SelectedIndex(), 0, 7)];
   G.set.autoPull = autoPull.IsOn();
   G.set.fetchOnOpen = fetchOpen.IsOn();
+  G.set.stageAllIfEmpty = stageAll.IsOn();
   G.set.pullMode = std::max(0, pullMode.SelectedIndex());
   for (size_t i = 0; i < checks.size() && i < G.set.repos.size(); ++i) G.set.repos[i].autoSync = checks[i].IsChecked().Value();
   if (startup.IsOn() != kg::IsStartupRegistered()) kg::SetStartupRegistered(startup.IsOn());
   ApplyCaptionTheme();
   G.themeRoot.RequestedTheme(G.set.theme == 1 ? ElementTheme::Light : G.set.theme == 2 ? ElementTheme::Dark : ElementTheme::Default);
   ResetAutoTimer();
-  kg::SaveSettings(G.set);
+  SaveSettingsAsync();
+}
+
+// ---------------------------------------------------------------- フォルダーのドラッグ＆ドロップ
+static fire_and_forget OnDrop(DragEventArgs e) {
+  auto def = e.GetDeferral();
+  if (e.DataView().Contains(DT::StandardDataFormats::StorageItems())) {
+    auto items = co_await e.DataView().GetStorageItemsAsync();
+    for (auto const& it : items) {
+      if (it.IsOfType(winrt::Windows::Storage::StorageItemTypes::Folder)) AddRepo(kgit::ToUtf8(std::wstring(it.Path())));
+    }
+  }
+  def.Complete();
 }
 
 // ---------------------------------------------------------------- 画面の組み立て
@@ -845,6 +1308,21 @@ static void AddCol(Ctl::Grid g, GridLength w) {
   Ctl::ColumnDefinition c;
   c.Width(w);
   g.ColumnDefinitions().Append(c);
+}
+
+static Ctl::TextBox SearchBox(const wchar_t* hint) {
+  Ctl::TextBox t;
+  t.PlaceholderText(hint);
+  t.Margin(ThicknessHelper::FromLengths(0, 4, 0, 4));
+  return t;
+}
+
+static void Accel(Ctl::Grid root, winrt::Windows::System::VirtualKey key, winrt::Windows::System::VirtualKeyModifiers mod, std::function<void()> fn) {
+  Inp::KeyboardAccelerator a;
+  a.Key(key);
+  a.Modifiers(mod);
+  a.Invoked([fn](auto&&, Inp::KeyboardAcceleratorInvokedEventArgs const& e) { fn(); e.Handled(true); });
+  root.KeyboardAccelerators().Append(a);
 }
 
 static Ctl::Grid BuildUi() {
@@ -863,24 +1341,33 @@ static Ctl::Grid BuildUi() {
   AddCol(bar, GridLengthHelper::Auto());
   AddCol(bar, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
   AddCol(bar, GridLengthHelper::Auto());
+  AddCol(bar, GridLengthHelper::Auto());
   G.repoBtn = Ctl::DropDownButton();
   G.repoBtn.MinWidth(180);
   G.repoBtn.Content(box_value(L"リポジトリを選ぶ"));
+  Ctl::ToolTipService::SetToolTip(G.repoBtn, box_value(L"リポジトリの切り替え・追加"));
   Ctl::Grid::SetColumn(G.repoBtn, 0);
   bar.Children().Append(G.repoBtn);
   G.branchBtn = Ctl::DropDownButton();
   G.branchBtn.MinWidth(160);
   G.branchBtn.Content(box_value(L"ブランチ"));
   G.branchBtn.IsEnabled(false);
+  Ctl::ToolTipService::SetToolTip(G.branchBtn, box_value(L"ブランチの切り替え・作成・マージ"));
   Ctl::Grid::SetColumn(G.branchBtn, 1);
   bar.Children().Append(G.branchBtn);
   G.syncBtn = Ctl::Button();
   if (auto s = ResStyle(L"AccentButtonStyle")) G.syncBtn.Style(s);
   Ctl::StackPanel sc;
+  sc.Orientation(Ctl::Orientation::Horizontal);
+  sc.Spacing(10);
+  G.syncIcon = Icon(L"", 18);
+  sc.Children().Append(G.syncIcon);
+  Ctl::StackPanel st2;
   G.syncMain = TB(L"Fetch", 14, true);
   G.syncSub = TB(L"リモートを確認します", 11, false, 0.8);
-  sc.Children().Append(G.syncMain);
-  sc.Children().Append(G.syncSub);
+  st2.Children().Append(G.syncMain);
+  st2.Children().Append(G.syncSub);
+  sc.Children().Append(st2);
   G.syncBtn.Content(sc);
   G.syncBtn.IsEnabled(false);
   G.syncBtn.Click([](auto&&, auto&&) { if (G.syncMode == 0) DoFetch(); else if (G.syncMode == 1) DoPull(); else DoPush(); });
@@ -893,46 +1380,87 @@ static Ctl::Grid BuildUi() {
   G.busyRing.HorizontalAlignment(HorizontalAlignment::Left);
   Ctl::Grid::SetColumn(G.busyRing, 3);
   bar.Children().Append(G.busyRing);
+  G.moreBtn = Ctl::Button();
+  G.moreBtn.Content(Icon(L""));
+  G.moreBtn.IsEnabled(false);
+  Ctl::ToolTipService::SetToolTip(G.moreBtn, box_value(L"そのほかの操作（スタッシュ、Web で開く、ログなど）"));
+  Ctl::Grid::SetColumn(G.moreBtn, 4);
+  bar.Children().Append(G.moreBtn);
   Ctl::Button settings;
-  Ctl::FontIcon gi;
-  gi.Glyph(L"");
-  settings.Content(gi);
+  settings.Content(Icon(L""));
+  Ctl::ToolTipService::SetToolTip(settings, box_value(L"設定（Ctrl+,）"));
   settings.Click([](auto&&, auto&&) { ShowSettings(); });
-  Ctl::Grid::SetColumn(settings, 4);
+  Ctl::Grid::SetColumn(settings, 5);
   bar.Children().Append(settings);
   Ctl::Grid::SetRow(bar, 0);
   root.Children().Append(bar);
   G.repoBtn.Click([](auto&&, auto&&) { BuildRepoMenu(); G.repoBtn.Flyout().ShowAt(G.repoBtn); });
+  G.moreBtn.Click([](auto&&, auto&&) { BuildMoreMenu(); G.moreBtn.Flyout().ShowAt(G.moreBtn); });
+  G.branchBtn.Click([](auto&&, auto&&) { BuildBranchMenu(); G.branchBtn.Flyout().ShowAt(G.branchBtn); });
 
   // ---- 本体（左：変更/履歴、右：差分）
   Ctl::Grid body;
   body.Padding(ThicknessHelper::FromLengths(12, 0, 12, 0));
   body.ColumnSpacing(12);
-  AddCol(body, GridLengthHelper::FromPixels(420));
+  AddCol(body, GridLengthHelper::FromPixels(440));
   AddCol(body, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
 
   Ctl::Grid left;
-  AddRow(left, true);
-  AddRow(left, false);
+  AddRow(left, true);   // タブ
+  AddRow(left, true);   // 競合の帯
+  AddRow(left, false);  // 一覧
   G.tabs = Ctl::SelectorBar();
-  for (const wchar_t* n : {L"変更", L"履歴"}) {
-    Ctl::SelectorBarItem it;
-    it.Text(n);
-    G.tabs.Items().Append(it);
+  {
+    Ctl::SelectorBarItem a, b;
+    a.Text(L"変更");
+    a.Icon(Icon(L"", 14));
+    b.Text(L"履歴");
+    b.Icon(Icon(L"", 14));
+    G.tabs.Items().Append(a);
+    G.tabs.Items().Append(b);
   }
   G.tabs.SelectedItem(G.tabs.Items().GetAt(0));
   Ctl::Grid::SetRow(G.tabs, 0);
   left.Children().Append(G.tabs);
 
+  G.banner = Ctl::InfoBar();
+  G.banner.Severity(Ctl::InfoBarSeverity::Warning);
+  G.banner.IsClosable(false);
+  G.banner.IsOpen(false);
+  G.banner.Margin(ThicknessHelper::FromLengths(0, 4, 0, 4));
+  Ctl::Grid::SetRow(G.banner, 1);
+  left.Children().Append(G.banner);
+
   g_changes.Init(CompactItemStyle(36, 8));
   g_changes.make = ChangeRow;
-  g_history.Init(CompactItemStyle(38, 8));
+  g_history.Init(CompactItemStyle(38, 4));
   g_history.make = HistoryRow;
 
+  // 変更：絞り込みと「すべて」、一覧、コミット欄
   G.changesPane = Ctl::Grid();
+  AddRow(G.changesPane, true);
   AddRow(G.changesPane, false);
   AddRow(G.changesPane, true);
-  Ctl::Grid::SetRow(g_changes.lv, 0);
+  Ctl::Grid chead;
+  chead.ColumnSpacing(8);
+  AddCol(chead, GridLengthHelper::Auto());
+  AddCol(chead, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+  G.stageAll = Ctl::CheckBox();
+  G.stageAll.Content(box_value(L"すべて"));
+  G.stageAll.IsEnabled(false);
+  G.stageAll.Click([](auto&&, auto&&) {
+    if (G.stageAll.IsChecked().Value()) RunOp("すべてステージ", {{"add", "-A"}}, false);
+    else RunOp("ステージを全部解除", {{"reset", "-q"}}, false);
+  });
+  Ctl::Grid::SetColumn(G.stageAll, 0);
+  chead.Children().Append(G.stageAll);
+  G.cSearch = SearchBox(L"ファイル名で絞り込み（Ctrl+F）");
+  G.cSearch.TextChanged([](auto&&, auto&&) { G.cFilter = Lower(kgit::ToUtf8(std::wstring(G.cSearch.Text()))); RebuildChanges(); });
+  Ctl::Grid::SetColumn(G.cSearch, 1);
+  chead.Children().Append(G.cSearch);
+  Ctl::Grid::SetRow(chead, 0);
+  G.changesPane.Children().Append(chead);
+  Ctl::Grid::SetRow(g_changes.lv, 1);
   G.changesPane.Children().Append(g_changes.lv);
   Ctl::StackPanel cp;
   cp.Spacing(6);
@@ -945,38 +1473,78 @@ static Ctl::Grid BuildUi() {
   G.body.TextWrapping(TextWrapping::Wrap);
   G.body.MinHeight(64);
   G.body.MaxHeight(140);
+  G.amend = Ctl::CheckBox();
+  G.amend.Content(box_value(L"直前のコミットを修正する（amend）"));
+  G.amend.Click([](auto&&, auto&&) { Refresh(); });
+  Ctl::Grid btns;
+  btns.ColumnSpacing(8);
+  AddCol(btns, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+  AddCol(btns, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
   G.commitBtn = Ctl::Button();
-  G.commitBtn.Content(box_value(L"コミット"));
+  G.commitBtn.Content(IconText(L"", L"コミット"));
   G.commitBtn.HorizontalAlignment(HorizontalAlignment::Stretch);
   if (auto s = ResStyle(L"AccentButtonStyle")) G.commitBtn.Style(s);
   G.commitBtn.IsEnabled(false);
-  G.commitBtn.Click([](auto&&, auto&&) { DoCommit(); });
+  Ctl::ToolTipService::SetToolTip(G.commitBtn, box_value(L"Ctrl+Enter"));
+  G.commitBtn.Click([](auto&&, auto&&) { DoCommit(false); });
+  G.commitPushBtn = Ctl::Button();
+  G.commitPushBtn.Content(IconText(L"", L"コミットして Push"));
+  G.commitPushBtn.HorizontalAlignment(HorizontalAlignment::Stretch);
+  G.commitPushBtn.IsEnabled(false);
+  G.commitPushBtn.Click([](auto&&, auto&&) { DoCommit(true); });
+  Ctl::Grid::SetColumn(G.commitBtn, 0);
+  Ctl::Grid::SetColumn(G.commitPushBtn, 1);
+  btns.Children().Append(G.commitBtn);
+  btns.Children().Append(G.commitPushBtn);
   cp.Children().Append(G.summary);
   cp.Children().Append(G.body);
-  cp.Children().Append(G.commitBtn);
-  Ctl::Grid::SetRow(cp, 1);
+  cp.Children().Append(G.amend);
+  cp.Children().Append(btns);
+  Ctl::Grid::SetRow(cp, 2);
   G.changesPane.Children().Append(cp);
-  Ctl::Grid::SetRow(G.changesPane, 1);
-  Ctl::Grid::SetRow(g_history.lv, 1);
-  g_history.lv.Visibility(Visibility::Collapsed);
+  Ctl::Grid::SetRow(G.changesPane, 2);
   left.Children().Append(G.changesPane);
-  left.Children().Append(g_history.lv);
+
+  // 履歴：絞り込みと、一覧
+  G.historyPane = Ctl::Grid();
+  AddRow(G.historyPane, true);
+  AddRow(G.historyPane, false);
+  G.hSearch = SearchBox(L"メッセージ・作者・ブランチ名で絞り込み");
+  G.hSearch.TextChanged([](auto&&, auto&&) { G.hFilter = Lower(kgit::ToUtf8(std::wstring(G.hSearch.Text()))); RebuildHistory(); });
+  Ctl::Grid::SetRow(G.hSearch, 0);
+  G.historyPane.Children().Append(G.hSearch);
+  Ctl::Grid::SetRow(g_history.lv, 1);
+  G.historyPane.Children().Append(g_history.lv);
+  G.historyPane.Visibility(Visibility::Collapsed);
+  Ctl::Grid::SetRow(G.historyPane, 2);
+  left.Children().Append(G.historyPane);
   G.tabs.SelectionChanged([](Ctl::SelectorBar const& s, auto&&) {
     uint32_t i = 0;
     s.Items().IndexOf(s.SelectedItem(), i);
     G.changesPane.Visibility(i == 0 ? Visibility::Visible : Visibility::Collapsed);
-    g_history.lv.Visibility(i == 1 ? Visibility::Visible : Visibility::Collapsed);
+    G.historyPane.Visibility(i == 1 ? Visibility::Visible : Visibility::Collapsed);
   });
   Ctl::Grid::SetColumn(left, 0);
   body.Children().Append(left);
 
+  // 右：差分
   Ctl::Grid right;
   AddRow(right, true);
   AddRow(right, false);
+  Ctl::Grid dhead;
+  AddCol(dhead, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+  AddCol(dhead, GridLengthHelper::Auto());
   G.diffTitle = TB(L"", 14, true);
   G.diffTitle.Margin(ThicknessHelper::FromLengths(4, 8, 0, 8));
-  Ctl::Grid::SetRow(G.diffTitle, 0);
-  right.Children().Append(G.diffTitle);
+  Ctl::Grid::SetColumn(G.diffTitle, 0);
+  dhead.Children().Append(G.diffTitle);
+  G.wsBtn = Ctl::Primitives::ToggleButton();
+  G.wsBtn.Content(IconText(L"", L"空白を無視"));
+  G.wsBtn.Click([](auto&&, auto&&) { G.diffIgnoreWs = G.wsBtn.IsChecked().Value(); if (G.lastDiff) G.lastDiff(); });
+  Ctl::Grid::SetColumn(G.wsBtn, 1);
+  dhead.Children().Append(G.wsBtn);
+  Ctl::Grid::SetRow(dhead, 0);
+  right.Children().Append(dhead);
   g_diff.Init(CompactItemStyle(0, 0));
   g_diff.make = DiffRow;
   Ctl::Grid::SetRow(g_diff.lv, 1);
@@ -991,6 +1559,22 @@ static Ctl::Grid BuildUi() {
   G.status.Margin(ThicknessHelper::FromLengths(16, 6, 16, 8));
   Ctl::Grid::SetRow(G.status, 2);
   root.Children().Append(G.status);
+
+  // ---- ショートカットと、フォルダーのドロップ
+  using winrt::Windows::System::VirtualKey;
+  using winrt::Windows::System::VirtualKeyModifiers;
+  Accel(root, VirtualKey::Enter, VirtualKeyModifiers::Control, [] { DoCommit(false); });
+  Accel(root, VirtualKey::F5, VirtualKeyModifiers::None, [] { LoadCur(true); });
+  Accel(root, VirtualKey::O, VirtualKeyModifiers::Control, [] { std::string d = PickFolder(); if (!d.empty()) AddRepo(d); });
+  Accel(root, VirtualKey::F, VirtualKeyModifiers::Control, [] {
+    uint32_t i = 0;
+    G.tabs.Items().IndexOf(G.tabs.SelectedItem(), i);
+    (i == 0 ? G.cSearch : G.hSearch).Focus(FocusState::Programmatic);
+  });
+  Accel(root, static_cast<VirtualKey>(0xBC) /*,*/, VirtualKeyModifiers::Control, [] { ShowSettings(); });
+  root.AllowDrop(true);
+  root.DragOver([](auto&&, DragEventArgs const& e) { e.AcceptedOperation(DT::DataPackageOperation::Copy); });
+  root.Drop([](auto&&, DragEventArgs const& e) { OnDrop(e); });
   return root;
 }
 
@@ -1000,22 +1584,19 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
   void OnLaunched(LaunchActivatedEventArgs const&) {
     g_trace.Mark("OnLaunched");
     Resources().MergedDictionaries().Append(Ctl::XamlControlsResources());
-    g_trace.Mark("XamlControlsResources");
     G.dq = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
 
     G.window = Window();
     G.window.Title(L"KGit");
     g_trace.Mark("Window()");
     G.window.SystemBackdrop(Media::MicaBackdrop());  // Windows 11 の Mica（半透明の素材）
-    g_trace.Mark("Mica");
     auto ui = BuildUi();
     g_trace.Mark("BuildUi");
     G.themeRoot = ui;
     ui.RequestedTheme(G.set.theme == 1 ? ElementTheme::Light : G.set.theme == 2 ? ElementTheme::Dark : ElementTheme::Default);
     ApplyCaptionTheme();
     G.window.Content(ui);
-    g_trace.Mark("Content");
-    G.window.AppWindow().Resize(Windows::Graphics::SizeInt32{G.set.winW, G.set.winH});
+    G.window.AppWindow().Resize(winrt::Windows::Graphics::SizeInt32{G.set.winW, G.set.winH});
     g_trace.Mark("before Activate");
     G.window.Activate();
     g_trace.Mark("Activate");
@@ -1023,7 +1604,7 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
       auto aw = G.window.AppWindow();
       G.set.winW = aw.Size().Width;
       G.set.winH = aw.Size().Height;
-      kg::SaveSettings(G.set);
+      kg::SaveSettings(G.set);  // 終了時だけは、書き終わるのを待つ
     });
 
     // 窓を出したあとで、リポジトリを読む（起動を待たせない）
@@ -1038,12 +1619,15 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
         if (G.set.autoMinutes > 0 && G.nextAuto && !G.autoRunning && !G.busy && GetTickCount64() >= G.nextAuto) AutoSyncNow();
       });
       G.timer.Start();
+      // テスト用：KGIT_TEST_TAB=history で、履歴タブを開いて起動する
+      wchar_t t[32];
+      if (GetEnvironmentVariableW(L"KGIT_TEST_TAB", t, 32) && wcscmp(t, L"history") == 0) G.tabs.SelectedItem(G.tabs.Items().GetAt(1));
     });
     if (auto s = _wgetenv(L"KGIT_EXIT_AFTER_SHOW"); s)
       G.dq.TryEnqueue(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low, [] { g_trace.Mark("exit"); PostQuitMessage(0); });
   }
 
-  Markup::IXamlType GetXamlType(Windows::UI::Xaml::Interop::TypeName const& t) { return provider.GetXamlType(t); }
+  Markup::IXamlType GetXamlType(winrt::Windows::UI::Xaml::Interop::TypeName const& t) { return provider.GetXamlType(t); }
   Markup::IXamlType GetXamlType(hstring const& n) { return provider.GetXamlType(n); }
   com_array<Markup::XmlnsDefinition> GetXmlnsDefinitions() { return provider.GetXmlnsDefinitions(); }
 };
