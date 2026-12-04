@@ -143,6 +143,13 @@ struct Globals {
   Ctl::TextBlock diffAdd{nullptr}, diffDel{nullptr}, counter{nullptr}, commitText{nullptr};
   std::string selHash;
   std::map<std::string, std::pair<int, int>> numstat;
+  Ctl::Grid resolver{nullptr}, dhead{nullptr}, editor{nullptr};
+  Ctl::TextBox editBox{nullptr};
+  Ctl::Button editBtn{nullptr}, saveBtn{nullptr}, closeEditBtn{nullptr};
+  bool editable = false;
+  int paneMode = 0;  // 0 差分、1 競合の解決、2 直接編集
+  std::string editEol = "\n";
+  bool editBom = false;
   std::string lastFailSig;
   int syncMode = 0;
 } G;
@@ -645,8 +652,10 @@ static void OpenGitignore() {
 }
 
 // ---------------------------------------------------------------- 差分（取得も解析も、ワーカーで）
+static void LeaveSpecial();
 static void OpenDiffWith(const std::string& title, std::function<std::vector<kgit::DiffLine>(const std::wstring&)> produce) {
   if (G.cur < 0) return;
+  LeaveSpecial();
   G.diffTitle.Text(H(title));
   int gen = G.gen;
   std::wstring path = CurW();
@@ -680,6 +689,7 @@ static void OpenDiff(const std::string& title, Cmd cmd) {
 static void OpenChangeDiff(const FileChange& f) {
   G.selPath = f.path;
   G.selHash.clear();
+  G.editable = !f.path.empty() && f.path.back() != '/';
   if (f.untracked()) OpenDiff(f.path, {"diff", "--no-index", "--no-color", "--", "NUL", f.path});
   else OpenDiff(f.path, {"diff", G.data.status.noCommits ? "--cached" : "HEAD", "--no-color", "--", f.path});
 }
@@ -687,6 +697,7 @@ static void OpenChangeDiff(const FileChange& f) {
 static void OpenCommit(const std::string& hash, const std::string& subj) {
   G.selHash = hash;
   G.selPath.clear();
+  G.editable = false;
   bool ws = G.diffIgnoreWs;
   G.lastDiff = [hash, subj] { OpenCommit(hash, subj); };
   OpenDiffWith(hash.substr(0, 7) + "  " + subj, [hash, ws](const std::wstring& p) {
@@ -811,6 +822,7 @@ static void FillChangeMenu(Ctl::MenuFlyout m, const FileChange& f) {
   }, L""));
   m.Items().Append(MenuItem(L"パスをコピー", [f] { CopyText(f.path); }, L""));
   if (!untr) m.Items().Append(MenuItem(L"このファイルの履歴を見る", [f] {
+    G.editable = false;
     OpenDiff(f.path + "（履歴）", {"log", "-p", "--follow", "-n", "30", "--no-color", "--format=%n%h  %an  %ad  %s", "--date=short", "--", f.path});
   }, L""));
   m.Items().Append(Ctl::MenuFlyoutSeparator());
@@ -1061,6 +1073,8 @@ static void SwitchTo(int i) {
   G.selPath.clear();
   G.selHash.clear();
   G.numstat.clear();
+  G.editable = false;
+  LeaveSpecial();
   g_diff.Set(0);
   G.diffTitle.Text(L"");
   G.diffAdd.Text(L"");
@@ -1650,6 +1664,426 @@ static void Accel(Ctl::Grid root, winrt::Windows::System::VirtualKey key, winrt:
   root.KeyboardAccelerators().Append(a);
 }
 
+// ---------------------------------------------------------------- ファイルの読み書きと、画面の文字との変換
+static bool ValidUtf8Bytes(const std::string& s) {
+  return s.empty() || MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.data(), (int)s.size(), nullptr, 0) > 0;
+}
+
+// 0 成功、1 読めない、2 UTF-8 ではない、3 大きすぎる
+static int ReadUtf8File(const std::wstring& path, std::string& text, bool& bom) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) return 1;
+  std::stringstream ss;
+  ss << in.rdbuf();
+  text = ss.str();
+  if (text.size() > 2u * 1024 * 1024) return 3;
+  bom = text.size() >= 3 && (uint8_t)text[0] == 0xEF && (uint8_t)text[1] == 0xBB && (uint8_t)text[2] == 0xBF;
+  if (bom) text.erase(0, 3);
+  return ValidUtf8Bytes(text) ? 0 : 2;
+}
+
+static bool WriteFileBytes(const std::wstring& path, const std::string& bytes) {
+  std::wstring tmp = path + L".kgit.tmp";
+  {
+    std::ofstream o(tmp, std::ios::binary | std::ios::trunc);
+    if (!o) return false;
+    o.write(bytes.data(), (std::streamsize)bytes.size());
+    if (!o) return false;
+  }
+  return MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
+}
+
+static std::wstring FullPath(const std::string& rel) {
+  std::wstring p = CurW() + L"\\" + W(rel);
+  for (auto& c : p) if (c == L'/') c = L'\\';
+  return p;
+}
+
+// TextBox の改行は \r。ファイルの改行（CRLF か LF）と、行き来させる
+static std::wstring ToUi(const std::string& utf8) {
+  std::wstring w = W(utf8), o;
+  o.reserve(w.size());
+  for (size_t i = 0; i < w.size(); ++i) {
+    if (w[i] == L'\r' && i + 1 < w.size() && w[i + 1] == L'\n') { o += L'\r'; ++i; }
+    else if (w[i] == L'\n') o += L'\r';
+    else o += w[i];
+  }
+  return o;
+}
+
+static std::string FromUi(const std::wstring& w, const std::string& eol, bool finalEol) {
+  std::string u = kgit::ToUtf8(w), o;
+  o.reserve(u.size() + u.size() / 20);
+  for (size_t i = 0; i < u.size(); ++i) {
+    if (u[i] == '\r' && i + 1 < u.size() && u[i + 1] == '\n') ++i;
+    if (u[i] == '\r' || u[i] == '\n') o += eol; else o += u[i];
+  }
+  if (finalEol && !o.empty() && o.compare(o.size() - eol.size(), eol.size(), eol) != 0) o += eol;
+  return o;
+}
+
+static std::string DetectEol(const std::string& t) { return t.find("\r\n") != std::string::npos ? "\r\n" : "\n"; }
+
+// ---------------------------------------------------------------- 右の欄の切り替え（差分・競合の解決・直接編集）
+static void SetPane(int mode) {
+  G.paneMode = mode;
+  bool diff = mode == 0, res = mode == 1, edit = mode == 2;
+  G.resolver.Visibility(res ? Visibility::Visible : Visibility::Collapsed);
+  G.dhead.Visibility(res ? Visibility::Collapsed : Visibility::Visible);
+  g_diff.lv.Visibility(diff ? Visibility::Visible : Visibility::Collapsed);
+  G.dEmpty.Visibility(diff && G.diffLines.empty() ? Visibility::Visible : Visibility::Collapsed);
+  G.editor.Visibility(edit ? Visibility::Visible : Visibility::Collapsed);
+  G.wsBtn.Visibility(diff ? Visibility::Visible : Visibility::Collapsed);
+  G.editBtn.Visibility(diff && G.editable ? Visibility::Visible : Visibility::Collapsed);
+  G.saveBtn.Visibility(edit ? Visibility::Visible : Visibility::Collapsed);
+  G.closeEditBtn.Visibility(edit ? Visibility::Visible : Visibility::Collapsed);
+}
+
+static void LeaveSpecial() { SetPane(0); }
+
+static void OpenEditor() {
+  if (G.cur < 0 || G.selPath.empty() || !G.editable) return;
+  std::wstring full = FullPath(G.selPath);
+  std::string rel = G.selPath;
+  int gen = G.gen;
+  auto text = std::make_shared<std::string>();
+  auto bom = std::make_shared<bool>(false);
+  auto st = std::make_shared<int>(0);
+  Bg([=] { *st = ReadUtf8File(full, *text, *bom); },
+     [=] {
+       if (gen != G.gen || rel != G.selPath) return;
+       if (*st == 1) { SetStatus("ファイルを読めませんでした", true); return; }
+       if (*st == 2) { Message("直接編集できません", "このファイルは UTF-8 ではありません。先に「文字コード・改行をそろえる」で、UTF-8 に変換してください。"); return; }
+       if (*st == 3) { Message("直接編集できません", "ファイルが大きすぎます（2MB まで）。エディターで開いてください。"); return; }
+       G.editEol = DetectEol(*text);
+       G.editBom = *bom;
+       G.diffTitle.Text(H(rel + "（編集中）"));
+       G.diffAdd.Text(L"");
+       G.diffDel.Text(L"");
+       SetPane(2);
+       G.editBox.Text(ToUi(*text));
+       G.editBox.Focus(FocusState::Programmatic);
+     });
+}
+
+static void SaveEditor() {
+  if (G.paneMode != 2 || G.selPath.empty()) return;
+  std::wstring full = FullPath(G.selPath);
+  std::string bytes = FromUi(std::wstring(G.editBox.Text()), G.editEol, true);
+  if (G.editBom) bytes = "\xEF\xBB\xBF" + bytes;
+  int gen = G.gen;
+  auto ok = std::make_shared<bool>(false);
+  Bg([=] { *ok = WriteFileBytes(full, bytes); },
+     [=] {
+       if (!*ok) { Message("保存できませんでした", "ファイルを書き込めませんでした。別のアプリで開いていないか確かめてください。"); return; }
+       SetStatus("保存しました");
+       if (gen != G.gen) return;
+       if (G.lastDiff) G.lastDiff(); else LeaveSpecial();
+       LoadCur(true);
+     });
+}
+
+// ---------------------------------------------------------------- 競合の解決エディター
+struct MSeg {
+  bool conflict = false;
+  std::string text;                  // 競合のない部分
+  std::string ours, theirs, base;    // 競合の、手元・相手・共通の祖先（diff3 のとき）
+  std::string oursLabel, theirsLabel;
+  int choice = 0;                    // 0 未解決、1 手元、2 相手、3 手元→相手、4 相手→手元、5 手で編集
+  std::string result;
+};
+
+static std::vector<std::string> LinesKeep(const std::string& s) {
+  std::vector<std::string> v;
+  size_t p = 0;
+  while (p < s.size()) {
+    size_t e = s.find('\n', p);
+    if (e == std::string::npos) { v.push_back(s.substr(p)); break; }
+    v.push_back(s.substr(p, e - p + 1));
+    p = e + 1;
+  }
+  return v;
+}
+
+static std::string StripEol(std::string l) {
+  while (!l.empty() && (l.back() == '\n' || l.back() == '\r')) l.pop_back();
+  return l;
+}
+
+// 競合マーカー（<<<<<<< ======= >>>>>>>）を、ブロックに分ける。壊れていたり、競合がなければ false
+static bool ParseConflicts(const std::string& text, std::vector<MSeg>& out) {
+  int state = 0, n = 0;  // 0 普通、1 手元、2 祖先、3 相手
+  std::string normal;
+  MSeg cf;
+  for (const auto& line : LinesKeep(text)) {
+    std::string t = StripEol(line);
+    if (state == 0) {
+      if (t.rfind("<<<<<<<", 0) == 0) {
+        if (!normal.empty()) { MSeg s; s.text = normal; out.push_back(s); normal.clear(); }
+        cf = MSeg();
+        cf.conflict = true;
+        cf.oursLabel = kgit::Trim(t.substr(7));
+        state = 1;
+      } else normal += line;
+    } else if (state == 1 || state == 2) {
+      if (state == 1 && t.rfind("|||||||", 0) == 0) state = 2;
+      else if (t == "=======") state = 3;
+      else (state == 1 ? cf.ours : cf.base) += line;
+    } else {
+      if (t.rfind(">>>>>>>", 0) == 0) { cf.theirsLabel = kgit::Trim(t.substr(7)); out.push_back(cf); ++n; state = 0; }
+      else cf.theirs += line;
+    }
+  }
+  if (state != 0) return false;
+  if (!normal.empty()) { MSeg s; s.text = normal; out.push_back(s); }
+  return n > 0;
+}
+
+static Ctl::TextBlock Mono(const std::wstring& t, double size = 12.5) {
+  Ctl::TextBlock b;
+  b.Text(t);
+  b.FontFamily(Media::FontFamily(L"Consolas"));
+  b.FontSize(size);
+  b.TextWrapping(TextWrapping::Wrap);
+  b.IsTextSelectionEnabled(true);
+  return b;
+}
+
+// 競合のない部分は、競合のすぐ近くの数行だけ見せる（残りは「⋯ n 行」）
+static UIElement ContextView(const std::string& text, bool first, bool last) {
+  auto lines = LinesKeep(text);
+  const size_t keep = 3;
+  std::wstring out;
+  auto add = [&](size_t a, size_t b) { for (size_t i = a; i < b; ++i) out += W(StripEol(lines[i])) + L"\r"; };
+  if (first && last) add(0, lines.size());
+  else if (first) { if (lines.size() > keep) { out += L"⋯ " + std::to_wstring(lines.size() - keep) + L" 行\r"; add(lines.size() - keep, lines.size()); } else add(0, lines.size()); }
+  else if (last) { add(0, std::min(keep, lines.size())); if (lines.size() > keep) out += L"⋯ " + std::to_wstring(lines.size() - keep) + L" 行\r"; }
+  else if (lines.size() > keep * 2) { add(0, keep); out += L"⋯ " + std::to_wstring(lines.size() - keep * 2) + L" 行\r"; add(lines.size() - keep, lines.size()); }
+  else add(0, lines.size());
+  if (!out.empty()) out.pop_back();
+  auto t = Mono(out, 12);
+  t.Opacity(0.55);
+  t.IsTextSelectionEnabled(false);
+  t.Margin(ThicknessHelper::FromLengths(8, 0, 8, 0));
+  return t;
+}
+
+static UIElement SidePanel(const std::wstring& label, const std::string& text, uint8_t r, uint8_t g, uint8_t b) {
+  Ctl::Border bd;
+  bd.CornerRadius(CornerRadiusHelper::FromUniformRadius(6));
+  bd.Padding(ThicknessHelper::FromLengths(10, 8, 10, 8));
+  bd.Background(Argb(34, r, g, b));
+  bd.BorderBrush(Argb(120, r, g, b));
+  bd.BorderThickness(ThicknessHelper::FromLengths(3, 0, 0, 0));
+  Ctl::StackPanel sp;
+  sp.Spacing(4);
+  auto h = TB(label, 12, true);
+  h.Foreground(Argb(255, r, g, b));
+  sp.Children().Append(h);
+  std::wstring ui = ToUi(text);
+  if (!ui.empty() && ui.back() == L'\r') ui.pop_back();
+  auto body = Mono(ui.empty() ? L"（空）" : ui);
+  if (ui.empty()) body.Opacity(0.5);
+  sp.Children().Append(body);
+  bd.Child(sp);
+  return bd;
+}
+
+static void OpenResolver(const FileChange& f) {
+  if (G.cur < 0) return;
+  G.selPath = f.path;
+  G.selHash.clear();
+  G.editable = false;
+  int gen = G.gen;
+  std::wstring full = FullPath(f.path);
+  std::string rel = f.path;
+  auto text = std::make_shared<std::string>();
+  auto bom = std::make_shared<bool>(false);
+  auto st = std::make_shared<int>(0);
+  auto segs = std::make_shared<std::vector<MSeg>>();
+  Bg([=] {
+       *st = ReadUtf8File(full, *text, *bom);
+       if (*st == 0 && !ParseConflicts(*text, *segs)) *st = 4;
+     },
+     [=] {
+       if (gen != G.gen || rel != G.selPath) return;
+       if (*st != 0) {
+         SetStatus(*st == 4 ? "この競合は、マーカーがありません（削除と変更の食い違いなど）。右クリックで、手元か相手を選んでください" :
+                              "この競合は、画面では解決できません（UTF-8 ではないか、大きすぎます）。右クリックで、手元か相手を選んでください", true);
+         OpenChangeDiff(f);
+         return;
+       }
+       std::string eol = DetectEol(*text);
+       bool hasBom = *bom;
+       int total = 0;
+       for (const auto& s : *segs) if (s.conflict) ++total;
+
+       auto res = G.resolver;
+       res.Children().Clear();
+       res.RowDefinitions().Clear();
+       AddRow(res, true);
+       AddRow(res, false);
+       AddRow(res, true);
+
+       // 見出し
+       Ctl::StackPanel head;
+       head.Margin(ThicknessHelper::FromLengths(8, 8, 8, 8));
+       head.Spacing(2);
+       head.Children().Append(TB(W(rel) + L"　競合 " + std::to_wstring(total) + L" 件", 15, true));
+       auto hint = TB(L"左（手元）と右（相手）を見比べて、採用するボタンを押してください。「結果」の欄は、直接書き換えられます。", 12, false, 0.65);
+       hint.TextWrapping(TextWrapping::Wrap);
+       hint.TextTrimming(TextTrimming::None);
+       head.Children().Append(hint);
+       Ctl::Grid::SetRow(head, 0);
+       res.Children().Append(head);
+
+       // 下の帯（未解決の数と、まとめての操作、保存）
+       Ctl::Grid foot;
+       foot.Margin(ThicknessHelper::FromLengths(8, 8, 8, 8));
+       foot.ColumnSpacing(8);
+       AddCol(foot, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+       AddCol(foot, GridLengthHelper::Auto());
+       Ctl::TextBlock info = TB(L"", 13, true);
+       Ctl::Grid::SetColumn(info, 0);
+       foot.Children().Append(info);
+       Ctl::StackPanel fb;
+       fb.Orientation(Ctl::Orientation::Horizontal);
+       fb.Spacing(8);
+       Ctl::Button allOurs, allTheirs, cancel, save;
+       allOurs.Content(IconText(L"\uE73E", L"すべて手元"));
+       allTheirs.Content(IconText(L"\uE73E", L"すべて相手"));
+       cancel.Content(IconText(L"\uE711", L"あとにする"));
+       save.Content(IconText(L"\uE74E", L"保存して解決済みにする"));
+       if (auto sty = ResStyle(L"AccentButtonStyle")) save.Style(sty);
+       fb.Children().Append(allOurs);
+       fb.Children().Append(allTheirs);
+       fb.Children().Append(cancel);
+       fb.Children().Append(save);
+       Ctl::Grid::SetColumn(fb, 1);
+       foot.Children().Append(fb);
+       Ctl::Grid::SetRow(foot, 2);
+       res.Children().Append(foot);
+
+       auto refreshFoot = std::make_shared<std::function<void()>>();
+       *refreshFoot = [=] {
+         int un = 0;
+         for (const auto& s : *segs) if (s.conflict && s.choice == 0) ++un;
+         info.Text(un ? L"未解決 " + std::to_wstring(un) + L" 件" : L"すべて解決しました");
+         save.IsEnabled(un == 0);
+       };
+       auto setters = std::make_shared<std::vector<std::function<void(int)>>>();
+
+       // 本体（ブロックを順に並べる）
+       Ctl::StackPanel list;
+       list.Spacing(10);
+       list.Margin(ThicknessHelper::FromLengths(8, 0, 8, 0));
+       int ci = 0;
+       for (size_t k = 0; k < segs->size(); ++k) {
+         const MSeg& sg = (*segs)[k];
+         if (!sg.conflict) { list.Children().Append(ContextView(sg.text, k == 0, k + 1 == segs->size())); continue; }
+         ++ci;
+         Ctl::StackPanel blk;
+         blk.Spacing(8);
+         Ctl::Grid hd;
+         AddCol(hd, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+         AddCol(hd, GridLengthHelper::Auto());
+         auto title = TB(L"競合 " + std::to_wstring(ci) + L" / " + std::to_wstring(total), 14, true);
+         auto state = TB(L"未解決", 12, true);
+         state.Foreground(Argb(255, 232, 160, 40));
+         Ctl::Grid::SetColumn(state, 1);
+         hd.Children().Append(title);
+         hd.Children().Append(state);
+         blk.Children().Append(hd);
+         Ctl::Grid two;
+         two.ColumnSpacing(8);
+         AddCol(two, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+         AddCol(two, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+         auto left = SidePanel(L"手元（ours）" + (sg.oursLabel.empty() ? std::wstring() : L"  " + W(sg.oursLabel)), sg.ours, 60, 190, 100);
+         auto right = SidePanel(L"相手（theirs）" + (sg.theirsLabel.empty() ? std::wstring() : L"  " + W(sg.theirsLabel)), sg.theirs, 76, 139, 245);
+         Ctl::Grid::SetColumn(left.as<FrameworkElement>(), 0);
+         Ctl::Grid::SetColumn(right.as<FrameworkElement>(), 1);
+         two.Children().Append(left);
+         two.Children().Append(right);
+         blk.Children().Append(two);
+
+         Ctl::TextBox box;
+         box.Header(box_value(L"結果（直接書き換えられます）"));
+         box.PlaceholderText(L"上のボタンで選ぶか、ここに直接書いてください");
+         box.AcceptsReturn(true);
+         box.TextWrapping(TextWrapping::NoWrap);
+         box.FontFamily(Media::FontFamily(L"Consolas"));
+         box.FontSize(12.5);
+         box.MinHeight(56);
+         box.MaxHeight(260);
+         box.IsSpellCheckEnabled(false);
+         Ctl::ScrollViewer::SetHorizontalScrollBarVisibility(box, Ctl::ScrollBarVisibility::Auto);
+         Ctl::ScrollViewer::SetVerticalScrollBarVisibility(box, Ctl::ScrollBarVisibility::Auto);
+         auto prog = std::make_shared<bool>(false);
+         auto apply = [=](int ch) {
+           MSeg& s = (*segs)[k];
+           s.choice = ch;
+           s.result = ch == 1 ? s.ours : ch == 2 ? s.theirs : ch == 3 ? s.ours + s.theirs : s.theirs + s.ours;
+           *prog = true;
+           std::wstring ui = ToUi(s.result);
+           if (!ui.empty() && ui.back() == L'\r') ui.pop_back();
+           box.Text(ui);
+           *prog = false;
+           static const wchar_t* names[] = {L"未解決", L"手元を採用", L"相手を採用", L"両方（手元 → 相手）", L"両方（相手 → 手元）", L"手で編集"};
+           state.Text(names[ch]);
+           state.Foreground(Argb(255, 60, 190, 100));
+           (*refreshFoot)();
+         };
+         box.TextChanged([=](auto&&, auto&&) {
+           if (*prog) return;
+           MSeg& s = (*segs)[k];
+           s.choice = 5;
+           s.result = FromUi(std::wstring(box.Text()), eol, true);
+           state.Text(L"手で編集");
+           state.Foreground(Argb(255, 60, 190, 100));
+           (*refreshFoot)();
+         });
+         setters->push_back(apply);
+
+         Ctl::StackPanel btns;
+         btns.Orientation(Ctl::Orientation::Horizontal);
+         btns.Spacing(8);
+         const wchar_t* labels[4] = {L"手元を採用", L"相手を採用", L"両方（手元 → 相手）", L"両方（相手 → 手元）"};
+         for (int c = 0; c < 4; ++c) {
+           Ctl::Button b;
+           b.Content(box_value(labels[c]));
+           b.Click([apply, c](auto&&, auto&&) { apply(c + 1); });
+           btns.Children().Append(b);
+         }
+         blk.Children().Append(btns);
+         blk.Children().Append(box);
+         list.Children().Append(Card(blk));
+       }
+       Ctl::ScrollViewer sv;
+       sv.Content(list);
+       Ctl::Grid::SetRow(sv, 1);
+       res.Children().Append(sv);
+
+       allOurs.Click([=](auto&&, auto&&) { for (auto& fn : *setters) fn(1); });
+       allTheirs.Click([=](auto&&, auto&&) { for (auto& fn : *setters) fn(2); });
+       cancel.Click([](auto&&, auto&&) { LeaveSpecial(); });
+       save.Click([=](auto&&, auto&&) {
+         std::string out;
+         for (const auto& s : *segs) out += s.conflict ? s.result : s.text;
+         if (hasBom) out = "\xEF\xBB\xBF" + out;
+         auto ok = std::make_shared<bool>(false);
+         Bg([=] { *ok = WriteFileBytes(full, out); },
+            [=] {
+              if (!*ok) { Message("保存できませんでした", "ファイルを書き込めませんでした。別のアプリで開いていないか確かめてください。"); return; }
+              LeaveSpecial();
+              G.selPath.clear();
+              RunOp("解決済みにする", {{"add", "--", rel}});
+            });
+       });
+       (*refreshFoot)();
+       SetPane(1);
+     });
+}
+
 static Ctl::Grid BuildUi() {
   Ctl::Grid root;
   G.root = root;
@@ -1759,7 +2193,11 @@ static Ctl::Grid BuildUi() {
 
   g_changes.Init(CompactItemStyle(38, 8), true);
   g_changes.make = ChangeRow;
-  g_changes.onSelect = [](int i) { if (i < (int)G.cIdx.size()) OpenChangeDiff(G.data.status.files[(size_t)G.cIdx[(size_t)i]]); };
+  g_changes.onSelect = [](int i) {
+    if (i >= (int)G.cIdx.size()) return;
+    const auto& f = G.data.status.files[(size_t)G.cIdx[(size_t)i]];
+    if (f.conflicted) OpenResolver(f); else OpenChangeDiff(f);
+  };
   g_history.Init(CompactItemStyle(40, 4), true);
   g_history.make = HistoryRow;
   g_history.onSelect = [](int i) {
@@ -1943,8 +2381,30 @@ static Ctl::Grid BuildUi() {
   G.wsBtn = Ctl::Primitives::ToggleButton();
   G.wsBtn.Content(IconText(L"", L"空白を無視"));
   G.wsBtn.Click([](auto&&, auto&&) { G.diffIgnoreWs = G.wsBtn.IsChecked().Value(); if (G.lastDiff) G.lastDiff(); });
-  Ctl::Grid::SetColumn(G.wsBtn, 1);
-  dhead.Children().Append(G.wsBtn);
+  G.dhead = dhead;
+  G.editBtn = Ctl::Button();
+  G.editBtn.Content(IconText(L"\uE70F", L"編集"));
+  Ctl::ToolTipService::SetToolTip(G.editBtn, box_value(L"このファイルを、ここで直接書き換えます"));
+  G.editBtn.Visibility(Visibility::Collapsed);
+  G.editBtn.Click([](auto&&, auto&&) { OpenEditor(); });
+  G.saveBtn = Ctl::Button();
+  G.saveBtn.Content(IconText(L"\uE74E", L"保存（Ctrl+S）"));
+  if (auto st = ResStyle(L"AccentButtonStyle")) G.saveBtn.Style(st);
+  G.saveBtn.Visibility(Visibility::Collapsed);
+  G.saveBtn.Click([](auto&&, auto&&) { SaveEditor(); });
+  G.closeEditBtn = Ctl::Button();
+  G.closeEditBtn.Content(IconText(L"\uE711", L"編集をやめる"));
+  G.closeEditBtn.Visibility(Visibility::Collapsed);
+  G.closeEditBtn.Click([](auto&&, auto&&) { if (G.lastDiff) G.lastDiff(); else LeaveSpecial(); });
+  Ctl::StackPanel dbtns;
+  dbtns.Orientation(Ctl::Orientation::Horizontal);
+  dbtns.Spacing(8);
+  dbtns.Children().Append(G.editBtn);
+  dbtns.Children().Append(G.saveBtn);
+  dbtns.Children().Append(G.closeEditBtn);
+  dbtns.Children().Append(G.wsBtn);
+  Ctl::Grid::SetColumn(dbtns, 1);
+  dhead.Children().Append(dbtns);
   Ctl::Grid::SetRow(dhead, 0);
   right.Children().Append(dhead);
   g_diff.Init(CompactItemStyle(0, 0));
@@ -1953,6 +2413,26 @@ static Ctl::Grid BuildUi() {
   right.Children().Append(g_diff.lv);
   Ctl::Grid::SetRow(G.dEmpty, 1);
   right.Children().Append(G.dEmpty);
+  // 直接編集（差分の代わりに、ファイルの中身を書き換える）
+  G.editor = Ctl::Grid();
+  G.editBox = Ctl::TextBox();
+  G.editBox.AcceptsReturn(true);
+  G.editBox.TextWrapping(TextWrapping::NoWrap);
+  G.editBox.FontFamily(Media::FontFamily(L"Consolas"));
+  G.editBox.FontSize(13);
+  G.editBox.IsSpellCheckEnabled(false);
+  Ctl::ScrollViewer::SetHorizontalScrollBarVisibility(G.editBox, Ctl::ScrollBarVisibility::Auto);
+  Ctl::ScrollViewer::SetVerticalScrollBarVisibility(G.editBox, Ctl::ScrollBarVisibility::Auto);
+  G.editor.Children().Append(G.editBox);
+  G.editor.Visibility(Visibility::Collapsed);
+  Ctl::Grid::SetRow(G.editor, 1);
+  right.Children().Append(G.editor);
+  // 競合の解決（差分と編集の欄ぜんぶに重ねる）
+  G.resolver = Ctl::Grid();
+  G.resolver.Visibility(Visibility::Collapsed);
+  Ctl::Grid::SetRow(G.resolver, 0);
+  Ctl::Grid::SetRowSpan(G.resolver, 2);
+  right.Children().Append(G.resolver);
   auto rightCard = Card(right);
   Ctl::Grid::SetColumn(rightCard, 2);
   body.Children().Append(rightCard);
@@ -1979,6 +2459,7 @@ static Ctl::Grid BuildUi() {
   using winrt::Windows::System::VirtualKeyModifiers;
   Accel(root, VirtualKey::Enter, VirtualKeyModifiers::Control, [] { DoCommit(false); });
   Accel(root, VirtualKey::F5, VirtualKeyModifiers::None, [] { LoadCur(true); });
+  Accel(root, VirtualKey::S, VirtualKeyModifiers::Control, [] { if (G.paneMode == 2) SaveEditor(); });
   Accel(root, VirtualKey::O, VirtualKeyModifiers::Control, [] { std::string d = PickFolder(); if (!d.empty()) AddRepo(d); });
   Accel(root, VirtualKey::F, VirtualKeyModifiers::Control, [] {
     uint32_t i = 0;
