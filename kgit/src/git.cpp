@@ -398,7 +398,7 @@ void LoadRepo(const std::wstring& path, int nCommits, bool full, RepoData& d) {
   th.emplace_back([&] { rd = RunGit(path, {"rev-parse", "--absolute-git-dir"}); });
   if (full) {
     th.emplace_back([&, nCommits] {
-      rl = RunGit(path, {"log", "--all", "--topo-order", "-n", std::to_string(nCommits),
+      rl = RunGit(path, {"log", "--exclude=refs/stash", "--all", "--topo-order", "-n", std::to_string(nCommits),
                          "--format=%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s%x1e"});
     });
     th.emplace_back([&] {

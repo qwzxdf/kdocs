@@ -6,10 +6,10 @@ $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot\..
 
 if (-not $SkipBuild) {
-  & "$PWD\build.ps1"
+  & "$PWD\winui\build.ps1"
   if ($LASTEXITCODE -ne 0) { throw "build failed" }
 }
-if (-not (Test-Path "build\default\kgit.exe")) { throw "build\default\kgit.exe not found" }
+if (-not (Test-Path "winui\build\kgit_winui.exe")) { throw "winui\build\kgit_winui.exe not found" }
 
 $candidates = @(
   "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",

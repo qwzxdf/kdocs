@@ -3,10 +3,12 @@
   #define AppVersion "0.1.0"
 #endif
 #ifndef SourceExe
-  #define SourceExe "..\build\default\kgit.exe"
+  #define SourceExe "..\winui\build\kgit_winui.exe"
 #endif
 #define AppName "KGit"
 #define AppExe "kgit.exe"
+#define BootDll "..\winui\build\Microsoft.WindowsAppRuntime.Bootstrap.dll"
+#define Msix "..\winui\deps\pkgs\microsoft.windowsappsdk.runtime\1.8.260921001\tools\MSIX\win10-x64"
 
 [Setup]
 AppId={{B7C3E2A1-5D4F-4C8B-A6E9-1F0D2B93C7E4}
@@ -40,7 +42,11 @@ Name: "startup"; Description: "PC の起動時に、KGit を自動で起動す�
 Name: "desktopicon"; Description: "デスクトップにショートカットを作る"; GroupDescription: "ショートカット:"; Flags: unchecked
 
 [Files]
-Source: "{#SourceExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "install_runtime.ps1"; DestDir: "{tmp}\war"; DestName: "install.ps1"; Flags: deleteafterinstall
+Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "{#AppExe}"; Flags: ignoreversion
+Source: "{#BootDll}"; DestDir: "{app}"; Flags: ignoreversion
+; Windows App Runtime 1.8（WinUI 3 の実行に必要）。入っていなければ、ユーザー単位で入れる
+Source: "{#Msix}\*.msix"; DestDir: "{tmp}\war"; Flags: deleteafterinstall
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -53,4 +59,5 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "KGit"; Flags: deletevalue; Tasks: not startup
 
 [Run]
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{tmp}\war\install.ps1"""; StatusMsg: "Windows App Runtime を確認しています..."; Flags: runhidden waituntilterminated
 Filename: "{app}\{#AppExe}"; Description: "KGit を起動する"; Flags: nowait postinstall skipifsilent
