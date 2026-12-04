@@ -1,4 +1,4 @@
-"""KGit のアイコン（src/kgit.ico）を作る。ブランチの分かれ目（線と 3 つの丸）を 青から紫の面に描く。
+"""KGit のアイコン（src/kgit.ico）を作る。K の形のブランチ（縦の線と 右上・右下に分かれる枝と 4 つの丸）を 青から紫の面に描く。
 
 使い方: python -I tools/make_icon.py
 """
@@ -62,13 +62,15 @@ def draw(s: int) -> Image.Image:
                 x, y = x0 + (x1 - x0) * i / m, y0 + (y1 - y0) * i / m
                 d.ellipse((x - w / 2, y - w / 2, x + w / 2, y + w / 2), fill=white)
 
-    a, b, c = (0.33, 0.22), (0.33, 0.78), (0.69, 0.33)
-    stroke([a, b])                                                  # 本流（縦の線）
-    stroke(bezier((0.33, 0.66), (0.33, 0.47), (0.69, 0.52), c, steps=60))    # 本流から 分かれる枝
+    a, b = (0.33, 0.22), (0.33, 0.78)
+    c, c2 = (0.69, 0.27), (0.69, 0.73)  # 右上と 右下の枝の先（K の腕）
+    stroke([a, b])                                                          # 本流（縦の線）
+    stroke(bezier((0.33, 0.53), (0.37, 0.42), (0.55, 0.36), c, steps=60))   # 右上へ 分かれる枝
+    stroke(bezier((0.33, 0.47), (0.37, 0.58), (0.55, 0.64), c2, steps=60))  # 右下へ 分かれる枝
     R, r = n * 0.108, n * 0.052
     holes = Image.new("L", (n, n), 0)
     hd = ImageDraw.Draw(holes)
-    for q in (a, b, c):
+    for q in (a, b, c, c2):
         x, y = P(*q)
         d.ellipse((x - R, y - R, x + R, y + R), fill=white)
         hd.ellipse((x - r, y - r, x + r, y + r), fill=255)
