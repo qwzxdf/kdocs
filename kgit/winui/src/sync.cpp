@@ -1,4 +1,4 @@
-#include "sync.h"
+﻿#include "sync.h"
 
 #include <windows.h>
 #include <shellapi.h>
@@ -35,6 +35,11 @@ SyncOutcome SyncRepo(const std::string& repoPath, int attempts, bool pull) {
   LoadRepo(path, 0, false, d);
   const RepoStatus& st = d.status;
   o.behind = st.behind;
+  if (d.ok && st.behind > 0 && !st.upstream.empty()) {  // 取り込む前に 何が来るのかを 控える
+    o.tip = Trim(RunGit(path, {"rev-parse", "--short=12", "@{u}"}).out);
+    auto lg = RunGit(path, {"log", "-n", "5", "--format=%an: %s", "HEAD..@{u}"});
+    o.commits = Trim(lg.out);
+  }
   if (!d.ok) { o.line = name + ": リポジトリを開けませんでした"; o.failed = true; }
   else if (!pull) o.line = name + (st.behind > 0 ? ": " + std::to_string(st.behind) + " 件の新しい変更があります" : ": 最新です");
   else if (st.InTrouble()) o.line = name + ": 作業の途中なので Fetch だけにしました";

@@ -3001,6 +3001,161 @@ static void Toast(Ctl::InfoBarSeverity sev, const std::string& title, const std:
   while (G.toasts.Children().Size() > 5) G.toasts.Children().RemoveAt(0);
 }
 
+// ---------------------------------------------------------------- 通知センター（だれかの Push を ためておく）
+struct Note {
+  long long time = 0;
+  std::string repoPath, tip, text;  // tip: 通知した時点の 相手側の先頭コミット（同じ内容を 2 回 通知しない）
+  bool read = false;
+};
+static std::vector<Note> g_notes;
+static Ctl::Grid g_bell{nullptr};
+static Ctl::Border g_bellBadge{nullptr};
+static Ctl::TextBlock g_bellCount{nullptr};
+
+static std::wstring NotesPath() { return kg::DataDir() + L"\\notifications.txt"; }
+
+static void SaveNotes() {
+  std::ofstream f(NotesPath(), std::ios::binary | std::ios::trunc);
+  for (const auto& n : g_notes) {
+    std::string t = n.text;
+    for (auto& c : t) if (c == '\n') c = '\x1e';
+    f << n.time << '\x1f' << n.repoPath << '\x1f' << n.tip << '\x1f' << (n.read ? 1 : 0) << '\x1f' << t << '\n';
+  }
+}
+
+static void LoadNotes() {
+  std::ifstream f(NotesPath(), std::ios::binary);
+  std::string line;
+  while (std::getline(f, line)) {
+    std::vector<std::string> v;
+    for (size_t a = 0;;) {
+      size_t b = line.find('\x1f', a);
+      v.push_back(line.substr(a, b == std::string::npos ? std::string::npos : b - a));
+      if (b == std::string::npos) break;
+      a = b + 1;
+    }
+    if (v.size() < 5) continue;
+    Note n;
+    n.time = atoll(v[0].c_str());
+    n.repoPath = v[1];
+    n.tip = v[2];
+    n.read = v[3] == "1";
+    n.text = v[4];
+    for (auto& c : n.text) if (c == '\x1e') c = '\n';
+    g_notes.push_back(std::move(n));
+  }
+}
+
+static void UpdateBell() {
+  if (!g_bell) return;
+  int unread = 0;
+  for (const auto& n : g_notes) if (!n.read) ++unread;
+  g_bellBadge.Visibility(unread ? Visibility::Visible : Visibility::Collapsed);
+  g_bellCount.Text(unread > 99 ? L"99+" : std::to_wstring(unread));
+}
+
+static void AddNote(const std::string& repoPath, const std::string& tip, const std::string& text) {
+  for (const auto& n : g_notes) if (n.repoPath == repoPath && n.tip == tip && !tip.empty()) return;  // もう通知した
+  Note n;
+  n.time = (long long)time(nullptr);
+  n.repoPath = repoPath;
+  n.tip = tip;
+  n.text = text;
+  g_notes.insert(g_notes.begin(), std::move(n));
+  if (g_notes.size() > 100) g_notes.resize(100);
+  SaveNotes();
+  UpdateBell();
+}
+
+static void ShowNotes() {
+  Ctl::Flyout f;
+  f.Placement(Ctl::Primitives::FlyoutPlacementMode::BottomEdgeAlignedRight);
+  Ctl::Grid root;
+  root.Width(380);
+  root.RowSpacing(8);
+  AddRow(root, true);
+  AddRow(root, false);
+  Ctl::Grid top;
+  AddCol(top, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+  AddCol(top, GridLengthHelper::Auto());
+  top.Children().Append(TB(L"通知", 16, true));
+  Ctl::StackPanel btns;
+  btns.Orientation(Ctl::Orientation::Horizontal);
+  btns.Spacing(6);
+  Ctl::HyperlinkButton allRead, clear;
+  allRead.Content(box_value(L"すべて既読"));
+  clear.Content(box_value(L"消去"));
+  btns.Children().Append(allRead);
+  btns.Children().Append(clear);
+  Ctl::Grid::SetColumn(btns, 1);
+  top.Children().Append(btns);
+  root.Children().Append(top);
+  Ctl::ScrollViewer sv;
+  sv.MaxHeight(460);
+  Ctl::StackPanel list;
+  list.Spacing(6);
+  sv.Content(list);
+  Ctl::Grid::SetRow(sv, 1);
+  root.Children().Append(sv);
+  auto build = std::make_shared<std::function<void()>>();
+  *build = [f, list, build] {
+    list.Children().Clear();
+    if (g_notes.empty()) { list.Children().Append(TB(L"通知はありません。だれかが Push すると ここにたまります", 12, false, 0.6)); return; }
+    for (size_t i = 0; i < g_notes.size(); ++i) {
+      const Note& n = g_notes[i];
+      Ctl::Button b;
+      b.HorizontalAlignment(HorizontalAlignment::Stretch);
+      b.HorizontalContentAlignment(HorizontalAlignment::Left);
+      b.Padding(ThicknessHelper::FromLengths(10, 8, 10, 8));
+      b.Background(Argb(n.read ? 0 : 36, 76, 139, 245));
+      Ctl::StackPanel sp;
+      sp.Spacing(2);
+      Ctl::StackPanel hd;
+      hd.Orientation(Ctl::Orientation::Horizontal);
+      hd.Spacing(8);
+      if (!n.read) {
+        Ctl::Border dot;
+        dot.Width(8);
+        dot.Height(8);
+        dot.CornerRadius(CornerRadiusHelper::FromUniformRadius(4));
+        dot.Background(Argb(255, 76, 139, 245));
+        dot.VerticalAlignment(VerticalAlignment::Center);
+        hd.Children().Append(dot);
+      }
+      hd.Children().Append(TB(W(kg::BaseName(n.repoPath)), 14, true));
+      hd.Children().Append(TB(W(kgit::FormatRelTime(n.time)), 11, false, 0.55));
+      sp.Children().Append(hd);
+      auto t = TB(W(n.text), 12, false, 0.8);
+      t.TextWrapping(TextWrapping::Wrap);
+      t.TextTrimming(TextTrimming::None);
+      t.MaxWidth(330);
+      sp.Children().Append(t);
+      b.Content(sp);
+      std::string path = n.repoPath;
+      b.Click([f, path, i](auto&&, auto&&) {
+        if (i < g_notes.size()) g_notes[i].read = true;
+        SaveNotes();
+        UpdateBell();
+        f.Hide();
+        for (size_t k = 0; k < G.set.repos.size(); ++k)
+          if (G.set.repos[k].path == path) {
+            if ((int)k != G.cur) SwitchTo((int)k);
+            G.tabs.SelectedItem(G.tabs.Items().GetAt(1));  // 履歴を開く
+            break;
+          }
+      });
+      list.Children().Append(b);
+    }
+  };
+  (*build)();
+  allRead.Click([build](auto&&, auto&&) { for (auto& n : g_notes) n.read = true; SaveNotes(); UpdateBell(); (*build)(); });
+  clear.Click([build](auto&&, auto&&) { g_notes.clear(); SaveNotes(); UpdateBell(); (*build)(); });
+  f.Content(root);
+  Ctl::Primitives::FlyoutShowOptions o;
+  o.Placement(Ctl::Primitives::FlyoutPlacementMode::BottomEdgeAlignedRight);
+  f.ShowAt(g_bell, o);
+}
+
 // ---------------------------------------------------------------- 自動 Fetch / Pull
 static void ResetAutoTimer() {
   G.nextAuto = G.set.autoMinutes > 0 ? GetTickCount64() + (ULONGLONG)G.set.autoMinutes * 60000ULL : 0;
@@ -3036,7 +3191,12 @@ static void AutoSyncNow() {
        std::string failSig;
        for (const auto& o : *res) {
          if (o.failed) failSig += o.path + "|";
-         else if (o.behind > 0 || o.updated) Toast(o.updated ? Ctl::InfoBarSeverity::Success : Ctl::InfoBarSeverity::Informational, kg::BaseName(o.path), o.line, o.path);
+         else if (o.behind > 0 || o.updated) {
+           Toast(o.updated ? Ctl::InfoBarSeverity::Success : Ctl::InfoBarSeverity::Informational, kg::BaseName(o.path), o.line, o.path);
+           std::string txt = o.line.rfind(kg::BaseName(o.path) + ": ", 0) == 0 ? o.line.substr(kg::BaseName(o.path).size() + 2) : o.line;
+           if (!o.commits.empty()) txt += "\n" + o.commits;
+           AddNote(o.path, o.tip, txt);
+         }
        }
        if (!failSig.empty() && failSig != G.lastFailSig) {
          for (const auto& o : *res) if (o.failed) Toast(Ctl::InfoBarSeverity::Error, kg::BaseName(o.path), o.line, o.path);
@@ -3645,6 +3805,7 @@ static Ctl::Grid BuildUi() {
   AddCol(bar, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
   AddCol(bar, GridLengthHelper::Auto());
   AddCol(bar, GridLengthHelper::Auto());
+  AddCol(bar, GridLengthHelper::Auto());
   G.repoBtn = Ctl::DropDownButton();
   G.repoBtn.MinWidth(200);
   G.repoBtn.Content(TwoLine(L"\uE8F1", L"リポジトリ", L"選んでください"));
@@ -3689,11 +3850,37 @@ static Ctl::Grid BuildUi() {
   Ctl::ToolTipService::SetToolTip(G.moreBtn, box_value(L"そのほかの操作（スタッシュ Web で開く ログなど）"));
   Ctl::Grid::SetColumn(G.moreBtn, 4);
   bar.Children().Append(G.moreBtn);
+  // 通知（ベル）：未読の数を 赤い丸で出す
+  {
+    g_bell = Ctl::Grid();
+    Ctl::Button bellBtn;
+    bellBtn.Content(Icon(L""));
+    Ctl::ToolTipService::SetToolTip(bellBtn, box_value(L"通知（だれかの Push など）"));
+    bellBtn.Click([](auto&&, auto&&) { ShowNotes(); });
+    g_bell.Children().Append(bellBtn);
+    g_bellBadge = Ctl::Border();
+    g_bellBadge.Background(Argb(255, 232, 70, 60));
+    g_bellBadge.CornerRadius(CornerRadiusHelper::FromUniformRadius(8));
+    g_bellBadge.Padding(ThicknessHelper::FromLengths(5, 0, 5, 1));
+    g_bellBadge.HorizontalAlignment(HorizontalAlignment::Right);
+    g_bellBadge.VerticalAlignment(VerticalAlignment::Top);
+    g_bellBadge.Margin(ThicknessHelper::FromLengths(0, -4, -4, 0));
+    g_bellBadge.IsHitTestVisible(false);
+    g_bellCount = TB(L"", 10, true);
+    g_bellCount.Foreground(Argb(255, 255, 255, 255));
+    g_bellBadge.Child(g_bellCount);
+    g_bellBadge.Visibility(Visibility::Collapsed);
+    g_bell.Children().Append(g_bellBadge);
+    LoadNotes();
+    UpdateBell();
+    Ctl::Grid::SetColumn(g_bell, 5);
+    bar.Children().Append(g_bell);
+  }
   Ctl::Button settings;
   settings.Content(Icon(L""));
   Ctl::ToolTipService::SetToolTip(settings, box_value(L"設定（Ctrl+,）"));
   settings.Click([](auto&&, auto&&) { ShowSettings(); });
-  Ctl::Grid::SetColumn(settings, 5);
+  Ctl::Grid::SetColumn(settings, 6);
   bar.Children().Append(settings);
   Ctl::Grid::SetRow(bar, 0);
   root.Children().Append(bar);
@@ -4141,6 +4328,18 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
       if (GetEnvironmentVariableW(L"KGIT_TEST_TAB", t, 32) && wcscmp(t, L"history") == 0) G.tabs.SelectedItem(G.tabs.Items().GetAt(1));
       // テスト用：KGIT_TEST_FILE=ファイル名 で、変更のそのファイルを 3 秒後に開く
       wchar_t tf[260];
+      if (GetEnvironmentVariableW(L"KGIT_TEST_NOTE", tf, 260)) {  // テスト用：通知を 2 件足して ベルを開く
+        AddNote(CurPath(), "t1", "2 件の更新を取り込みました\nyusei: ライティングを直した\nDela: Fix ui");
+        AddNote(CurPath(), "t2", "1 件の新しい変更があります\nyamamoto: 画像を追加");
+        g_notes[1].read = true;
+        UpdateBell();
+        auto tm = G.dq.CreateTimer();
+        tm.Interval(std::chrono::seconds(2));
+        tm.IsRepeating(false);
+        tm.Tick([](auto&&, auto&&) { ShowNotes(); });
+        tm.Start();
+        static auto keep3 = tm;
+      }
       if (GetEnvironmentVariableW(L"KGIT_TEST_COMMIT", tf, 260)) {  // テスト用：3 秒後に コミットを押す
         auto tm = G.dq.CreateTimer();
         tm.Interval(std::chrono::seconds(3));
