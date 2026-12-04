@@ -2837,6 +2837,22 @@ static void UpdateToolbar() {
 }
 
 // ---------------------------------------------------------------- メニューバー（GitHub Desktop と同じ並び）
+static bool g_wipeRequested = false;
+// ユーザー データ（設定・サインイン・通知）を すべて消して 起動し直す。初回起動の流れを 試せる
+static void WipeUserData() {
+  std::error_code ec;
+  std::filesystem::path dir(kg::DataDir());
+  for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) std::filesystem::remove_all(it->path(), ec);
+  if (kg::IsStartupRegistered()) kg::SetStartupRegistered(false);
+  wchar_t exe[MAX_PATH] = {};
+  GetModuleFileNameW(nullptr, exe, MAX_PATH);
+  STARTUPINFOW si{sizeof si};
+  PROCESS_INFORMATION pi{};
+  std::wstring cmd = L"" + std::wstring(1, L'"') + exe + std::wstring(1, L'"');
+  if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
+  TerminateProcess(GetCurrentProcess(), 0);  // 終了時の設定の保存を 通さない（消したデータが 書き戻される）
+}
+
 static fire_and_forget ShowSettings();
 static void RebuildMenuBar();
 static Ctl::TextBox SearchBox(const wchar_t* hint);
@@ -3494,11 +3510,22 @@ static fire_and_forget ShowSettings() {
     c.Children().Append(chg);
     section(L"クローン", {settingRow(L"クローンの置き場所", L"リモートからクローンするとき 最初に入る場所です", c)});
   }
+  {
+    Ctl::Button wipe;
+    wipe.Content(box_value(L"削除して やり直す…"));
+    wipe.Click([d](auto&&, auto&&) { g_wipeRequested = true; d.Hide(); });
+    section(L"ユーザー データ", {settingRow(L"ユーザー データを削除", L"設定・サインイン・通知を消して 初回起動の状態から やり直します（リポジトリのフォルダーは消えません）", wipe)});
+  }
   Ctl::ScrollViewer sv;
   sv.MaxHeight(560);
   sv.Content(p);
   d.Content(sv);
   co_await d.ShowAsync();
+  if (g_wipeRequested) {
+    g_wipeRequested = false;
+    Confirm("ユーザー データを削除しますか？", "設定・GitHub のサインイン・通知を すべて消して KGit を起動し直します。リポジトリのフォルダーは 消えません。", "削除して 起動し直す", [] { WipeUserData(); });
+    co_return;
+  }
   G.set.theme = theme.SelectedIndex();
   G.set.autoMinutes = kMin[std::clamp(interval.SelectedIndex(), 0, 7)];
   G.set.autoPull = autoPull.IsOn();
@@ -4551,9 +4578,7 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
         std::error_code fec;
         if (G.set.repos.empty() && std::filesystem::is_directory(std::filesystem::path(kgit::ToWide(gh)), fec)) {
           Confirm("GitHub フォルダーを使いますか？",
-                  "「" + gh + "」の中にある フォルダーを すべてリポジトリとして 一覧に足します（.git があるものだけ）。
-以後の クローン先にもなります。
-別のフォルダーにしたいときは キャンセルして リポジトリ メニューの「GitHub フォルダーを選んで まとめて追加」を使います。",
+                  "「" + gh + "」の中にある フォルダーを すべてリポジトリとして 一覧に足します（.git があるものだけ）。\n以後の クローン先にもなります。\n別のフォルダーにしたいときは キャンセルして リポジトリ メニューの「GitHub フォルダーを選んで まとめて追加」を使います。",
                   "この フォルダーを使う", [gh] { int n = ImportGitHubFolder(gh); SetStatus(std::to_string(n) + " 件のリポジトリを 足しました"); });
         } else if (g_ghToken.empty())
           Confirm("GitHub にサインインしますか？",
