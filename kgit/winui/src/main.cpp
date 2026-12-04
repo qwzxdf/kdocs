@@ -545,7 +545,7 @@ static void DoCommit(bool andPush) {
   std::string sum = kgit::Trim(kgit::ToUtf8(std::wstring(G.summary.Text())));
   std::string body = kgit::Trim(kgit::ToUtf8(std::wstring(G.body.Text())));
   bool amend = G.amend.IsChecked().Value();
-  if (sum.empty() && !amend) { SetStatus("コミットの要約（1 行目）を書いてください", true); return; }
+  if (sum.empty() && !amend) sum = "Commit";  // 無題のときは、「Commit」という名前で作る
   bool anyStaged = false, anyChange = false;
   for (const auto& f : G.data.status.files) {
     if (f.conflicted) { SetStatus("競合が残っています。先に解決してください", true); return; }
@@ -894,8 +894,39 @@ static void FillChangeMenu(Ctl::MenuFlyout m, const FileChange& f) {
 }
 
 static UIElement ChangeRow(int i) {
-  const FileChange f = G.data.status.files[(size_t)G.cIdx[(size_t)i]];
+  int code = G.cIdx[(size_t)i];
+  if (code < 0) {  // グループの見出し（競合・ステージ済み・変更）
+    int n = 0;
+    for (size_t k = (size_t)i + 1; k < G.cIdx.size() && G.cIdx[k] >= 0; ++k) ++n;
+    static const wchar_t* names[3] = {L"競合を解決する", L"ステージ済み（コミットされる）", L"変更（まだコミットされない）"};
+    static const uint8_t tone[3][3] = {{232, 80, 60}, {60, 190, 100}, {229, 170, 40}};
+    int gi = -code - 1;
+    Ctl::StackPanel h;
+    h.Orientation(Ctl::Orientation::Horizontal);
+    h.Spacing(8);
+    h.Height(30);
+    h.VerticalAlignment(VerticalAlignment::Bottom);
+    Ctl::Border dot;
+    dot.Width(8);
+    dot.Height(8);
+    dot.CornerRadius(CornerRadiusHelper::FromUniformRadius(4));
+    dot.Background(Argb(255, tone[gi][0], tone[gi][1], tone[gi][2]));
+    dot.VerticalAlignment(VerticalAlignment::Center);
+    h.Children().Append(dot);
+    h.Children().Append(TB(names[gi], 12, true, 0.75));
+    Ctl::Border cnt;
+    cnt.CornerRadius(CornerRadiusHelper::FromUniformRadius(8));
+    cnt.Padding(ThicknessHelper::FromLengths(7, 0, 7, 1));
+    cnt.Background(Argb(40, 128, 128, 128));
+    cnt.Child(TB(std::to_wstring(n), 11, true, 0.8));
+    cnt.VerticalAlignment(VerticalAlignment::Center);
+    h.Children().Append(cnt);
+    h.Margin(ThicknessHelper::FromLengths(4, 0, 0, 2));
+    return h;
+  }
+  const FileChange f = G.data.status.files[(size_t)code];
   Ctl::Grid g;
+  g.Height(46);
   g.ColumnSpacing(6);
   { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::FromPixels(32)); g.ColumnDefinitions().Append(c); }
   { Ctl::ColumnDefinition c; c.Width(GridLengthHelper::FromPixels(22)); g.ColumnDefinitions().Append(c); }
@@ -923,11 +954,12 @@ static UIElement ChangeRow(int i) {
   std::string name = slash == std::string::npos ? full : full.substr(slash + 1);
   if (!f.path.empty() && f.path.back() == '/') name += "/";
   std::string dir = slash == std::string::npos ? "" : full.substr(0, slash + 1);
+  // 上の段にファイル名、下の段にフォルダー
   Ctl::StackPanel sp;
-  sp.Orientation(Ctl::Orientation::Horizontal);
-  sp.Spacing(8);
-  sp.Children().Append(TB(W(name), 14));
-  sp.Children().Append(TB(W(dir), 12, false, 0.55));
+  sp.Orientation(Ctl::Orientation::Vertical);
+  sp.VerticalAlignment(VerticalAlignment::Center);
+  sp.Children().Append(TB(W(name), 14, true));
+  if (!dir.empty()) sp.Children().Append(TB(W(dir), 11, false, 0.55));
   Ctl::Grid::SetColumn(sp, 2);
   g.Children().Append(sp);
   auto ns = G.numstat.find(f.path);
@@ -1072,9 +1104,22 @@ static UIElement HistoryRow(int i) {
 static void RebuildChanges() {
   G.cIdx.clear();
   const auto& fs = G.data.status.files;
-  for (int i = 0; i < (int)fs.size(); ++i) if (G.cFilter.empty() || Lower(fs[(size_t)i].path).find(G.cFilter) != std::string::npos) G.cIdx.push_back(i);
+  // 競合 → ステージ済み → 変更 の順に、見出しを付けて並べる（見出しは負の値）
+  for (int grp = 0; grp < 3; ++grp) {
+    std::vector<int> part;
+    for (int i = 0; i < (int)fs.size(); ++i) {
+      const auto& f = fs[(size_t)i];
+      int g = f.conflicted ? 0 : f.staged() ? 1 : 2;
+      if (g != grp) continue;
+      if (G.cFilter.empty() || Lower(f.path).find(G.cFilter) != std::string::npos) part.push_back(i);
+    }
+    if (part.empty()) continue;
+    std::stable_sort(part.begin(), part.end(), [&](int a, int b) { return fs[(size_t)a].path < fs[(size_t)b].path; });
+    G.cIdx.push_back(-(grp + 1));
+    G.cIdx.insert(G.cIdx.end(), part.begin(), part.end());
+  }
   int sel = -1;
-  for (int i = 0; i < (int)G.cIdx.size(); ++i) if (fs[(size_t)G.cIdx[(size_t)i]].path == G.selPath) { sel = i; break; }
+  for (int i = 0; i < (int)G.cIdx.size(); ++i) if (G.cIdx[(size_t)i] >= 0 && fs[(size_t)G.cIdx[(size_t)i]].path == G.selPath) { sel = i; break; }
   g_changes.Set((int)G.cIdx.size(), sel);
   bool empty = G.cIdx.empty();
   G.cEmpty.Visibility(empty && (G.loaded || G.cur < 0) ? Visibility::Visible : Visibility::Collapsed);
@@ -2293,10 +2338,10 @@ static Ctl::Grid BuildUi() {
   Ctl::Grid::SetRow(G.banner, 1);
   left.Children().Append(G.banner);
 
-  g_changes.Init(CompactItemStyle(38, 8), true);
+  g_changes.Init(CompactItemStyle(0, 8), true);
   g_changes.make = ChangeRow;
   g_changes.onSelect = [](int i) {
-    if (i >= (int)G.cIdx.size()) return;
+    if (i >= (int)G.cIdx.size() || G.cIdx[(size_t)i] < 0) return;
     const auto& f = G.data.status.files[(size_t)G.cIdx[(size_t)i]];
     if (f.conflicted) OpenResolver(f); else OpenChangeDiff(f);
   };
