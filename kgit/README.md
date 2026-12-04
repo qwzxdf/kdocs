@@ -24,4 +24,4 @@ Visual Studio（C++）と、PATH 上の git が要る。ImGui（v1.93.0-docking�
 
 ## インストーラー
 
-`installeruild_installer.ps1` で `installer\Output\KGit-Setup-<版>.exe` ができる（Inno Setup 6 が必要）。「PC の起動時に、KGit を自動で起動する（起動時の自動 Fetch / Pull ができます）」は、既定でオン。オンのまま入れると `HKCU\...\Run` に `kgit.exe --auto` が登録され、設定画面のチェックと同じ状態になる。
+`installer\build_installer.ps1` で `installer\Output\KGit-Setup-<版>.exe` ができる（Inno Setup 6 が必要）。「PC の起動時に、KGit を自動で起動する（起動時の自動 Fetch / Pull ができます）」は、既定でオン。オンのまま入れると `HKCU\...\Run` に `kgit.exe --auto` が登録され、設定画面のチェックと同じ状態になる。
