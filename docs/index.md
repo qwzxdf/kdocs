@@ -35,3 +35,4 @@ C++ の入門書や cppreference のようなリファレンスは、「何が�
 - [K-CppUltimateAssist](kcppassist/index.md)（Visual Studio 拡張機能）
 - [K-ChildAttach](kchildattach/index.md)（Visual Studio 拡張機能。子プロセスに自動でアタッチ）
 - [KModelViewer](kmodelviewer/index.md)（モデル ビューア。.mdl の入出力に対応）
+- [KGit](kgit/index.md)（日本語の Git クライアント。GitHub にサインインして clone もできる）

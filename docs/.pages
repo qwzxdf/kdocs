@@ -20,5 +20,6 @@ nav:
   - K-CppUltimateAssist: kcppassist
   - K-ChildAttach: kchildattach
   - KModelViewer: kmodelviewer
+  - KGit: kgit
   - 用語集: glossary.md
   - ...
