@@ -298,7 +298,7 @@ static void LazyMenu(Ctl::MenuFlyout m, std::function<void(Ctl::MenuFlyout)> fil
   });
 }
 
-static fire_and_forget Dialog(hstring title, hstring text, hstring ok, std::function<void()> yes) {
+static fire_and_forget Dialog(hstring title, hstring text, hstring ok, std::function<void()> yes, std::function<void()> closed = {}) {
   Ctl::ContentDialog d;
   d.XamlRoot(G.root.XamlRoot());
   d.Title(box_value(title));
@@ -319,10 +319,11 @@ static fire_and_forget Dialog(hstring title, hstring text, hstring ok, std::func
   }
   auto r = co_await d.ShowAsync();
   if (yes && r == Ctl::ContentDialogResult::Primary) yes();
+  if (closed) closed();  // 閉じ終わったあと（次の案内を出すときに使う）
 }
 
-static void Confirm(const std::string& title, const std::string& text, const std::string& ok, std::function<void()> yes) {
-  Dialog(H(title), H(text), H(ok), std::move(yes));
+static void Confirm(const std::string& title, const std::string& text, const std::string& ok, std::function<void()> yes, std::function<void()> closed = {}) {
+  Dialog(H(title), H(text), H(ok), std::move(yes), std::move(closed));
 }
 
 static void Message(const std::string& title, const std::string& text) { Dialog(H(title), H(text), L"", nullptr); }
@@ -2448,6 +2449,33 @@ static std::string LowerAscii(std::string s) {
   return s;
 }
 
+static std::map<std::string, int> g_repoCnt;                       // リポジトリごとの 変更ファイル数（前回数えた値）
+static std::map<std::string, Ctl::Border> g_repoBadges;           // いま出ている行の 丸
+// 一覧を開いたとき すべてのリポジトリの変更ファイル数を 裏で数えて 丸を更新する
+static void CountRepoChanges() {
+  for (const auto& r : G.set.repos) {
+    std::string path = r.path;
+    auto n = std::make_shared<int>(-1);
+    kgit::Async([path, n] {
+      auto res = kgit::RunGit(kgit::ToWide(path), {"status", "--porcelain", "--untracked-files=normal"});
+      if (!res.ok()) return;
+      int c = 0;
+      for (const auto& l : kgit::SplitLines(res.out)) if (!l.empty()) ++c;
+      *n = c;
+    }, [path, n] {
+      if (*n < 0) return;
+      g_repoCnt[path] = *n;
+      auto it = g_repoBadges.find(path);
+      if (it == g_repoBadges.end()) return;
+      try {
+        auto tb = it->second.Child().as<Ctl::TextBlock>();
+        tb.Text(std::to_wstring(*n));
+        it->second.Visibility(*n > 0 ? Visibility::Visible : Visibility::Collapsed);
+      } catch (...) {}
+    });
+  }
+}
+
 static void ShowRepoPanel() {
   Ctl::Flyout f;
   f.Placement(Ctl::Primitives::FlyoutPlacementMode::BottomEdgeAlignedLeft);
@@ -2503,13 +2531,39 @@ static void ShowRepoPanel() {
     b.BorderThickness(ThicknessHelper::FromUniformLength(0));
     b.Padding(ThicknessHelper::FromLengths(10, 7, 10, 7));
     b.Background(Argb(i == G.cur ? 46 : 0, 128, 128, 128));
-    Ctl::StackPanel sp;
-    sp.Orientation(Ctl::Orientation::Horizontal);
-    sp.Spacing(10);
+    Ctl::Grid sp;
+    sp.ColumnSpacing(10);
+    AddCol(sp, GridLengthHelper::Auto());
+    AddCol(sp, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+    AddCol(sp, GridLengthHelper::Auto());
     auto ic = Icon(L"", 14);
     ic.VerticalAlignment(VerticalAlignment::Center);
+    Ctl::Grid::SetColumn(ic, 0);
     sp.Children().Append(ic);
-    sp.Children().Append(TB(W(kg::BaseName(path)), 14, i == G.cur));
+    auto nm = TB(W(kg::BaseName(path)), 14, i == G.cur);
+    Ctl::Grid::SetColumn(nm, 1);
+    sp.Children().Append(nm);
+    // ローカルの変更があるファイル数を、丸の中の数字で出す（数えるのは あとから）
+    Ctl::Border badge;
+    badge.MinWidth(22);
+    badge.Height(22);
+    badge.CornerRadius(CornerRadiusHelper::FromUniformRadius(11));
+    badge.Padding(ThicknessHelper::FromLengths(6, 0, 6, 0));
+    badge.Background(Argb(255, 229, 170, 40));
+    badge.VerticalAlignment(VerticalAlignment::Center);
+    auto bt = TB(L"", 12, true);
+    bt.Foreground(Argb(255, 30, 30, 30));
+    bt.HorizontalAlignment(HorizontalAlignment::Center);
+    badge.Child(bt);
+    badge.Visibility(Visibility::Collapsed);
+    Ctl::ToolTipService::SetToolTip(badge, box_value(L"ローカルで変更のあるファイルの数"));
+    Ctl::Grid::SetColumn(badge, 2);
+    sp.Children().Append(badge);
+    g_repoBadges[path] = badge;
+    {
+      auto it = g_repoCnt.find(path);
+      if (it != g_repoCnt.end() && it->second > 0) { bt.Text(std::to_wstring(it->second)); badge.Visibility(Visibility::Visible); }
+    }
     b.Content(sp);
     Ctl::ToolTipService::SetToolTip(b, box_value(H(path)));
     b.Click([f, path](auto&&, auto&&) {
@@ -2534,6 +2588,7 @@ static void ShowRepoPanel() {
   };
   auto build = [=](std::string q) {
     list.Children().Clear();
+    g_repoBadges.clear();
     q = LowerAscii(q);
     auto match = [&](int i) { return q.empty() || LowerAscii(kg::BaseName(G.set.repos[(size_t)i].path)).find(q) != std::string::npos; };
     auto idxOf = [&](const std::string& p) { for (int k = 0; k < (int)G.set.repos.size(); ++k) if (G.set.repos[(size_t)k].path == p) return k; return -1; };
@@ -2560,6 +2615,8 @@ static void ShowRepoPanel() {
     if (!any) list.Children().Append(TB(L"見つかりません", 13, false, 0.55));
   };
   build("");
+  CountRepoChanges();
+  f.Closed([](auto&&, auto&&) { g_repoBadges.clear(); });
   filter.TextChanged([build, filter](auto&&, auto&&) { build(kgit::ToUtf8(std::wstring(filter.Text()))); });
   f.Opened([filter](auto&&, auto&&) { filter.Focus(FocusState::Programmatic); });
   f.Content(root);
@@ -4612,14 +4669,17 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
         SaveSettingsAsync();
         std::string gh = DefaultCloneDir();
         std::error_code fec;
+        auto askLogin = [] {
+          if (g_ghToken.empty())
+            Confirm("GitHub にサインインしますか？",
+                    "サインインすると 自分のリポジトリを一覧から選んでクローンできます。\nあとから メニューバーの「ログイン」でもできます。",
+                    "サインイン", [] { SignIn(); });
+        };
         if (G.set.repos.empty() && std::filesystem::is_directory(std::filesystem::path(kgit::ToWide(gh)), fec)) {
           Confirm("GitHub フォルダーを使いますか？",
                   "「" + gh + "」の中にある フォルダーを すべてリポジトリとして 一覧に足します（.git があるものだけ）。\n以後の クローン先にもなります。\n別のフォルダーにしたいときは キャンセルして リポジトリ メニューの「GitHub フォルダーを選んで まとめて追加」を使います。",
-                  "この フォルダーを使う", [gh] { int n = ImportGitHubFolder(gh); SetStatus(std::to_string(n) + " 件のリポジトリを 足しました"); });
-        } else if (g_ghToken.empty())
-          Confirm("GitHub にサインインしますか？",
-                  "サインインすると 自分のリポジトリを一覧から選んでクローンできます。\nあとから メニューバーの「ログイン」でもできます。",
-                  "サインイン", [] { SignIn(); });
+                  "この フォルダーを使う", [gh] { int n = ImportGitHubFolder(gh); SetStatus(std::to_string(n) + " 件のリポジトリを 足しました"); }, askLogin);  // 閉じ終わったら サインインの案内
+        } else askLogin();
       }
       if (G.set.autoMinutes > 0) G.nextAuto = GetTickCount64() + 4000;  // 起動の数秒後に、全リポジトリを 1 回同期する
       G.timer = G.dq.CreateTimer();
