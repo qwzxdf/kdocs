@@ -30,7 +30,7 @@ namespace KCppAssist
     /// Alt+Q はローカル変数(その場に型を足す)、Alt+W はクラスのメンバー変数(ヘッダーに足す)。
     /// </summary>
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
-    [InstalledProductRegistration("K-CppUltimateAssist", "C++ の宣言・include・引数の同期・ファイル名の同期・呼び出しのチェック・エラーログ・書き換えと生成", "0.35.2")]
+    [InstalledProductRegistration("K-CppUltimateAssist", "C++ の宣言・include・引数の同期・ファイル名の同期・呼び出しのチェック・エラーログ・書き換えと生成", "0.36.0")]
     [ProvideMenuResource("Menus.ctmenu", 1)]
     [ProvideOptionPage(typeof(OptionsPage), "K-CppUltimateAssist", "全般", 0, 0, true)]
     [ProvideToolWindow(typeof(KCppAssist.Vcpkg.VcpkgToolWindow), Style = VsDockStyle.Float, Transient = true, Width = 1500, Height = 950)]
@@ -261,6 +261,7 @@ namespace KCppAssist
                 // Quick Info を待つ間に、文字が変わっていることがある。snap の位置を、今の位置へ写してから入れる
                 int at = snap.CreateTrackingPoint(assign.NameStart, PointTrackingMode.Positive).GetPosition(view.TextBuffer.CurrentSnapshot);
                 view.TextBuffer.Insert(at, type + " ");
+                ChangeBoxes.MarkInsert(view.TextBuffer, at, type);
                 await ReportAsync(L.F("{0} {1} にしました ({2})", type, name, L.T(how)), false);
                 return;
             }
@@ -374,6 +375,7 @@ namespace KCppAssist
             if (edit == null) { await ReportAsync(L.F("{0} の中でクラス {1} の本体を読めませんでした", Path.GetFileName(loc.File), classRef.Name), true); return false; }
 
             loc.View.TextBuffer.Insert(edit.Position, edit.Text);
+            ChangeBoxes.MarkInsert(loc.View.TextBuffer, edit.Position, edit.Text);
             ReturnTo(cppPath, loc.File);
             await ReportAsync(L.F("{0} を {1} に追加しました ({2})", declaration, Path.GetFileName(loc.File), L.T(how)), false);
             return true;
@@ -838,6 +840,7 @@ namespace KCppAssist
             string eol = CppText.Eol(all);
             var edit = AccessorEditor.PlanPublic(all, cls, lines, eol, page.BlankLineBetweenAccessors);
             target.TextBuffer.Insert(edit.Position, edit.Text);
+            ChangeBoxes.MarkInsert(target.TextBuffer, edit.Position, edit.Text);
 
             if (!inHeader && path != null)
             {

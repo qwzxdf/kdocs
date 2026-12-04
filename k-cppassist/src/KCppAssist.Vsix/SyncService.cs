@@ -163,7 +163,7 @@ namespace KCppAssist
         }
 
         /// <summary>括弧の中身を置き換える。1 回の Undo。</summary>
-        public static void Replace(ITextBuffer buffer, int start, int length, string text, ITextUndoHistoryRegistry undo, string description)
+        public static void Replace(ITextBuffer buffer, int start, int length, string text, ITextUndoHistoryRegistry undo, string description, bool box = true)
         {
             ITextUndoHistory history = null;
             if (undo != null) { try { undo.TryGetHistory(buffer, out history); } catch (Exception swallowed) { Safe.Ignore(swallowed); } }
@@ -174,6 +174,7 @@ namespace KCppAssist
                 edit.Apply();
                 if (tx != null) tx.Complete();
             }
+            if (box) ChangeBoxes.MarkInsert(buffer, start, text);
         }
 
         /// <summary>text を position に挿入する。1 回の Undo。自動合わせが書き戻さないよう、同じ目印を付ける。</summary>
@@ -188,6 +189,7 @@ namespace KCppAssist
                 edit.Apply();
                 if (tx != null) tx.Complete();
             }
+            ChangeBoxes.MarkInsert(buffer, position, text);
         }
 
         /// <summary>(位置, 置き換える長さ, 文字)の編集を、同じスナップショットの位置で、まとめて 1 回の Undo で適用する。</summary>
@@ -202,6 +204,7 @@ namespace KCppAssist
                 edit.Apply();
                 if (tx != null) tx.Complete();
             }
+            ChangeBoxes.Mark(buffer, ChangeBoxes.Resulting(edits));
         }
 
         /// <summary>a を b に変える、最小の置き換え 1 つ(前と後ろの同じ部分は残す)。同じなら空の一覧。</summary>

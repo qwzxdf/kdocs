@@ -179,8 +179,6 @@ namespace KCppAssist
             {
                 var declares = new HashSet<string>(scans.Values.SelectMany(x => x).Where(s => s.Class != null).Select(s => s.Class));
                 a.Ctx.Family = SymbolScan.BuildFamily(d.Class, d.Kind == SymbolScan.Kind.Method, bases, declares);
-                // 同じ名前のメンバー関数を、ほかのクラスも持っているか(T::Func を確かとしてよいかの判断に使う)
-                a.Ctx.NameElsewhere = declares.Any(c => !a.Ctx.Family.Contains(c));
                 if (d.Kind == SymbolScan.Kind.Method && (d.Sig == null || !d.Sig.InClass))
                     foreach (string t in a.Ctx.TextsOf(d.Class))
                     {
@@ -362,7 +360,7 @@ namespace KCppAssist
             }
         }
 
-        public static bool ApplyEdits(ITextSnapshot snap, List<Tuple<int, int, string>> edits, ITextUndoHistoryRegistry undo, string description, bool mergeWithPrevious = false)
+        public static bool ApplyEdits(ITextSnapshot snap, List<Tuple<int, int, string>> edits, ITextUndoHistoryRegistry undo, string description, bool mergeWithPrevious = false, bool box = false)
         {
             if (edits.Count == 0) return true;
             ITextBuffer buffer = snap.TextBuffer;
@@ -387,6 +385,7 @@ namespace KCppAssist
                     }
                     if (tx != null) tx.Complete();
                 }
+                if (box) ChangeBoxes.Mark(buffer, ChangeBoxes.Resulting(edits));
                 return true;
             }
             catch (Exception ex) { KCppAssistPackage.Log("symbol: edit failed: " + ex.Message); return false; }

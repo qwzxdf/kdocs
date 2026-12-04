@@ -171,6 +171,7 @@ namespace KCppAssist
                 edit.Apply();
                 if (tx != null) tx.Complete();
             }
+            ChangeBoxes.MarkInsert(buffer, position, text);
         }
 
         /// <summary>#include を取り消す(足した文字をそのまま消す)。</summary>

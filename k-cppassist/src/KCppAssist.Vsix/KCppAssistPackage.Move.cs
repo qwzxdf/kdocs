@@ -92,7 +92,7 @@ namespace KCppAssist
                 var plan = MoveGen.ToCpp(text, sig, cppText, eol, out why);
                 if (plan == null) { await ReportAsync(label + ": " + why, true); return; }
                 SyncService.ApplyEdits(cppBuf, plan.Target.Select(e => Tuple.Create(e.Position, e.Length, e.Text)).ToList(), undo, L.T("K-Cpp: 関数を cpp に移す"));
-                SymbolService.ApplyEdits(snap0, plan.Source.Select(e => Tuple.Create(e.Position, e.Length, e.Text)).ToList(), undo, L.T("K-Cpp: 関数を cpp に移す"));
+                SymbolService.ApplyEdits(snap0, plan.Source.Select(e => Tuple.Create(e.Position, e.Length, e.Text)).ToList(), undo, L.T("K-Cpp: 関数を cpp に移す"), false, true);
                 await ReportAsync(L.F("{0} の本体を {1} に移しました (必要な #include は足していません)", label, Path.GetFileName(cppFile)), false);
                 return;
             }
@@ -128,7 +128,7 @@ namespace KCppAssist
                 var plan = MoveGen.ToHeader(text, sig, hText, decl, eol, out why);
                 if (plan == null) { await ReportAsync(label + ": " + why, true); return; }
                 SyncService.ApplyEdits(hbuf, plan.Target.Select(e => Tuple.Create(e.Position, e.Length, e.Text)).ToList(), undo, L.T("K-Cpp: 関数をヘッダーに移す"));
-                SymbolService.ApplyEdits(snap0, plan.Source.Select(e => Tuple.Create(e.Position, e.Length, e.Text)).ToList(), undo, L.T("K-Cpp: 関数をヘッダーに移す"));
+                SymbolService.ApplyEdits(snap0, plan.Source.Select(e => Tuple.Create(e.Position, e.Length, e.Text)).ToList(), undo, L.T("K-Cpp: 関数をヘッダーに移す"), false, true);
                 await ReportAsync(L.F("{0} の本体を {1} に移しました (cpp の #include のうち、本体が使うものは、ヘッダーに足してください)", label, Path.GetFileName(t0.File)), false);
             }
         }
