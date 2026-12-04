@@ -7,11 +7,14 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(PK ${CMAKE_CURRENT_SOURCE_DIR}/deps/pkgs)
 file(GLOB FOUND_DIR ${PK}/microsoft.windowsappsdk.foundation/1.8.260803002)
+file(GLOB WINUI_DIR ${PK}/microsoft.windowsappsdk.winui/*)
 file(GLOB RUNTIME_DIR ${PK}/microsoft.windowsappsdk.runtime/*)
 file(GLOB WIL_DIR ${PK}/microsoft.windows.implementationlibrary/*)
 
 add_executable(kgit_winui WIN32
   src/main.cpp
+  src/settings.cpp
+  src/sync.cpp
   ../src/git.cpp
   src/app.manifest
   ../src/kgit.rc)
@@ -19,6 +22,7 @@ target_include_directories(kgit_winui PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/gen
   ${FOUND_DIR}/include
   ${RUNTIME_DIR}/include
+  ${WINUI_DIR}/include
   ${WIL_DIR}/include
   ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 target_compile_definitions(kgit_winui PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)

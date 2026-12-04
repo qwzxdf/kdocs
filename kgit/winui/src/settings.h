@@ -1,0 +1,35 @@
+#pragma once
+// 設定（%APPDATA%\KGit\settings.txt。ImGui 版と同じ形式）と、Windows 起動時の登録。
+#include <string>
+#include <vector>
+
+namespace kg {
+
+struct RepoEntry {
+  std::string path;
+  bool autoSync = true;
+};
+
+struct Settings {
+  std::vector<RepoEntry> repos;
+  int active = 0;
+  int theme = 0;            // 0 システムに合わせる、1 ライト、2 ダーク
+  bool fetchOnOpen = true;
+  bool stageAllIfEmpty = true;
+  int pullMode = 0;         // 0 早送りのみ、1 リベース、2 マージ
+  int autoMinutes = 5;      // 開いている間の自動 Fetch の間隔（分）。0 でやらない
+  bool autoPull = true;
+  int winX = -1, winY = -1, winW = 1360, winH = 840;
+  bool maximized = false;
+};
+
+std::wstring DataDir();
+void LoadSettings(Settings& s);
+void SaveSettings(const Settings& s);
+
+bool IsStartupRegistered();
+void SetStartupRegistered(bool on);
+
+std::string BaseName(const std::string& path);
+
+}  // namespace kg
