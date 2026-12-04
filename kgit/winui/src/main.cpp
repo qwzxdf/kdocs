@@ -2124,9 +2124,10 @@ static void RebuildMenuBar() {
   } else {
     g_mLogin.Items().Append(MenuItem(L"GitHub にサインイン…", [] { SignIn(); }, L""));
   }
-  g_mLogin.Items().Append(MenuItem(L"OAuth App の Client ID を設定…", [] {
-    InputDialog(L"OAuth App の Client ID", L"GitHub の Client ID（サインインに使います）", L"Ov23li...", L"保存", [](std::string v) {
+  g_mLogin.Items().Append(MenuItem(L"Client ID を変更…（上級者向け）", [] {
+    InputDialog(L"OAuth App の Client ID", L"自分の OAuth App を使うときだけ変更します（空欄で、KGit の既定に戻します）", L"Ov23li...", L"保存", [](std::string v) {
       G.set.ghClientId = kgit::Trim(v);
+      if (G.set.ghClientId.empty()) G.set.ghClientId = kg::Settings().ghClientId;
       SaveSettingsAsync();
     });
   }, L""));
@@ -3289,6 +3290,15 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
       Refresh();
       if (!G.set.repos.empty()) SwitchTo(std::clamp(G.set.active, 0, (int)G.set.repos.size() - 1));
       ResetAutoTimer();
+      // 初回起動だけ、GitHub へのサインインを案内する（サインイン済みなら出さない）
+      if (!G.set.loginAsked) {
+        G.set.loginAsked = true;
+        SaveSettingsAsync();
+        if (g_ghToken.empty())
+          Confirm("GitHub にサインインしますか？",
+                  "サインインすると、自分のリポジトリを一覧から選んでクローンできます。\nあとから、メニューバーの「ログイン」でもできます。",
+                  "サインイン", [] { SignIn(); });
+      }
       if (G.set.autoMinutes > 0) G.nextAuto = GetTickCount64() + 4000;  // 起動の数秒後に、全リポジトリを 1 回同期する
       G.timer = G.dq.CreateTimer();
       G.timer.Interval(std::chrono::seconds(10));

@@ -19,8 +19,10 @@ struct Settings {
   int pullMode = 0;         // 0 早送りのみ、1 リベース、2 マージ
   int autoMinutes = 5;      // 開いている間の自動 Fetch の間隔（分）。0 でやらない
   bool autoPull = true;
-  std::string ghClientId;   // GitHub の OAuth App の Client ID（サインイン用。秘密の値ではない）
-  bool sideBySide = false;  // 差分を、左右に並べて見る
+  // GitHub の OAuth App の Client ID（サインイン用。Device Flow では公開してよい値）。既定は KGit 用の OAuth App
+  std::string ghClientId = "Ov23li97O2KT2orKgBRj";
+  bool loginAsked = false;  // 初回起動のサインイン案内を、出したか
+  bool sideBySide = false; // 差分を、左右に並べて見る
   bool avatars = true;      // コミットした人のアイコンを、GitHub / Gravatar から取ってくる
   int winX = -1, winY = -1, winW = 1360, winH = 840;
   bool maximized = false;
