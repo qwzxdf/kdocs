@@ -156,6 +156,48 @@ bool ListRepos(const std::string& token, std::vector<Repo>& out, std::string& er
   return true;
 }
 
+// 次のコミットの始まり（node_id が C_ で始まる所）を探す。見つからなければ npos
+static size_t NextCommit(const std::string& r, size_t from) {
+  for (;;) {
+    size_t v = KeyPos(r, "node_id", from);
+    if (v == std::string::npos) return v;
+    if (r.compare(v, 3, "\"C_") == 0) return v;
+    from = v;
+  }
+}
+
+void CommitAvatars(const std::string& token, const std::string& owner, const std::string& repo, std::vector<std::pair<std::string, std::string>>& out) {
+  out.clear();
+  std::wstring hdr = token.empty() ? L"Accept: application/vnd.github+json\r\n" : AuthHeaders(token);
+  for (int page = 1; page <= 3; ++page) {
+    int st = 0;
+    std::string r = Http(L"GET", L"api.github.com", L"/repos/" + Wide(owner) + L"/" + Wide(repo) + L"/commits?per_page=100&page=" + std::to_wstring(page), hdr, "", st);
+    if (st != 200) return;
+    // コミットごとに区切る（コミットの node_id は C_ で始まる）
+    size_t p = 0;
+    int found = 0;
+    for (;;) {
+      size_t a = NextCommit(r, p);
+      if (a == std::string::npos) break;
+      size_t b = NextCommit(r, a + 1);
+      size_t end = b == std::string::npos ? r.size() : b;
+      ++found;
+      std::string email = JStr(r, "email", a, end);
+      size_t cu = r.find("\"comments_url\"", a);
+      if (!email.empty() && cu != std::string::npos && cu < end) {
+        size_t au = KeyPos(r, "author", cu);  // 上の階層の author（GitHub のアカウント。ひも付いていなければ null）
+        if (au != std::string::npos && au < end && r[au] == '{') {
+          std::string url = JStr(r, "avatar_url", au, end);
+          if (!url.empty()) out.push_back({email, url});
+        }
+      }
+      if (b == std::string::npos) break;
+      p = b;
+    }
+    if (found < 100) break;
+  }
+}
+
 // ---- トークンの保存
 static std::wstring TokenPath() { return kg::DataDir() + L"\\github.dat"; }
 

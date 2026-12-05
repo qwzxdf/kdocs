@@ -452,6 +452,7 @@ static void RebuildHistory();
 
 static void KickNumstat();
 static void KickHistStats();
+static void KickAvatars();
 static UIElement HistoryRow(int i);
 static void RunOp(const std::string& label, std::vector<Cmd> cmds, bool full = true, std::function<void()> after = {});
 static void ApplyData(const std::shared_ptr<RepoData>& d, bool full, int seq) {
@@ -469,7 +470,7 @@ static void ApplyData(const std::shared_ptr<RepoData>& d, bool full, int seq) {
   G.loaded = true;
   Refresh();
   KickNumstat();
-  if (full) KickHistStats();
+  if (full) { KickHistStats(); KickAvatars(); }
   // 初めて見る変更ファイルは、チェックを入れた状態（ステージ済み）にする。外したファイルは、そのまま残る
   if (G.cur >= 0 && !G.data.status.rebasing && !G.data.status.merging) {
     auto& seen = G.seenPaths[CurPath()];
@@ -1215,6 +1216,94 @@ static void OpenChangeDiff(const FileChange& f) {
   else OpenDiff(f.path, {"diff", G.data.status.noCommits ? "--cached" : "HEAD", "--no-color", "--", f.path});
 }
 
+// ---------------------------------------------------------------- ファイルの種類のアイコン（拡張子から 色と 短い文字の札を その場で作る）
+struct FtInfo { const wchar_t* label; uint32_t color; };
+static const std::map<std::string, FtInfo>& FtTable() {
+  static const std::map<std::string, FtInfo> t = {
+    // C / C++ / C# / シェーダー
+    {"cpp", {L"C++", 0x00599C}}, {"cc", {L"C++", 0x00599C}}, {"cxx", {L"C++", 0x00599C}}, {"c++", {L"C++", 0x00599C}}, {"ixx", {L"C++", 0x00599C}}, {"cppm", {L"C++", 0x00599C}},
+    {"c", {L"C", 0x5C6BC0}}, {"h", {L"H", 0x8E6FD8}}, {"hpp", {L"H++", 0x8E6FD8}}, {"hh", {L"H", 0x8E6FD8}}, {"hxx", {L"H++", 0x8E6FD8}}, {"inl", {L"INL", 0x8E6FD8}}, {"ipp", {L"INL", 0x8E6FD8}},
+    {"cs", {L"C#", 0x68217A}}, {"csx", {L"C#", 0x68217A}}, {"vb", {L"VB", 0x945DB7}}, {"fs", {L"F#", 0x378BBA}},
+    {"hlsl", {L"HLS", 0x2E9E9E}}, {"hlsli", {L"HLS", 0x2E9E9E}}, {"fx", {L"FX", 0x2E9E9E}}, {"fxh", {L"FX", 0x2E9E9E}}, {"cso", {L"CSO", 0x607D8B}}, {"glsl", {L"GLS", 0x5586A4}}, {"vert", {L"VS", 0x5586A4}}, {"frag", {L"PS", 0x5586A4}}, {"geom", {L"GS", 0x5586A4}}, {"comp", {L"CS", 0x5586A4}}, {"wgsl", {L"WGS", 0x5586A4}}, {"metal", {L"MTL", 0x5586A4}}, {"cu", {L"CU", 0x76B900}}, {"cuh", {L"CU", 0x76B900}}, {"spv", {L"SPV", 0x607D8B}}, {"shader", {L"SHD", 0x2E9E9E}},
+    // プロジェクト・ビルド
+    {"sln", {L"SLN", 0x854CC7}}, {"vcxproj", {L"VC", 0x854CC7}}, {"csproj", {L"CSP", 0x854CC7}}, {"props", {L"PRP", 0x854CC7}}, {"targets", {L"TGT", 0x854CC7}}, {"filters", {L"FLT", 0x854CC7}}, {"vcxitems", {L"VC", 0x854CC7}}, {"slnx", {L"SLN", 0x854CC7}}, {"user", {L"USR", 0x854CC7}},
+    {"cmake", {L"CMK", 0x3F8F3F}}, {"mk", {L"MK", 0x6D4C41}}, {"mak", {L"MK", 0x6D4C41}}, {"gradle", {L"GRD", 0x02303A}}, {"pro", {L"QT", 0x41CD52}}, {"ninja", {L"NJ", 0x6D4C41}}, {"iss", {L"ISS", 0x6D4C41}}, {"msix", {L"PKG", 0x607D8B}}, {"vsix", {L"VSX", 0x854CC7}}, {"nuspec", {L"NUG", 0x004880}},
+    // スクリプト・言語
+    {"py", {L"PY", 0x3776AB}}, {"pyw", {L"PY", 0x3776AB}}, {"ipynb", {L"NB", 0xF37726}}, {"js", {L"JS", 0xF0DB4F}}, {"mjs", {L"JS", 0xF0DB4F}}, {"cjs", {L"JS", 0xF0DB4F}}, {"jsx", {L"JSX", 0x61DAFB}}, {"ts", {L"TS", 0x3178C6}}, {"tsx", {L"TSX", 0x3178C6}}, {"vue", {L"VUE", 0x41B883}}, {"svelte", {L"SV", 0xFF3E00}},
+    {"java", {L"JV", 0xE76F00}}, {"kt", {L"KT", 0x7F52FF}}, {"kts", {L"KT", 0x7F52FF}}, {"scala", {L"SC", 0xDC322F}}, {"go", {L"GO", 0x00ADD8}}, {"rs", {L"RS", 0xDEA584}}, {"rb", {L"RB", 0xCC342D}}, {"php", {L"PHP", 0x777BB4}}, {"swift", {L"SW", 0xF05138}}, {"dart", {L"DT", 0x0175C2}}, {"lua", {L"LUA", 0x000080}}, {"pl", {L"PL", 0x39457E}}, {"r", {L"R", 0x276DC3}}, {"zig", {L"ZIG", 0xF7A41D}}, {"nim", {L"NIM", 0xFFE953}}, {"hs", {L"HS", 0x5D4F85}}, {"ex", {L"EX", 0x6E4A7E}}, {"erl", {L"ERL", 0xA90533}}, {"clj", {L"CLJ", 0x5881D8}}, {"asm", {L"ASM", 0x6E4C13}}, {"s", {L"ASM", 0x6E4C13}}, {"gd", {L"GD", 0x478CBF}}, {"sql", {L"SQL", 0xE38C00}},
+    {"bat", {L"BAT", 0x4D4D4D}}, {"cmd", {L"CMD", 0x4D4D4D}}, {"ps1", {L"PS", 0x012456}}, {"psm1", {L"PS", 0x012456}}, {"sh", {L"SH", 0x4EAA25}}, {"bash", {L"SH", 0x4EAA25}}, {"zsh", {L"SH", 0x4EAA25}}, {"vbs", {L"VBS", 0x4D4D4D}},
+    // データ・設定
+    {"json", {L"{}", 0xCBCB41}}, {"jsonc", {L"{}", 0xCBCB41}}, {"json5", {L"{}", 0xCBCB41}}, {"yaml", {L"YML", 0xCB171E}}, {"yml", {L"YML", 0xCB171E}}, {"toml", {L"TML", 0x9C4221}}, {"ini", {L"INI", 0x6D8086}}, {"cfg", {L"CFG", 0x6D8086}}, {"conf", {L"CFG", 0x6D8086}}, {"config", {L"CFG", 0x6D8086}}, {"editorconfig", {L"CFG", 0x6D8086}}, {"env", {L"ENV", 0x6D8086}}, {"properties", {L"PRP", 0x6D8086}}, {"reg", {L"REG", 0x6D8086}},
+    {"xml", {L"XML", 0xE37933}}, {"xaml", {L"XAM", 0x0C7BD4}}, {"axml", {L"XML", 0xE37933}}, {"plist", {L"PLT", 0x6D8086}}, {"xsd", {L"XSD", 0xE37933}}, {"xsl", {L"XSL", 0xE37933}}, {"resx", {L"RSX", 0xE37933}}, {"rc", {L"RC", 0x6D8086}}, {"idl", {L"IDL", 0x6D8086}}, {"def", {L"DEF", 0x6D8086}}, {"manifest", {L"MNF", 0x6D8086}}, {"appxmanifest", {L"MNF", 0x6D8086}}, {"vsixmanifest", {L"MNF", 0x6D8086}},
+    {"csv", {L"CSV", 0x217346}}, {"tsv", {L"TSV", 0x217346}}, {"db", {L"DB", 0x607D8B}}, {"sqlite", {L"DB", 0x607D8B}}, {"proto", {L"PB", 0x4285F4}}, {"lock", {L"LCK", 0x78909C}}, {"map", {L"MAP", 0x78909C}}, {"pch", {L"PCH", 0x78909C}}, {"ilk", {L"ILK", 0x78909C}}, {"tlog", {L"LOG", 0x78909C}},
+    // 文書
+    {"md", {L"MD", 0x519ABA}}, {"markdown", {L"MD", 0x519ABA}}, {"txt", {L"TXT", 0x78909C}}, {"log", {L"LOG", 0x78909C}}, {"rtf", {L"RTF", 0x2B579A}}, {"tex", {L"TEX", 0x3D6117}}, {"rst", {L"RST", 0x78909C}}, {"adoc", {L"ADC", 0xE40046}},
+    {"html", {L"HTM", 0xE34C26}}, {"htm", {L"HTM", 0xE34C26}}, {"css", {L"CSS", 0x264DE4}}, {"scss", {L"SCS", 0xCD6799}}, {"sass", {L"SAS", 0xCD6799}}, {"less", {L"LES", 0x1D365D}},
+    {"pdf", {L"PDF", 0xE53935}}, {"doc", {L"DOC", 0x2B579A}}, {"docx", {L"DOC", 0x2B579A}}, {"xls", {L"XLS", 0x217346}}, {"xlsx", {L"XLS", 0x217346}}, {"xlsm", {L"XLS", 0x217346}}, {"ppt", {L"PPT", 0xD24726}}, {"pptx", {L"PPT", 0xD24726}}, {"odt", {L"ODT", 0x2B579A}}, {"epub", {L"EPB", 0x78909C}},
+    // 画像
+    {"png", {L"PNG", 0x26A69A}}, {"jpg", {L"JPG", 0x26A69A}}, {"jpeg", {L"JPG", 0x26A69A}}, {"gif", {L"GIF", 0x26A69A}}, {"bmp", {L"BMP", 0x26A69A}}, {"webp", {L"WBP", 0x26A69A}}, {"tga", {L"TGA", 0x26A69A}}, {"dds", {L"DDS", 0x26A69A}}, {"hdr", {L"HDR", 0x26A69A}}, {"exr", {L"EXR", 0x26A69A}}, {"tif", {L"TIF", 0x26A69A}}, {"tiff", {L"TIF", 0x26A69A}}, {"ico", {L"ICO", 0x26A69A}}, {"cur", {L"CUR", 0x26A69A}}, {"svg", {L"SVG", 0xFFB13B}}, {"psd", {L"PSD", 0x31A8FF}}, {"ai", {L"AI", 0xFF9A00}}, {"xcf", {L"XCF", 0x5C5543}}, {"kra", {L"KRA", 0x3BABFF}}, {"clip", {L"CLP", 0x26A69A}}, {"ktx", {L"KTX", 0x26A69A}}, {"ktx2", {L"KTX", 0x26A69A}}, {"astc", {L"AST", 0x26A69A}}, {"avif", {L"AVF", 0x26A69A}}, {"heic", {L"HEI", 0x26A69A}}, {"pic", {L"PIC", 0x26A69A}},
+    // 3D・ゲーム
+    {"fbx", {L"FBX", 0xFF7043}}, {"gltf", {L"GLT", 0x66BB6A}}, {"glb", {L"GLB", 0x66BB6A}}, {"obj", {L"OBJ", 0xEC6B8F}}, {"mtl", {L"MTL", 0xEC6B8F}}, {"mdl", {L"MDL", 0xAB47BC}}, {"dae", {L"DAE", 0xFF7043}}, {"blend", {L"BLD", 0xEA7600}}, {"3ds", {L"3DS", 0xFF7043}}, {"max", {L"MAX", 0x0696D7}}, {"ma", {L"MA", 0x37A5CC}}, {"mb", {L"MB", 0x37A5CC}}, {"stl", {L"STL", 0xEC6B8F}}, {"ply", {L"PLY", 0xEC6B8F}}, {"usd", {L"USD", 0x76B900}}, {"usda", {L"USD", 0x76B900}}, {"usdc", {L"USD", 0x76B900}}, {"usdz", {L"USZ", 0x76B900}}, {"abc", {L"ABC", 0xFF7043}}, {"vrm", {L"VRM", 0x66BB6A}}, {"pmx", {L"PMX", 0xAB47BC}}, {"pmd", {L"PMD", 0xAB47BC}}, {"vmd", {L"VMD", 0xAB47BC}}, {"vpd", {L"VPD", 0xAB47BC}}, {"x", {L"X", 0xAB47BC}}, {"mqo", {L"MQO", 0xAB47BC}}, {"bvh", {L"BVH", 0xFF7043}}, {"anim", {L"ANM", 0xFF7043}}, {"skel", {L"SKL", 0xFF7043}}, {"smd", {L"SMD", 0xFF7043}}, {"md2", {L"MD2", 0xFF7043}}, {"md5mesh", {L"MD5", 0xFF7043}}, {"3mf", {L"3MF", 0xEC6B8F}}, {"lwo", {L"LWO", 0xEC6B8F}}, {"c4d", {L"C4D", 0x011A6A}}, {"hip", {L"HIP", 0xFF4713}}, {"ztl", {L"ZTL", 0xEC6B8F}}, {"spp", {L"SPP", 0x26A69A}}, {"sbsar", {L"SBS", 0x26A69A}},
+    {"unity", {L"UNT", 0x607D8B}}, {"prefab", {L"PRF", 0x607D8B}}, {"asset", {L"AST", 0x607D8B}}, {"meta", {L"MET", 0x78909C}}, {"mat", {L"MAT", 0x607D8B}}, {"controller", {L"CTL", 0x607D8B}}, {"uasset", {L"UE", 0x607D8B}}, {"umap", {L"UE", 0x607D8B}}, {"uproject", {L"UE", 0x607D8B}}, {"tscn", {L"SCN", 0x478CBF}}, {"tres", {L"RES", 0x478CBF}}, {"scene", {L"SCN", 0x607D8B}}, {"level", {L"LVL", 0x607D8B}}, {"tmx", {L"TMX", 0x8BC34A}}, {"tsx2", {L"TSX", 0x8BC34A}}, {"ldtk", {L"LDK", 0x8BC34A}}, {"pak", {L"PAK", 0x78909C}}, {"wad", {L"WAD", 0x78909C}}, {"bank", {L"BNK", 0xAB47BC}},
+    // 音・動画・フォント
+    {"wav", {L"WAV", 0xAB47BC}}, {"mp3", {L"MP3", 0xAB47BC}}, {"ogg", {L"OGG", 0xAB47BC}}, {"flac", {L"FLC", 0xAB47BC}}, {"aac", {L"AAC", 0xAB47BC}}, {"m4a", {L"M4A", 0xAB47BC}}, {"wma", {L"WMA", 0xAB47BC}}, {"aif", {L"AIF", 0xAB47BC}}, {"aiff", {L"AIF", 0xAB47BC}}, {"opus", {L"OPS", 0xAB47BC}}, {"mid", {L"MID", 0xAB47BC}}, {"midi", {L"MID", 0xAB47BC}}, {"xm", {L"XM", 0xAB47BC}}, {"mod", {L"MOD", 0xAB47BC}}, {"it", {L"IT", 0xAB47BC}}, {"fsb", {L"FSB", 0xAB47BC}}, {"ksound", {L"KSD", 0xAB47BC}},
+    {"mp4", {L"MP4", 0xEF5350}}, {"mov", {L"MOV", 0xEF5350}}, {"avi", {L"AVI", 0xEF5350}}, {"mkv", {L"MKV", 0xEF5350}}, {"webm", {L"WBM", 0xEF5350}}, {"wmv", {L"WMV", 0xEF5350}}, {"flv", {L"FLV", 0xEF5350}}, {"m4v", {L"M4V", 0xEF5350}}, {"mpg", {L"MPG", 0xEF5350}}, {"mpeg", {L"MPG", 0xEF5350}}, {"bik", {L"BIK", 0xEF5350}}, {"usm", {L"USM", 0xEF5350}},
+    {"ttf", {L"TTF", 0x8D6E63}}, {"otf", {L"OTF", 0x8D6E63}}, {"woff", {L"WFF", 0x8D6E63}}, {"woff2", {L"WF2", 0x8D6E63}}, {"fnt", {L"FNT", 0x8D6E63}}, {"ttc", {L"TTC", 0x8D6E63}},
+    // 実行ファイル・アーカイブ
+    {"exe", {L"EXE", 0x5E6AD2}}, {"dll", {L"DLL", 0x5E6AD2}}, {"lib", {L"LIB", 0x5E6AD2}}, {"pdb", {L"PDB", 0x78909C}}, {"so", {L"SO", 0x5E6AD2}}, {"a", {L"A", 0x5E6AD2}}, {"o", {L"O", 0x5E6AD2}}, {"dylib", {L"DYL", 0x5E6AD2}}, {"sys", {L"SYS", 0x5E6AD2}}, {"msi", {L"MSI", 0x5E6AD2}}, {"apk", {L"APK", 0x3DDC84}}, {"ipa", {L"IPA", 0x607D8B}}, {"jar", {L"JAR", 0xE76F00}}, {"wasm", {L"WSM", 0x654FF0}}, {"bin", {L"BIN", 0x78909C}}, {"dat", {L"DAT", 0x78909C}}, {"dmp", {L"DMP", 0x78909C}}, {"res", {L"RES", 0x78909C}}, {"tmp", {L"TMP", 0x78909C}}, {"bak", {L"BAK", 0x78909C}},
+    {"zip", {L"ZIP", 0xF9A825}}, {"7z", {L"7Z", 0xF9A825}}, {"rar", {L"RAR", 0xF9A825}}, {"tar", {L"TAR", 0xF9A825}}, {"gz", {L"GZ", 0xF9A825}}, {"bz2", {L"BZ2", 0xF9A825}}, {"xz", {L"XZ", 0xF9A825}}, {"zst", {L"ZST", 0xF9A825}}, {"cab", {L"CAB", 0xF9A825}}, {"lz4", {L"LZ4", 0xF9A825}}, {"pkg", {L"PKG", 0xF9A825}},
+    // Git など
+    {"gitignore", {L"GIT", 0xF05133}}, {"gitattributes", {L"GIT", 0xF05133}}, {"gitmodules", {L"GIT", 0xF05133}}, {"gitkeep", {L"GIT", 0xF05133}}, {"patch", {L"PTH", 0xF05133}}, {"diff", {L"DIF", 0xF05133}},
+    {"clang-format", {L"CF", 0x6D8086}}, {"clang-tidy", {L"CT", 0x6D8086}}, {"license", {L"LIC", 0x78909C}}, {"dockerfile", {L"DK", 0x2496ED}}, {"dockerignore", {L"DK", 0x2496ED}}, {"vcxproj.user", {L"USR", 0x854CC7}},
+  };
+  return t;
+}
+
+// ファイル名から アイコン（角丸の札。フォルダーは 黄色いフォルダー）を作る
+static UIElement FileTypeIcon(const std::string& path) {
+  bool dir = !path.empty() && path.back() == '/';
+  if (dir) {
+    auto f = Icon(L"\uE8B7", 16);
+    f.Foreground(Argb(255, 229, 170, 40));
+    f.Width(26);
+    f.VerticalAlignment(VerticalAlignment::Center);
+    return f;
+  }
+  size_t sl = path.find_last_of('/');
+  std::string name = Lower(sl == std::string::npos ? path : path.substr(sl + 1));
+  std::string ext;
+  size_t dot = name.find_last_of('.');
+  if (dot != std::string::npos) ext = name.substr(dot + 1);
+  if (name == "cmakelists.txt") ext = "cmake";
+  else if (name == "makefile" || name == "gnumakefile") ext = "mk";
+  else if (name == "dockerfile") ext = "dockerfile";
+  else if (name == "license" || name == "license.txt" || name == "license.md" || name == "copying") ext = "license";
+  else if (name.size() > 1 && name[0] == '.' && dot == 0) ext = name.substr(1);  // .gitignore など
+  const auto& tb = FtTable();
+  auto it = tb.find(ext);
+  std::wstring label;
+  uint32_t color = 0x78909C;
+  if (it != tb.end()) { label = it->second.label; color = it->second.color; }
+  else if (!ext.empty()) { label = W(ext).substr(0, 3); for (auto& c : label) c = (wchar_t)towupper(c); }
+  else label = L"\u00b7";
+  // 明るい色には 黒い字、暗い色には 白い字
+  int r = (color >> 16) & 255, g = (color >> 8) & 255, b = color & 255;
+  bool light = (r * 299 + g * 587 + b * 114) / 1000 > 170;
+  Ctl::Border bd;
+  bd.Width(26);
+  bd.Height(18);
+  bd.CornerRadius(CornerRadiusHelper::FromUniformRadius(4));
+  bd.Background(Argb(255, (uint8_t)r, (uint8_t)g, (uint8_t)b));
+  bd.VerticalAlignment(VerticalAlignment::Center);
+  auto t = TB(label, 9, true);
+  t.TextTrimming(TextTrimming::None);
+  t.HorizontalAlignment(HorizontalAlignment::Center);
+  t.Foreground(light ? Argb(255, 30, 30, 30) : Argb(255, 255, 255, 255));
+  bd.Child(t);
+  Ctl::ToolTipService::SetToolTip(bd, box_value(ext.empty() ? L"拡張子なし" : W("." + ext)));
+  return bd;
+}
+
 static UIElement StatusBadge(const FileChange& f);
 static UIElement CFileRow(int i) {
   const CSeg& sg = g_csegs[(size_t)i];
@@ -1240,6 +1329,7 @@ static UIElement CFileRow(int i) {
   Ctl::StackPanel sp;
   sp.Orientation(Ctl::Orientation::Horizontal);
   sp.VerticalAlignment(VerticalAlignment::Center);
+  { auto fi = FileTypeIcon(sg.path); fi.as<FrameworkElement>().Margin(ThicknessHelper::FromLengths(0, 0, 6, 0)); sp.Children().Append(fi); }
   sp.Children().Append(nm);
   if (!dir.empty()) {
     auto d = TB(W(dir), 11, false, 0.5);
@@ -1555,6 +1645,7 @@ static UIElement FileLine(const kgit::DiffLine& l, bool summary) {
   sp.Orientation(Ctl::Orientation::Horizontal);
   sp.Spacing(8);
   sp.VerticalAlignment(VerticalAlignment::Center);
+  sp.Children().Append(FileTypeIcon(f[1]));
   sp.Children().Append(TB(W(name), 14, true));
   if (!dir.empty()) sp.Children().Append(TB(W(dir), 11, false, 0.55));
   Ctl::Grid::SetColumn(sp, 1);
@@ -1966,6 +2057,7 @@ static UIElement ChangeRow(int i) {
   sp.Orientation(Ctl::Orientation::Horizontal);
   sp.Spacing(8);
   sp.VerticalAlignment(VerticalAlignment::Center);
+  sp.Children().Append(FileTypeIcon(f.path));
   sp.Children().Append(TB(W(name), 14, true));
   if (!dir.empty()) sp.Children().Append(TB(W(dir), 12, false, 0.55));
   Ctl::Grid::SetColumn(sp, 2);
@@ -2100,6 +2192,38 @@ static void KickHistStats() {
      });
 }
 
+// GitHub のリポジトリなら API で「メール → アイコン」を集める（Gravatar にない人も アイコンが出る）
+static std::map<std::string, std::string> g_avatarOf;
+static std::set<std::string> g_avatarDone;
+static void KickAvatars() {
+  if (G.cur < 0 || !G.set.avatars) return;
+  std::string path = CurPath();
+  if (g_avatarDone.count(path)) return;
+  g_avatarDone.insert(path);
+  std::string token = g_ghToken;
+  int gen = G.gen;
+  auto res = std::make_shared<std::vector<std::pair<std::string, std::string>>>();
+  Bg([path, token, res] {
+       auto u = kgit::RunGit(kgit::ToWide(path), {"remote", "get-url", "origin"});
+       if (!u.ok()) return;
+       std::string url = kgit::Trim(u.out);
+       size_t h = url.find("github.com");
+       if (h == std::string::npos) return;
+       std::string rest = url.substr(h + 10);
+       while (!rest.empty() && (rest[0] == '/' || rest[0] == ':')) rest.erase(0, 1);
+       if (rest.size() > 4 && rest.compare(rest.size() - 4, 4, ".git") == 0) rest.resize(rest.size() - 4);
+       while (!rest.empty() && rest.back() == '/') rest.pop_back();
+       size_t sl = rest.find('/');
+       if (sl == std::string::npos) return;
+       gh::CommitAvatars(token, rest.substr(0, sl), rest.substr(sl + 1), *res);
+     },
+     [gen, res] {
+       if (res->empty()) return;
+       for (auto& [e, u] : *res) g_avatarOf[Lower(e)] = u;
+       if (gen == G.gen) RebuildHistory();
+     });
+}
+
 static UIElement HistoryRow(int i) {
   const kgit::Commit& c = G.data.commits[(size_t)G.hIdx[(size_t)i]];
   bool graph = G.hFilter.empty();
@@ -2125,7 +2249,11 @@ static UIElement HistoryRow(int i) {
     it.HorizontalAlignment(HorizontalAlignment::Center);
     av.Child(it);
     // 写真は、取れたときだけ、頭文字の丸と差し替える（取れなければ、頭文字のまま）
-    std::wstring url = G.set.avatars ? AvatarUrl(c.email) : L"";
+    std::wstring url;
+    if (G.set.avatars) {
+      auto ga = g_avatarOf.find(Lower(kgit::Trim(c.email)));  // GitHub の API で分かったアイコンを 先に使う
+      url = ga != g_avatarOf.end() ? W(ga->second + (ga->second.find('?') == std::string::npos ? "?s=48" : "&s=48")) : AvatarUrl(c.email);
+    }
     if (!url.empty()) {
       Media::Imaging::BitmapImage bi;
       bi.DecodePixelWidth(48);
@@ -2133,6 +2261,17 @@ static UIElement HistoryRow(int i) {
       ib.ImageSource(bi);
       ib.Stretch(Media::Stretch::UniformToFill);
       bi.ImageOpened([av, ib, it](auto&&, auto&&) { av.Background(ib); it.Visibility(Visibility::Collapsed); });
+      // 画面の木に入っていない BitmapImage は 読み込まれないことがあるので、見えない Image に持たせる
+      Ctl::Image hold;
+      hold.Width(1);
+      hold.Height(1);
+      hold.Opacity(0.01);
+      hold.Source(bi);
+      Ctl::Grid box;
+      av.Child(nullptr);  // it は すでに av の中なので 先に外す
+      box.Children().Append(it);
+      box.Children().Append(hold);
+      av.Child(box);
       bi.UriSource(winrt::Windows::Foundation::Uri(url));
     }
     av.VerticalAlignment(VerticalAlignment::Center);
@@ -2141,6 +2280,41 @@ static UIElement HistoryRow(int i) {
   }
   if (graph) {
     auto gc = GraphCell(c, lanes);
+    {  // 線の上に マウスを置くと「どのブランチの流れか」を出す（開いたときに git で調べる）
+      Ctl::ToolTip tt;
+      auto body = TB(L"調べています…", 12);
+      body.TextWrapping(TextWrapping::Wrap);
+      body.TextTrimming(TextTrimming::None);
+      body.MaxWidth(360);
+      tt.Content(body);
+      std::string hash = c.hash;
+      std::string marks;
+      for (const auto& r : c.refs) marks += (marks.empty() ? "" : "  ") + r.name;
+      auto done = std::make_shared<bool>(false);
+      tt.Opened([body, hash, marks, done](auto&&, auto&&) {
+        if (*done) return;
+        *done = true;
+        auto txt = std::make_shared<std::string>();
+        std::wstring path = CurW();
+        Bg([hash, path, txt] {
+             auto r = kgit::RunGit(path, {"branch", "-a", "--contains", hash, "--format=%(refname:short)"});
+             int n = 0;
+             for (auto l : kgit::SplitLines(r.out)) {
+               l = kgit::Trim(l);
+               if (l.empty() || l.find("HEAD") != std::string::npos) continue;
+               if (n++ < 8) *txt += (txt->empty() ? "" : "  ") + l;
+             }
+             if (n > 8) *txt += " ほか " + std::to_string(n - 8) + " 件";
+           },
+           [body, hash, marks, txt] {
+             std::string t = "コミット " + hash.substr(0, 8);
+             if (!marks.empty()) t += std::string(1, 10) + "このコミットの印：" + marks;
+             t += std::string(1, 10) + "このコミットを含むブランチ：" + (txt->empty() ? "（なし）" : *txt);
+             body.Text(W(t));
+           });
+      });
+      Ctl::ToolTipService::SetToolTip(gc, tt);
+    }
     Ctl::Grid::SetColumn(gc.as<FrameworkElement>(), 0);
     g.Children().Append(gc);
   }
@@ -3172,6 +3346,8 @@ static fire_and_forget ShowDeviceDialog(std::shared_ptr<gh::DeviceCode> dc, std:
           g_ghToken = tok;
           g_ghLogin = login;
           gh::SaveToken(login, tok);
+          g_avatarDone.clear();
+          KickAvatars();  // サインインしたら アイコンを集め直す
           RebuildMenuBar();
           SetStatus("GitHub に「" + login + "」でサインインしました");
         });

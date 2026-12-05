@@ -51,7 +51,7 @@ Source: "{#Msix}\*.msix"; DestDir: "{tmp}\war"; Flags: deleteafterinstall
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Registry]
 ; アプリの設定画面と同じ場所・同じ名前（Run の KGit）。窓は出さず --auto で同期だけをする

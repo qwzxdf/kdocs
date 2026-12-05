@@ -26,6 +26,9 @@ struct Repo {
 };
 bool ListRepos(const std::string& token, std::vector<Repo>& out, std::string& err);
 
+// 直近のコミットから「メールアドレス → GitHub のアイコン URL」を集める（メールが非公開でも 同じ人のアイコンが分かる）。token は空でもよい
+void CommitAvatars(const std::string& token, const std::string& owner, const std::string& repo, std::vector<std::pair<std::string, std::string>>& out);
+
 // トークンの保存（%APPDATA%\KGit\github.dat。DPAPI で暗号化）
 void SaveToken(const std::string& login, const std::string& token);
 bool LoadToken(std::string& login, std::string& token);
