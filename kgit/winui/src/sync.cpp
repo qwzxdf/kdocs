@@ -22,7 +22,7 @@ SyncOutcome SyncRepo(const std::string& repoPath, int attempts, bool pull) {
   std::wstring path = ToWide(repoPath);
   GitResult f;
   for (int attempt = 0; attempt < attempts; ++attempt) {
-    f = RunGit(path, {"fetch", "--all", "--prune"});
+    f = RunGit(path, {"fetch", "--all", "--prune", "--jobs=4"});
     if (f.ok()) break;
     if (attempt + 1 < attempts) Sleep(15000);  // 起動直後はネットワークが未接続のことがある
   }

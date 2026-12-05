@@ -453,6 +453,7 @@ static void RebuildHistory();
 static void KickNumstat();
 static void KickHistStats();
 static void KickAvatars();
+static void KickDefaultBranch();
 static UIElement HistoryRow(int i);
 static void RunOp(const std::string& label, std::vector<Cmd> cmds, bool full = true, std::function<void()> after = {});
 static void ApplyData(const std::shared_ptr<RepoData>& d, bool full, int seq) {
@@ -470,7 +471,7 @@ static void ApplyData(const std::shared_ptr<RepoData>& d, bool full, int seq) {
   G.loaded = true;
   Refresh();
   KickNumstat();
-  if (full) { KickHistStats(); KickAvatars(); }
+  if (full) { KickHistStats(); KickAvatars(); KickDefaultBranch(); }
   // 初めて見る変更ファイルは、チェックを入れた状態（ステージ済み）にする。外したファイルは、そのまま残る
   if (G.cur >= 0 && !G.data.status.rebasing && !G.data.status.merging) {
     auto& seen = G.seenPaths[CurPath()];
@@ -629,7 +630,12 @@ static void DoPush() {
 }
 
 // 既定のブランチ（main が優先。なければ master）。リモートにしかなくても 見つかる
+static std::map<std::string, std::string> g_defBranch;  // リポジトリごとの 既定のブランチ（origin/HEAD が指す名前。分かったときだけ）
 static std::string DefaultBranchName() {
+  {
+    auto it = g_defBranch.find(CurPath());
+    if (it != g_defBranch.end() && !it->second.empty()) return it->second;
+  }
   bool hasMain = false, hasMaster = false;
   for (const auto& b : G.data.branches) {
     if (b.kind == 2) continue;
@@ -2230,6 +2236,20 @@ static void KickHistStats() {
 }
 
 // GitHub のリポジトリなら API で「メール → アイコン」を集める（Gravatar にない人も アイコンが出る）
+// 既定のブランチの名前を リモートの HEAD から調べる（main でも master でも develop でも 正しく動かすため）
+static void KickDefaultBranch() {
+  if (G.cur < 0) return;
+  std::string path = CurPath();
+  if (g_defBranch.count(path)) return;
+  g_defBranch[path] = "";  // 調べ中（二重に走らせない）
+  auto name = std::make_shared<std::string>();
+  Bg([path, name] {
+       auto r = kgit::RunGit(kgit::ToWide(path), {"symbolic-ref", "--short", "refs/remotes/origin/HEAD"});  // 例：origin/main
+       if (r.ok()) { std::string v = kgit::Trim(r.out); size_t sl = v.find('/'); if (sl != std::string::npos) *name = v.substr(sl + 1); }
+     },
+     [path, name] { g_defBranch[path] = *name; if (!name->empty() && path == CurPath()) Refresh(); });
+}
+
 static std::map<std::string, std::string> g_avatarOf;
 static std::set<std::string> g_avatarDone;
 static void KickAvatars() {
@@ -2485,6 +2505,7 @@ static void AddRepo(const std::string& dir) {
 }
 
 static void StartClone();
+static void AutoSyncNow();
 static void AddRow(Ctl::Grid g, bool autoH);
 static void AddCol(Ctl::Grid g, GridLength w);
 // ---------------------------------------------------------------- リポジトリの一覧（GitHub Desktop のように、開いて絞り込む）
@@ -2636,6 +2657,7 @@ static void FillRepoMenu(M m) {
   if (!G.set.repos.empty()) m.Items().Append(Ctl::MenuFlyoutSeparator());
   m.Items().Append(MenuItem(L"フォルダーを開く…（Ctrl+O）", [] { std::string d = PickFolder(); if (!d.empty()) AddRepo(d); }, L""));
   m.Items().Append(MenuItem(L"リモートからクローン…", [] { StartClone(); }, L""));
+  if (G.set.repos.size() > 1) m.Items().Append(MenuItem(L"すべてのリポジトリを同期（Fetch と Pull）", [] { AutoSyncNow(); }, L""));
   m.Items().Append(MenuItem(L"GitHub フォルダーを選んで まとめて追加…", [] { PickGitHubFolder(); }, L""));
   m.Items().Append(MenuItem(L"フォルダーを選んで 新しく作る（git init）…", [] { NewRepo(); }, L""));
   if (G.cur >= 0) {
@@ -3594,6 +3616,7 @@ static void Refresh() {
     bool onOther = G.loaded && !G.data.status.detached && !G.data.status.branch.empty() && G.data.status.branch != DefaultBranchName();
     G.commitMergeBtn.Visibility(onOther ? Visibility::Visible : Visibility::Collapsed);
     G.commitMergeBtn.IsEnabled(onOther && !G.data.remotes.empty() && !G.data.status.InTrouble());
+    if (onOther) G.commitMergeBtn.Content().as<Ctl::StackPanel>().Children().GetAt(1).as<Ctl::TextBlock>().Text(H(DefaultBranchName() + " にマージ"));
   }
   if (G.tabs) {
     auto it = G.tabs.Items().GetAt(0).as<Ctl::SelectorBarItem>();
@@ -3802,11 +3825,27 @@ static void AutoSyncNow() {
   bool pull = G.set.autoPull;
   int gen = G.gen;
   auto res = std::make_shared<std::vector<kg::SyncOutcome>>();
-  // リポジトリごとに、並べて走らせる
+  // リポジトリごとに 並べて走らせる。同時に走る数は 6 本までに絞り（git を何十個も一度に起動しない）終わった順に 進み具合を出す
+  auto total = (int)paths.size();
+  res->resize(paths.size());
+  auto doneCnt = std::make_shared<std::atomic<int>>(0);
+  auto next = std::make_shared<std::atomic<size_t>>(0);
+  auto dq = G.dq;
+  SetStatus("自動同期：0 / " + std::to_string(total));
   Bg([=] {
-       std::vector<std::future<kg::SyncOutcome>> fs;
-       for (const auto& p : paths) fs.push_back(std::async(std::launch::async, [p, pull] { return kg::SyncRepo(p, 1, pull); }));
-       for (auto& f : fs) res->push_back(f.get());
+       auto worker = [=] {
+         for (;;) {
+           size_t i = next->fetch_add(1);
+           if (i >= paths.size()) break;
+           (*res)[i] = kg::SyncRepo(paths[i], 1, pull);  // 各スロットに 自分だけが書くので 排他は要らない
+           int n = ++*doneCnt;
+           dq.TryEnqueue([n, total, gen] { if (gen == G.gen || true) SetStatus("自動同期：" + std::to_string(n) + " / " + std::to_string(total)); });
+         }
+       };
+       std::vector<std::thread> th;
+       size_t workers = std::min<size_t>(6, paths.size());
+       for (size_t k = 0; k < workers; ++k) th.emplace_back(worker);
+       for (auto& t : th) t.join();
      },
      [=] {
        G.autoRunning = false;
