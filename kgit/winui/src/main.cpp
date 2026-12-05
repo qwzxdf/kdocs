@@ -126,8 +126,8 @@ struct Globals {
 
   // 画面部品
   Ctl::DropDownButton repoBtn{nullptr}, branchBtn{nullptr};
-  Ctl::Button syncBtn{nullptr}, moreBtn{nullptr};
-  Ctl::TextBlock syncMain{nullptr}, syncSub{nullptr};
+  Ctl::Button syncBtn{nullptr}, moreBtn{nullptr}, mainBtn{nullptr}, toMainBtn{nullptr};
+  Ctl::TextBlock syncMain{nullptr}, syncSub{nullptr}, mainBtnMain{nullptr}, toMainMain{nullptr};
   Ctl::FontIcon syncIcon{nullptr};
   Ctl::TextBlock status{nullptr};
   Ctl::ProgressRing busyRing{nullptr};
@@ -590,6 +590,28 @@ static std::string RemoteName() {
   return G.data.remotes.empty() ? std::string("origin") : G.data.remotes[0];
 }
 
+static std::string DefaultBranchName();
+// main の新しい変更を いまのブランチへ取り込む（Fetch してから merge。競合したら 案内する）
+static void DoMergeMain() {
+  std::string br = G.data.status.branch, tg = DefaultBranchName(), rem = RemoteName();
+  if (G.cur < 0 || br.empty() || G.data.status.detached || br == tg || G.data.remotes.empty()) return;
+  std::string body = "「" + rem + "/" + tg + "」の新しい変更を「" + br + "」へ取り込みます（merge）。" + std::string(1, 10) + "まだコミットしていない変更があるときは 先にコミットすると安全です。" + std::string(1, 10) + "同じ場所を別々に変えていると 競合します。そのときは 解決のしかたを案内します。";
+  Confirm(tg + " から取り込む", body, "取り込む", [br, tg, rem] {
+    g_failHook = [br, tg](const std::string& err) {
+      if (G.data.status.merging || G.data.status.ConflictCount() > 0) {
+        Dialog(L"競合しました（取り込みの途中です）",
+               H("「" + tg + "」の変更を「" + br + "」へ取り込むときに 同じ場所を別々に変えたファイルがありました。" + std::string(1, 10) + std::string(1, 10) +
+                 "・直すとき：変更の一覧の「競合を解決する」のファイルを開いて 手元の版・相手の版・両方 を選び ステージして「コミット」します。" + std::string(1, 10) +
+                 "・やめるとき：下のボタンで 取り込みを取り消して 元の状態に戻します。"),
+               L"取り込みをやめる", [] { RunOp("取り込みを取り消す", {{"merge", "--abort"}}); });
+        return;
+      }
+      Message("取り込めませんでした", err);
+    };
+    RunOp(tg + " から取り込む", {{"fetch", rem, tg}, {"merge", "--no-edit", rem + "/" + tg}});
+  });
+}
+
 static void DoFetch() { RunOp("Fetch", {{"fetch", "--all", "--prune"}}); }
 static void DoPull() {
   if (G.data.status.upstream.empty()) { Message("Pull できません", "このブランチには 取り込み元（追跡先）が決まっていません。\n先に Push すると 送り先が設定されます。"); return; }
@@ -691,6 +713,21 @@ static void DoCommit(bool andPush) {
   }
   RunOp(merge ? "コミットして Push して " + target + " にマージ" : andPush ? "コミットして Push" : "コミット", cmds, true, [] { G.summary.Text(L""); G.body.Text(L""); G.amend.IsChecked(false); });
 }
+// いまのブランチを main へマージする（コミット済みの分。Push → main を更新 → merge → main を Push → 元のブランチへ戻る）
+static void DoMergeToMain() {
+  if (G.cur < 0 || !G.loaded) return;
+  std::string br = G.data.status.branch, tg = DefaultBranchName();
+  if (G.data.status.detached || br.empty() || br == tg || G.data.remotes.empty()) return;
+  if (!G.data.status.files.empty()) {
+    Message("先にコミットしてください", "まだコミットしていない変更があります。いまのままでは main へ移るときに ぶつかることがあります。" + std::string(1, 10) + "コミット欄の「" + tg + " にマージ」なら コミットからまとめてできます。");
+    return;
+  }
+  Confirm(tg + " にマージ",
+          "1. 「" + br + "」を Push します。" + std::string(1, 10) + "2. " + tg + " を最新にして「" + br + "」を取り込みます。" + std::string(1, 10) + "3. " + tg + " を Push して「" + br + "」へ戻ります。" + std::string(1, 10) + std::string(1, 10) + "競合したときは 途中で止まって 解決のしかたを案内します。",
+          "マージする", [] { g_mergeMode = true; DoCommit(true); });
+}
+
+
 
 // ---------------------------------------------------------------- .gitignore（ファイルの読み書きは、ワーカーで）
 static std::vector<std::string> SplitNul(const std::string& s) {
@@ -3172,6 +3209,15 @@ static void UpdateToolbar() {
   G.syncMain.Text(H(big));
   G.syncSub.Text(H(sub));
   G.syncBtn.IsEnabled(has && !G.data.remotes.empty());
+  {  // main 以外のブランチにいるときだけ「main から取り込む」を出す
+    std::string tg = DefaultBranchName();
+    bool other = has && !st.detached && !st.branch.empty() && st.branch != tg && !G.data.remotes.empty() && !st.noCommits;
+    G.mainBtn.Visibility(other ? Visibility::Visible : Visibility::Collapsed);
+    G.mainBtn.IsEnabled(other && !st.InTrouble());
+    G.toMainBtn.Visibility(other ? Visibility::Visible : Visibility::Collapsed);
+    G.toMainBtn.IsEnabled(other && !st.InTrouble());
+    if (other) { G.mainBtnMain.Text(H(tg + " から取り込む")); G.toMainMain.Text(H(tg + " にマージ")); }
+  }
   G.moreBtn.IsEnabled(G.cur >= 0);
 }
 
@@ -4566,8 +4612,38 @@ static Ctl::Grid BuildUi() {
   G.syncBtn.Content(sc);
   G.syncBtn.IsEnabled(false);
   G.syncBtn.Click([](auto&&, auto&&) { if (G.syncMode == 0) DoFetch(); else if (G.syncMode == 1) DoPull(); else DoPush(); });
-  Ctl::Grid::SetColumn(G.syncBtn, 2);
-  bar.Children().Append(G.syncBtn);
+  G.mainBtn = Ctl::Button();
+  {
+    Ctl::StackPanel st3;
+    st3.Spacing(1);
+    G.mainBtnMain = TB(L"main から取り込む", 14, true);
+    st3.Children().Append(G.mainBtnMain);
+    st3.Children().Append(TB(L"main の新しい変更を このブランチへ", 11, false, 0.8));
+    G.mainBtn.Content(st3);
+  }
+  G.mainBtn.Visibility(Visibility::Collapsed);
+  Ctl::ToolTipService::SetToolTip(G.mainBtn, box_value(L"リモートの main を取ってきて このブランチへ merge します"));
+  G.mainBtn.Click([](auto&&, auto&&) { DoMergeMain(); });
+  G.toMainBtn = Ctl::Button();
+  {
+    Ctl::StackPanel st4;
+    st4.Spacing(1);
+    G.toMainMain = TB(L"main にマージ", 14, true);
+    st4.Children().Append(G.toMainMain);
+    st4.Children().Append(TB(L"このブランチを main へ", 11, false, 0.8));
+    G.toMainBtn.Content(st4);
+  }
+  G.toMainBtn.Visibility(Visibility::Collapsed);
+  Ctl::ToolTipService::SetToolTip(G.toMainBtn, box_value(L"このブランチを Push して main へ merge し main も Push します（コミット済みの分）"));
+  G.toMainBtn.Click([](auto&&, auto&&) { DoMergeToMain(); });
+  Ctl::StackPanel syncRow;
+  syncRow.Orientation(Ctl::Orientation::Horizontal);
+  syncRow.Spacing(8);
+  syncRow.Children().Append(G.syncBtn);
+  syncRow.Children().Append(G.mainBtn);
+  syncRow.Children().Append(G.toMainBtn);
+  Ctl::Grid::SetColumn(syncRow, 2);
+  bar.Children().Append(syncRow);
   G.busyRing = Ctl::ProgressRing();
   G.busyRing.Width(20);
   G.busyRing.Height(20);
