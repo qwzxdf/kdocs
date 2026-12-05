@@ -127,7 +127,7 @@ struct Globals {
   // 画面部品
   Ctl::DropDownButton repoBtn{nullptr}, branchBtn{nullptr};
   Ctl::Button syncBtn{nullptr}, moreBtn{nullptr}, mainBtn{nullptr}, toMainBtn{nullptr};
-  Ctl::TextBlock syncMain{nullptr}, syncSub{nullptr}, mainBtnMain{nullptr}, toMainMain{nullptr};
+  Ctl::TextBlock syncMain{nullptr}, syncSub{nullptr}, mainBtnMain{nullptr}, toMainMain{nullptr}, mainBtnSub{nullptr}, toMainSub{nullptr};
   Ctl::FontIcon syncIcon{nullptr};
   Ctl::TextBlock status{nullptr};
   Ctl::ProgressRing busyRing{nullptr};
@@ -3216,7 +3216,7 @@ static void UpdateToolbar() {
     G.mainBtn.IsEnabled(other && !st.InTrouble());
     G.toMainBtn.Visibility(other ? Visibility::Visible : Visibility::Collapsed);
     G.toMainBtn.IsEnabled(other && !st.InTrouble());
-    if (other) { G.mainBtnMain.Text(H(tg + " から取り込む")); G.toMainMain.Text(H(tg + " にマージ")); }
+    if (other) { G.mainBtnMain.Text(H(tg + " から取り込む")); G.toMainMain.Text(H(tg + " にマージ")); G.mainBtnSub.Text(H(tg + " → " + st.branch)); G.toMainSub.Text(H(st.branch + " → " + tg)); }
   }
   G.moreBtn.IsEnabled(G.cur >= 0);
 }
@@ -4618,7 +4618,8 @@ static Ctl::Grid BuildUi() {
     st3.Spacing(1);
     G.mainBtnMain = TB(L"main から取り込む", 14, true);
     st3.Children().Append(G.mainBtnMain);
-    st3.Children().Append(TB(L"main の新しい変更を このブランチへ", 11, false, 0.8));
+    G.mainBtnSub = TB(L"main → ブランチ", 11, false, 0.8);
+    st3.Children().Append(G.mainBtnSub);
     G.mainBtn.Content(st3);
   }
   G.mainBtn.Visibility(Visibility::Collapsed);
@@ -4630,7 +4631,8 @@ static Ctl::Grid BuildUi() {
     st4.Spacing(1);
     G.toMainMain = TB(L"main にマージ", 14, true);
     st4.Children().Append(G.toMainMain);
-    st4.Children().Append(TB(L"このブランチを main へ", 11, false, 0.8));
+    G.toMainSub = TB(L"ブランチ → main", 11, false, 0.8);
+    st4.Children().Append(G.toMainSub);
     G.toMainBtn.Content(st4);
   }
   G.toMainBtn.Visibility(Visibility::Collapsed);
