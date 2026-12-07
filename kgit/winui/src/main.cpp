@@ -1273,6 +1273,7 @@ static void OpenChangeDiff(const FileChange& f) {
     G.lastDiff = [f] { OpenChangeDiff(f); };
     LeaveSpecial();
     SetCommitMode(false);
+    G.dEmpty.Visibility(Visibility::Collapsed);
     G.diffTitle.Text(H(f.path));
     G.diffAdd.Text(L"");
     G.diffDel.Text(L"");
@@ -1748,6 +1749,7 @@ static UIElement FileLine(const kgit::DiffLine& l, bool summary) {
   return g;
 }
 
+static void UpdateSaveBtn();
 static UIElement DiffRow(int i) {
   const auto& l = G.diffLines[(size_t)i];
   if (l.type == 'S' || l.type == 'F') return FileLine(l, l.type == 'S');
@@ -1794,6 +1796,58 @@ static UIElement DiffRow(int i) {
   Ctl::Grid::SetColumn(t, l.type == 'h' ? 0 : 2);
   if (l.type == 'h') Ctl::Grid::SetColumnSpan(t, 3);
   g.Children().Append(t);
+  // 二段がまえの編集（1 段目）：作業中の変更の行を クリックすると、その場で 1 行だけ書き換えられる。
+  // ファイル全体を直したいときは 2 段目の「編集」ボタン（全体エディター）を使う
+  if ((l.type == '+' || l.type == ' ') && l.newNo > 0 && G.editable && G.selHash.empty() && !G.set.sideBySide) {
+    int no = l.newNo;
+    std::string orig = l.text;
+    auto pit = G.pend.find(no);
+    if (pit != G.pend.end()) { t.Text(L""); t.Inlines().Clear(); Colorize(t, W(prefix), W(pit->second)); }
+    Ctl::ToolTipService::SetToolTip(g, box_value(L"クリックで この行を書き換えます（Enter で確定 Esc で取り消し。Ctrl+S で保存）"));
+    g.Tapped([g, t, no, orig, prefix, mono](auto&&, auto&&) {
+      for (auto c : g.Children()) if (c.try_as<Ctl::TextBox>()) return;  // もう編集中
+      auto cur = G.pend.find(no);
+      std::string now = cur != G.pend.end() ? cur->second : orig;
+      Ctl::TextBox tb;
+      tb.Text(W(now));
+      tb.FontFamily(mono);
+      tb.FontSize(13);
+      tb.MinHeight(0);
+      tb.Padding(ThicknessHelper::FromLengths(4, 0, 4, 0));
+      tb.IsSpellCheckEnabled(false);
+      tb.AcceptsReturn(false);
+      Ctl::Grid::SetColumn(tb, 2);
+      t.Visibility(Visibility::Collapsed);
+      g.Children().Append(tb);
+      auto done = std::make_shared<bool>(false);
+      auto finish = [g, t, tb, no, orig, prefix, done](bool commit) {
+        if (*done) return;
+        *done = true;
+        std::string txt = commit ? kgit::ToUtf8(std::wstring(tb.Text())) : std::string();
+        for (auto& ch : txt) if (ch == '\r' || ch == '\n') ch = ' ';
+        std::string shown = orig;
+        if (commit) {
+          if (txt != orig) G.pend[no] = txt; else G.pend.erase(no);
+        }
+        auto it = G.pend.find(no);
+        if (it != G.pend.end()) shown = it->second;
+        Ctl::TextBlock tt = t;
+        tt.Inlines().Clear();
+        Colorize(tt, W(prefix), W(shown));
+        tt.Visibility(Visibility::Visible);
+        uint32_t k = 0;
+        if (g.Children().IndexOf(tb, k)) g.Children().RemoveAt(k);
+        UpdateSaveBtn();
+      };
+      tb.LostFocus([finish](auto&&, auto&&) { finish(true); });
+      tb.KeyDown([finish](auto&&, Input::KeyRoutedEventArgs const& e) {
+        if (e.Key() == winrt::Windows::System::VirtualKey::Enter) { e.Handled(true); finish(true); }
+        else if (e.Key() == winrt::Windows::System::VirtualKey::Escape) { e.Handled(true); finish(false); }
+      });
+      tb.Focus(FocusState::Programmatic);
+      tb.SelectAll();
+    });
+  }
   if (l.type == '+') g.Background(Argb(46, 60, 190, 80));
   else if (l.type == '-') g.Background(Argb(46, 230, 70, 70));
   else if (l.type == '@') g.Background(Argb(30, 80, 140, 255));
@@ -4253,7 +4307,8 @@ static void SetPane(int mode) {
   G.resolver.Visibility(res ? Visibility::Visible : Visibility::Collapsed);
   G.dhead.Visibility(res ? Visibility::Collapsed : Visibility::Visible);
   g_diff.lv.Visibility(diff ? Visibility::Visible : Visibility::Collapsed);
-  G.dEmpty.Visibility(diff && G.diffLines.empty() ? Visibility::Visible : Visibility::Collapsed);
+  // 何かを選んでいるあいだは「選んでください」を出さない（読み込み中・プレビュー中に一瞬出る不具合の元）
+  G.dEmpty.Visibility(diff && G.diffLines.empty() && G.selPath.empty() && G.selHash.empty() ? Visibility::Visible : Visibility::Collapsed);
   if (G.cfilesPane) G.cfilesPane.Visibility(diff && g_commitMode ? Visibility::Visible : Visibility::Collapsed);
   g_diff.lv.Margin(ThicknessHelper::FromLengths(diff && g_commitMode ? 284 : 0, 0, 0, 0));
   G.editor.Visibility(edit ? Visibility::Visible : Visibility::Collapsed);
@@ -4299,6 +4354,7 @@ static void ColorizeEditor() {
 
 static void OpenEditor() {
   if (G.cur < 0 || G.selPath.empty() || !G.editable) return;
+  if (!G.pend.empty()) { if (SaveInlineNow()) SetStatus("書き換えた行を保存しました"); else G.pend.clear(); }  // 1 段目で書き換えた行を 先に書き戻す
   std::wstring full = FullPath(G.selPath);
   std::string rel = G.selPath;
   int gen = G.gen;
@@ -5062,7 +5118,7 @@ static Ctl::Grid BuildUi() {
   G.dhead = dhead;
   G.editBtn = Ctl::Button();
   G.editBtn.Content(IconText(L"\uE70F", L"編集"));
-  Ctl::ToolTipService::SetToolTip(G.editBtn, box_value(L"このファイルを ここで直接書き換えます"));
+  Ctl::ToolTipService::SetToolTip(G.editBtn, box_value(L"ファイル全体を ここで直接書き換えます（1 行だけなら 差分の行を クリック）"));
   G.editBtn.Visibility(Visibility::Collapsed);
   G.editBtn.Click([](auto&&, auto&&) { OpenEditor(); });
   G.saveBtn = Ctl::Button();
