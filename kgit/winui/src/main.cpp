@@ -3849,7 +3849,12 @@ static void ResetAutoTimer() {
 static void AutoSyncNow() {
   if (G.autoRunning) return;
   std::vector<std::string> paths;
-  for (const auto& r : G.set.repos) if (r.autoSync && r.path != g_cloningPath) paths.push_back(r.path);
+  for (const auto& r : G.set.repos) {
+    if (!r.autoSync || r.path == g_cloningPath) continue;
+    std::error_code fec;  // リポジトリではない（.git がない）フォルダーは 同期の対象にしない
+    if (!std::filesystem::exists(std::filesystem::path(W(r.path)) / L".git", fec)) continue;
+    paths.push_back(r.path);
+  }
   std::string cur = CurPath();
   if (!cur.empty() && std::find(paths.begin(), paths.end(), cur) == paths.end()) paths.push_back(cur);
   if (paths.empty()) { ResetAutoTimer(); return; }
