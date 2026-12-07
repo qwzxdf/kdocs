@@ -1048,13 +1048,14 @@ static void CommitGuardCheck(bool andPush, bool& handled) {
 }
 
 // ---------------------------------------------------------------- 画像・動画・バイナリのプレビュー
-enum class Kind { Text, Image, Video };
+enum class Kind { Text, Image, Video, Audio };
 static Kind KindOf(std::string path) {
   size_t dot = path.find_last_of('.');
   if (dot == std::string::npos) return Kind::Text;
   std::string e = Lower(path.substr(dot + 1));
   for (const char* x : {"png", "jpg", "jpeg", "gif", "bmp", "webp", "ico", "tif", "tiff"}) if (e == x) return Kind::Image;
   for (const char* x : {"mp4", "m4v", "mov", "webm", "avi", "mkv", "wmv"}) if (e == x) return Kind::Video;
+  for (const char* x : {"wav", "mp3", "ogg", "oga", "flac", "m4a", "aac", "wma", "opus", "aif", "aiff"}) if (e == x) return Kind::Audio;
   return Kind::Text;
 }
 
@@ -1103,7 +1104,7 @@ static std::string HexDump(const std::wstring& file) {
 }
 
 // 変更前と変更後を 並べて見せる。hash が空なら 作業中の変更（HEAD と 作業フォルダー）
-static void ShowPreview(const std::string& rel, const std::string& hash) {
+static void ShowPreview(const std::string& rel, const std::string& hash, bool autoplay = false) {
   if (G.cur < 0 || !G.binPane) return;
   int tok = ++g_prevTok;
   int gen = G.gen;
@@ -1150,11 +1151,12 @@ static void ShowPreview(const std::string& rel, const std::string& hash) {
        Ctl::StackPanel root;
        root.Spacing(14);
        root.Padding(ThicknessHelper::FromUniformLength(16));
-       const wchar_t* what = kind == Kind::Image ? L"画像" : kind == Kind::Video ? L"動画" : L"バイナリファイル";
+       const wchar_t* what = kind == Kind::Image ? L"画像" : kind == Kind::Video ? L"動画" : kind == Kind::Audio ? L"音声" : L"バイナリファイル";
        root.Children().Append(TB(std::wstring(what) + L"の変更（テキストの差分は ありません）", 13, true, 0.8));
        Ctl::Grid cols;
        cols.ColumnSpacing(16);
        int nCol = 0;
+       int lastK = (*sides)[1].file.empty() ? 0 : 1;  // 自動で鳴らすのは 新しいほう
        for (int k = 0; k < 2; ++k) {
          const PrevSide& s = (*sides)[(size_t)k];
          if (s.file.empty()) continue;
@@ -1179,6 +1181,16 @@ static void ShowPreview(const std::string& rel, const std::string& hash) {
            bi.UriSource(winrt::Windows::Foundation::Uri(u));
            img.Source(bi);
            col.Children().Append(img);
+         } else if (kind == Kind::Audio) {
+           // 音声は エディターの中で そのまま鳴らす（変更前と変更後を 聴き比べられる）
+           Ctl::MediaPlayerElement mp;
+           mp.AreTransportControlsEnabled(true);
+           mp.AutoPlay(autoplay && k == lastK);
+           mp.MinHeight(110);
+           std::wstring u = L"file:///" + WinPath(s.file);
+           for (auto& ch : u) if (ch == L'\\') ch = L'/';
+           mp.Source(winrt::Windows::Media::Core::MediaSource::CreateFromUri(winrt::Windows::Foundation::Uri(u)));
+           col.Children().Append(mp);
          } else if (kind == Kind::Video) {
            Ctl::MediaPlayerElement mp;
            mp.AreTransportControlsEnabled(true);
@@ -1360,6 +1372,8 @@ static UIElement FileTypeIcon(const std::string& path) {
 }
 
 static UIElement StatusBadge(const FileChange& f);
+static void OpenChangedFile(const std::string& rel, const std::string& hash);
+static void RevealInExplorer(const std::string& rel);
 static UIElement CFileRow(int i) {
   const CSeg& sg = g_csegs[(size_t)i];
   FileChange fc;
@@ -1400,6 +1414,15 @@ static UIElement CFileRow(int i) {
   Ctl::Grid::SetColumn(badge.as<FrameworkElement>(), 1);
   g.Children().Append(badge);
   g.Background(Argb(1, 0, 0, 0));
+  {
+    std::string rel = sg.path, hash = G.selHash;
+    g.DoubleTapped([rel, hash](auto&&, auto&&) { OpenChangedFile(rel, hash); });
+    Ctl::MenuFlyout m;
+    m.Items().Append(MenuItem(KindOf(rel) == Kind::Audio ? L"再生する（ダブルクリック）" : L"開く（ダブルクリック）", [rel, hash] { OpenChangedFile(rel, hash); }, L""));
+    m.Items().Append(MenuItem(L"エクスプローラーで開く", [rel] { RevealInExplorer(rel); }, L""));
+    m.Items().Append(MenuItem(L"パスをコピー", [rel] { CopyText(rel); }, L""));
+    g.ContextFlyout(m);
+  }
   return g;
 }
 
@@ -1955,6 +1978,25 @@ static void OpenInVSCode(const std::string& rel) {
   ShellExecuteW(nullptr, L"open", exe.c_str(), (L"\"" + FileOf(rel) + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
 }
 
+static void RevealInExplorer(const std::string& rel) {
+  std::wstring f = FileOf(rel);
+  while (f.size() > 3 && f.back() == L'\\') f.pop_back();  // フォルダー（末尾が /）の 余分な区切りを除く
+  std::wstring arg = L"/select,\"" + f + L"\"";
+  ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+}
+
+// ダブルクリック：音声は エディターの中で鳴らす。テキストは VS Code。そのほか（画像・動画など）は 関連づけられたアプリで開く。
+// hash が空でなければ コミットの中のファイル（音声はそのコミットの版を鳴らす）
+static void OpenChangedFile(const std::string& rel, const std::string& hash) {
+  if (rel.empty()) return;
+  if (rel.back() == '/') { ShellExecuteW(nullptr, L"open", FileOf(rel).c_str(), nullptr, nullptr, SW_SHOWNORMAL); return; }
+  if (KindOf(rel) == Kind::Audio) { ShowPreview(rel, hash, true); return; }
+  std::error_code ec;
+  if (!std::filesystem::exists(std::filesystem::path(FileOf(rel)), ec)) { SetStatus("いまの作業フォルダーには このファイルが ありません", true); return; }
+  if (KindOf(rel) == Kind::Text) OpenInVSCode(rel);
+  else ShellExecuteW(nullptr, L"open", FileOf(rel).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+
 static void OpenInVS(const std::string& rel) {
   std::wstring exe = FindDevenv();
   if (exe.empty()) { SetStatus("Visual Studio が見つかりませんでした", true); return; }
@@ -2006,14 +2048,11 @@ static void FillChangeMenu(Ctl::MenuFlyout m, const FileChange& f, int row = -1)
                  [f] { RunOp("変更を破棄", {{"restore", "--source=HEAD", "--staged", "--worktree", "--", f.path}}); });
   }, L""));
   if (!f.path.empty() && f.path.back() != '/') {
-    m.Items().Append(MenuItem(L"VS Code で開く（ダブルクリック）", [f] { OpenInVSCode(f.path); }, L""));
+    m.Items().Append(MenuItem(KindOf(f.path) == Kind::Audio ? L"再生する（ダブルクリック）" : L"開く（ダブルクリック）", [f] { OpenChangedFile(f.path, ""); }, L""));
+    m.Items().Append(MenuItem(L"VS Code で開く", [f] { OpenInVSCode(f.path); }, L""));
     m.Items().Append(MenuItem(L"Visual Studio で開く", [f] { OpenInVS(f.path); }, L""));
   }
-  m.Items().Append(MenuItem(L"エクスプローラーで表示", [f] {
-    std::wstring arg = L"/select,\"" + CurW() + L"\\" + W(f.path) + L"\"";
-    for (auto& ch : arg) if (ch == L'/') ch = L'\\';
-    ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
-  }, L""));
+  m.Items().Append(MenuItem(L"エクスプローラーで開く", [f] { RevealInExplorer(f.path); }, L""));
   m.Items().Append(MenuItem(L"パスをコピー", [f] { CopyText(f.path); }, L""));
   if (!untr) m.Items().Append(MenuItem(L"このファイルの履歴を見る", [f] {
     G.editable = false;
@@ -2137,7 +2176,7 @@ static UIElement ChangeRow(int i) {
   });
   g.ContextFlyout(m);
   g.Background(Argb(1, 0, 0, 0));  // 透明な所も、押せるようにする
-  if (!f.path.empty() && f.path.back() != '/') g.DoubleTapped([path](auto&&, auto&&) { OpenInVSCode(path); });  // 既定は VS Code
+  if (!f.path.empty() && f.path.back() != '/') g.DoubleTapped([path](auto&&, auto&&) { OpenChangedFile(path, ""); });  // 既定は VS Code
   return g;
 }
 
