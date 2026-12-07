@@ -2474,7 +2474,8 @@ static void RebuildHistory() {
 }
 
 // ---------------------------------------------------------------- リポジトリの切り替え
-static void SwitchTo(int i) {
+static std::string g_cloningPath;  // クローン中のフォルダー（まだ中身がないので 読み込みや自動同期は しない）
+static void SwitchTo(int i, bool load = true) {
   if (i < 0 || i >= (int)G.set.repos.size()) return;
   G.cur = i;
   G.set.active = i;
@@ -2502,6 +2503,7 @@ static void SwitchTo(int i) {
   G.diffDel.Text(L"");
   G.dEmpty.Visibility(Visibility::Visible);
   Refresh();
+  if (!load) { SaveSettingsAsync(); return; }
   LoadCur(true);
   if (G.set.fetchOnOpen) {
     int gen = G.gen;
@@ -2604,6 +2606,15 @@ static fire_and_forget CloneDialog(std::string prefill = "", bool useToken = fal
   SaveSettingsAsync();
   G.busyRing.IsActive(true);
   SetStatus("クローンしています…");
+  // 新しいリポジトリへ先に移って 読み込み中の表示にする（終わったら 本当に読み込む）
+  int prevCur = G.cur;
+  std::string prevPath = CurPath();
+  bool added = true;
+  int idx = -1;
+  for (size_t i = 0; i < G.set.repos.size(); ++i) if (G.set.repos[i].path == target) { idx = (int)i; added = false; break; }
+  if (added) { G.set.repos.push_back({target, true}); idx = (int)G.set.repos.size() - 1; }
+  g_cloningPath = target;
+  SwitchTo(idx, false);
   auto res = std::make_shared<GitResult>();
   std::string token = useToken ? g_ghToken : std::string();
   Bg([=] {
@@ -2614,8 +2625,19 @@ static fire_and_forget CloneDialog(std::string prefill = "", bool useToken = fal
      },
      [=] {
        G.busyRing.IsActive(false);
+       g_cloningPath.clear();
        if (res->ok()) { SetStatus("クローンが終わりました"); AddRepo(target); }
-       else { SetStatus("クローンに失敗しました", true); Message("クローンに失敗しました", kgit::Trim(res->err.empty() ? res->out : res->err)); }
+       else {
+         SetStatus("クローンに失敗しました", true);
+         if (added) {  // 足した行を 取り除いて 元のリポジトリへ戻る
+           for (size_t k = 0; k < G.set.repos.size(); ++k) if (G.set.repos[k].path == target) { G.set.repos.erase(G.set.repos.begin() + (long)k); break; }
+           int back = -1;
+           for (size_t k = 0; k < G.set.repos.size(); ++k) if (G.set.repos[k].path == prevPath) { back = (int)k; break; }
+           if (back >= 0) SwitchTo(back);
+           else if (!G.set.repos.empty() && prevCur >= 0) SwitchTo(0);
+           else { G.cur = -1; G.data = RepoData(); ++G.gen; G.loaded = false; Refresh(); SaveSettingsAsync(); }
+         }
+         Message("クローンに失敗しました", kgit::Trim(res->err.empty() ? res->out : res->err)); }
      });
 }
 
@@ -3827,7 +3849,7 @@ static void ResetAutoTimer() {
 static void AutoSyncNow() {
   if (G.autoRunning) return;
   std::vector<std::string> paths;
-  for (const auto& r : G.set.repos) if (r.autoSync) paths.push_back(r.path);
+  for (const auto& r : G.set.repos) if (r.autoSync && r.path != g_cloningPath) paths.push_back(r.path);
   std::string cur = CurPath();
   if (!cur.empty() && std::find(paths.begin(), paths.end(), cur) == paths.end()) paths.push_back(cur);
   if (paths.empty()) { ResetAutoTimer(); return; }
