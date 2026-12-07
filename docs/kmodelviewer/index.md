@@ -10,9 +10,9 @@ KModelViewer は、`.mdl` をダブルクリックだけで見られる DirectX 
 
 ## ダウンロード
 
-<p><a class="md-button md-button--primary" href="KModelViewer-Setup-0.4.13.exe" download>KModelViewer 0.4.13 をダウンロード（インストーラー、約 47 MB）</a></p>
+<p><a class="md-button md-button--primary" href="KModelViewer-Setup-0.4.14.exe" download>KModelViewer 0.4.14 をダウンロード（インストーラー、約 47 MB）</a></p>
 
-Windows 10 以降の x64 が対象です。Shader Model 6.6 に対応した GPU とドライバーが必要です。ダウンロードした `KModelViewer-Setup-0.4.13.exe` を実行して、画面の指示に進みます。管理者権限は要りません（ユーザーごとのインストールです）。初回の起動で、`.glb` `.gltf` `.fbx` `.obj` `.mdl` の既定のアプリにするかを聞かれます。インストーラーの「ファイルの関連付け」にチェックを入れても同じです。
+Windows 10 以降の x64 が対象です。Shader Model 6.6 に対応した GPU とドライバーが必要です。ダウンロードした `KModelViewer-Setup-0.4.14.exe` を実行して、画面の指示に進みます。管理者権限は要りません（ユーザーごとのインストールです）。初回の起動で、`.glb` `.gltf` `.fbx` `.obj` `.mdl` の既定のアプリにするかを聞かれます。インストーラーの「ファイルの関連付け」にチェックを入れても同じです。
 
 ## .mdl を開く
 
