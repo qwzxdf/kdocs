@@ -41,7 +41,7 @@ void LoadSettings(Settings& s) {
     std::string k = line.substr(0, eq), v = line.substr(eq + 1);
     if (k == "repo" && v.size() > 2 && v[1] == '|') s.repos.push_back({v.substr(2), v[0] == '1'});
     else if (k == "active") s.active = atoi(v.c_str());
-    else if (k == "recent") { if (s.recent.size() < 3) s.recent.push_back(v); }
+    else if (k == "recent") { if (s.recent.size() < 500) s.recent.push_back(v); }
     else if (k == "cloneDir") s.cloneDir = v;
     else if (k == "theme") s.theme = std::clamp(atoi(v.c_str()), 0, 2);
     else if (k == "fetchOnOpen") s.fetchOnOpen = v == "1";
@@ -66,6 +66,7 @@ void LoadSettings(Settings& s) {
 void SaveSettings(const Settings& s) {
   std::ofstream f(SettingsPath(), std::ios::trunc);
   for (const auto& r : s.repos) f << "repo=" << (r.autoSync ? '1' : '0') << '|' << r.path << "\n";
+  for (const auto& r : s.recent) f << "recent=" << r << "\n";
   f << "active=" << s.active << "\n";
   f << "theme=" << s.theme << "\n";
   f << "fetchOnOpen=" << (s.fetchOnOpen ? 1 : 0) << "\n";

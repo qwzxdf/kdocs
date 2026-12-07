@@ -2484,7 +2484,7 @@ static void SwitchTo(int i, bool load = true) {
     const std::string p = G.set.repos[(size_t)i].path;
     rc.erase(std::remove(rc.begin(), rc.end(), p), rc.end());
     rc.insert(rc.begin(), p);
-    if (rc.size() > 3) rc.resize(3);
+    if (rc.size() > 500) rc.resize(500);
   }
   ++G.gen;
   G.loaded = false;
@@ -2685,7 +2685,10 @@ static void OpenTerminal() {
 
 template <class M>
 static void FillRepoMenu(M m) {
-  for (int i = 0; i < (int)G.set.repos.size(); ++i) {
+  std::vector<int> ord;
+  for (const auto& p : G.set.recent) for (int k = 0; k < (int)G.set.repos.size(); ++k) if (G.set.repos[(size_t)k].path == p && std::find(ord.begin(), ord.end(), k) == ord.end()) ord.push_back(k);
+  for (int k = 0; k < (int)G.set.repos.size(); ++k) if (std::find(ord.begin(), ord.end(), k) == ord.end()) ord.push_back(k);
+  for (int i : ord) {
     m.Items().Append(MenuItem(W(kg::BaseName(G.set.repos[(size_t)i].path)), [i] { if (i != G.cur) SwitchTo(i); }, i == G.cur ? L"" : L""));
   }
   if (!G.set.repos.empty()) m.Items().Append(Ctl::MenuFlyoutSeparator());
@@ -2932,25 +2935,15 @@ static void ShowRepoPanel() {
     auto match = [&](int i) { return q.empty() || LowerAscii(kg::BaseName(G.set.repos[(size_t)i].path)).find(q) != std::string::npos; };
     auto idxOf = [&](const std::string& p) { for (int k = 0; k < (int)G.set.repos.size(); ++k) if (G.set.repos[(size_t)k].path == p) return k; return -1; };
     bool any = false;
-    std::vector<int> rec;
-    for (const auto& p : G.set.recent) { int k = idxOf(p); if (k >= 0 && match(k)) rec.push_back(k); }
-    if (!rec.empty()) { head("最近"); for (int k : rec) list.Children().Append(row(k)); any = true; }
-    // 親フォルダーの名前（GitHub など）ごとに、まとめる
-    std::map<std::string, std::vector<int>> groups;
-    for (int k = 0; k < (int)G.set.repos.size(); ++k) {
-      if (!match(k)) continue;
-      std::string p = G.set.repos[(size_t)k].path;
-      while (!p.empty() && (p.back() == '\\' || p.back() == '/')) p.pop_back();
-      size_t sl = p.find_last_of("\\/");
-      std::string parent = sl == std::string::npos ? "" : p.substr(0, sl);
-      groups[parent.empty() ? "" : kg::BaseName(parent)].push_back(k);
-    }
-    for (auto& [name, v] : groups) {
-      head(name.empty() ? "その他" : name);
-      std::sort(v.begin(), v.end(), [](int a, int b) { return LowerAscii(kg::BaseName(G.set.repos[(size_t)a].path)) < LowerAscii(kg::BaseName(G.set.repos[(size_t)b].path)); });
-      for (int k : v) list.Children().Append(row(k));
-      any = true;
-    }
+    // 最後に見た順に並べる。まだ開いていないものは、そのあとに名前順で並べる
+    std::vector<int> order;
+    std::vector<bool> used(G.set.repos.size(), false);
+    for (const auto& p : G.set.recent) { int k = idxOf(p); if (k >= 0 && !used[(size_t)k]) { used[(size_t)k] = true; order.push_back(k); } }
+    std::vector<int> rest;
+    for (int k = 0; k < (int)G.set.repos.size(); ++k) if (!used[(size_t)k]) rest.push_back(k);
+    std::sort(rest.begin(), rest.end(), [](int a, int b) { return LowerAscii(kg::BaseName(G.set.repos[(size_t)a].path)) < LowerAscii(kg::BaseName(G.set.repos[(size_t)b].path)); });
+    order.insert(order.end(), rest.begin(), rest.end());
+    for (int k : order) if (match(k)) { list.Children().Append(row(k)); any = true; }
     if (!any) list.Children().Append(TB(L"見つかりません", 13, false, 0.55));
   };
   build("");
@@ -3684,6 +3677,12 @@ static void Toast(Ctl::InfoBarSeverity sev, const std::string& title, const std:
     if (G.toasts.Children().IndexOf(s, i)) G.toasts.Children().RemoveAt(i);
   });
   G.toasts.Children().Append(b);
+  {  // 5 秒で 自動的に閉じる
+    winrt::Microsoft::UI::Xaml::DispatcherTimer tm;
+    tm.Interval(std::chrono::seconds(5));
+    tm.Tick([tm, b](auto&&, auto&&) { tm.Stop(); b.IsOpen(false); });
+    tm.Start();
+  }
   while (G.toasts.Children().Size() > 5) G.toasts.Children().RemoveAt(0);
 }
 
@@ -3897,15 +3896,12 @@ static void AutoSyncNow() {
        std::string failSig;
        for (const auto& o : *res) {
          if (o.failed) failSig += o.path + "|";
-         else if (o.behind > 0 || o.updated) {
-           if (G.set.notify) Toast(o.updated ? Ctl::InfoBarSeverity::Success : Ctl::InfoBarSeverity::Informational, kg::BaseName(o.path), o.line, o.path);
+         else if (o.updated) {  // 通知は Pull で取り込んだものだけ（「Fetch だけにしました」などは出さない）
+           if (G.set.notify) Toast(Ctl::InfoBarSeverity::Success, kg::BaseName(o.path), o.line, o.path);
            std::string txt = o.line.rfind(kg::BaseName(o.path) + ": ", 0) == 0 ? o.line.substr(kg::BaseName(o.path).size() + 2) : o.line;
            if (!o.commits.empty()) txt += "\n" + o.commits;
            if (G.set.notify) AddNote(o.path, o.tip, txt);
          }
-       }
-       if (!failSig.empty() && failSig != G.lastFailSig) {
-         for (const auto& o : *res) if (o.failed) Toast(Ctl::InfoBarSeverity::Error, kg::BaseName(o.path), o.line, o.path);
        }
        G.lastFailSig = failSig;
        if (gen == G.gen && G.cur >= 0 && !G.busy) LoadCur(true);
