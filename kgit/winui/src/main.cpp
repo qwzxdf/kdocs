@@ -189,6 +189,18 @@ static void SetStatus(const std::string& t, bool err = false) {
   if (!G.status) return;
   G.status.Text(H(t));
   G.status.Opacity(err ? 1.0 : 0.7);
+  // 5 秒たったら 消す（進行中の「…」や「n / m」は 次の更新まで残す）
+  static int gen = 0;
+  int my = ++gen;
+  bool progress = t.empty() || t.size() >= 3 && t.compare(t.size() - 3, 3, "…") == 0 || t.find(" / ") != std::string::npos;
+  if (progress) return;
+  winrt::Microsoft::UI::Xaml::DispatcherTimer tm;
+  tm.Interval(std::chrono::seconds(5));
+  tm.Tick([tm, my](auto&&, auto&&) {
+    tm.Stop();
+    if (my == gen && G.status) G.status.Text(L"");
+  });
+  tm.Start();
 }
 
 // 設定の書き込みは、ワーカーで行う（UI を止めない）
@@ -3662,7 +3674,6 @@ struct Note {
 static std::vector<Note> g_notes;
 static Ctl::Grid g_bell{nullptr};
 static Ctl::Border g_bellBadge{nullptr};
-static Ctl::TextBlock g_bellCount{nullptr};
 
 static std::wstring NotesPath() { return kg::DataDir() + L"\\notifications.txt"; }
 
@@ -3703,7 +3714,6 @@ static void UpdateBell() {
   int unread = 0;
   for (const auto& n : g_notes) if (!n.read) ++unread;
   g_bellBadge.Visibility(unread ? Visibility::Visible : Visibility::Collapsed);
-  g_bellCount.Text(unread > 99 ? L"99+" : std::to_wstring(unread));
 }
 
 static void AddNote(const std::string& repoPath, const std::string& tip, const std::string& text) {
@@ -4709,14 +4719,12 @@ static Ctl::Grid BuildUi() {
     g_bellBadge = Ctl::Border();
     g_bellBadge.Background(Argb(255, 232, 70, 60));
     g_bellBadge.CornerRadius(CornerRadiusHelper::FromUniformRadius(8));
-    g_bellBadge.Padding(ThicknessHelper::FromLengths(5, 0, 5, 1));
+    g_bellBadge.Width(10);  // 数字は出さず 赤い点だけ
+    g_bellBadge.Height(10);
     g_bellBadge.HorizontalAlignment(HorizontalAlignment::Right);
     g_bellBadge.VerticalAlignment(VerticalAlignment::Top);
-    g_bellBadge.Margin(ThicknessHelper::FromLengths(0, -4, -4, 0));
+    g_bellBadge.Margin(ThicknessHelper::FromLengths(0, 2, 2, 0));
     g_bellBadge.IsHitTestVisible(false);
-    g_bellCount = TB(L"", 10, true);
-    g_bellCount.Foreground(Argb(255, 255, 255, 255));
-    g_bellBadge.Child(g_bellCount);
     g_bellBadge.Visibility(Visibility::Collapsed);
     g_bell.Children().Append(g_bellBadge);
     LoadNotes();
