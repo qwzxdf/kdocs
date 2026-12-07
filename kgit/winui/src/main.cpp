@@ -461,6 +461,7 @@ static void Refresh();
 static void LoadCur(bool full);
 static void RebuildChanges();
 static void RebuildHistory();
+static int g_changeSel = -1, g_histSel = -1;  // 左の一覧で 選ばれている行（なければ -1）
 
 static void KickNumstat();
 static void KickHistStats();
@@ -2541,6 +2542,7 @@ static void RebuildChanges() {
   int sel = -1;
   for (int i = 0; i < (int)G.cIdx.size(); ++i) if (G.cIdx[(size_t)i] >= 0 && fs[(size_t)G.cIdx[(size_t)i]].path == G.selPath) { sel = i; break; }
   g_changes.Set((int)G.cIdx.size(), sel);
+  g_changeSel = sel;
   bool empty = G.cIdx.empty();
   G.cEmpty.Visibility(empty && (G.loaded || G.cur < 0) ? Visibility::Visible : Visibility::Collapsed);
   if (G.cur < 0) { G.cEmptyTitle.Text(L"リポジトリがありません"); G.cEmptySub.Text(L"上の「リポジトリ」からフォルダーを開くか クローンしてください。フォルダーをここにドロップしても追加できます"); }
@@ -2563,6 +2565,7 @@ static void RebuildHistory() {
   int sel = -1;
   for (int i = 0; i < (int)G.hIdx.size(); ++i) if (cs[(size_t)G.hIdx[(size_t)i]].hash == G.selHash) { sel = i; break; }
   g_history.Set((int)G.hIdx.size(), sel);
+  g_histSel = sel;
   G.hEmpty.Visibility(G.hIdx.empty() && G.loaded ? Visibility::Visible : Visibility::Collapsed);
 }
 
@@ -3720,11 +3723,37 @@ static void RebuildMenuBar() {
   g_mHelp.Items().Append(MenuItem(L"実行した git のログ", [] { ShowLog(); }, L""));
 }
 
+// 左の一覧（変更か 履歴）で 何も選ばれていないときは 右のファイル・差分を 出さない
+static void ClearRightIfNoSelection() {
+  if (G.paneMode != 0 || !G.tabs) return;  // 競合の解決や 全体編集の最中は 触らない
+  uint32_t ti = 0;
+  G.tabs.Items().IndexOf(G.tabs.SelectedItem(), ti);
+  bool none = ti == 1 ? g_histSel < 0 : g_changeSel < 0;
+  if (!none) return;
+  if (G.selPath.empty() && G.selHash.empty() && G.diffLines.empty() && !g_commitMode) return;
+  ++g_prevTok;  // 読み込み中のプレビューも 取り消す
+  G.selPath.clear();
+  G.selHash.clear();
+  G.editable = false;
+  G.pend.clear();
+  G.lastDiff = nullptr;
+  G.diffLines.clear();
+  LeaveSpecial();
+  SetCommitMode(false);
+  g_diff.Set(0);
+  G.diffTitle.Text(L"");
+  G.diffAdd.Text(L"");
+  G.diffDel.Text(L"");
+  G.dEmpty.Visibility(Visibility::Visible);
+  UpdateSaveBtn();
+}
+
 static void Refresh() {
   UpdateToolbar();
   UpdateBanner();
   RebuildChanges();
   RebuildHistory();
+  ClearRightIfNoSelection();
   const auto& fs = G.data.status.files;
   bool all = !fs.empty();
   for (const auto& f : fs) if (!f.staged()) { all = false; break; }
