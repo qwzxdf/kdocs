@@ -2528,25 +2528,25 @@ static UIElement GraphCell(const kgit::Commit& c, int lanes) {
   return cv;
 }
 
+// GitHub Desktop と同じ「Undo」：まだ プッシュ していない 直前のコミットを 取り消して 変更を作業フォルダーに戻し メッセージを コミット欄へ戻す
+static Ctl::Grid g_undoBar{nullptr};
+static Ctl::TextBlock g_undoText{nullptr};
+static void UndoLastCommit() {
+  if (G.cur < 0 || G.busy || G.data.commits.empty()) return;
+  const kgit::Commit hc = G.data.commits[0];
+  std::wstring path = CurW();
+  auto msg = std::make_shared<std::string>();
+  Bg([=] { *msg = kgit::Trim(kgit::RunGit(path, {"log", "-1", "--format=%B"}).out); },
+     [=] {
+       std::string subj = *msg, body;
+       size_t nl = subj.find(char(10));
+       if (nl != std::string::npos) { body = kgit::Trim(subj.substr(nl + 1)); subj = kgit::Trim(subj.substr(0, nl)); }
+       Cmd c = hc.parents.empty() ? Cmd{"update-ref", "-d", "HEAD"} : Cmd{"reset", "--soft", "HEAD~1"};
+       RunOp("コミットを取り消す", {c}, true, [subj, body] { G.summary.Text(W(subj)); G.body.Text(W(body)); });
+     });
+}
+
 static void FillCommitMenu(Ctl::MenuFlyout m, const std::string& hash) {
-  if (!G.data.commits.empty() && G.data.commits[0].hash == hash && !G.data.status.detached) {  // いちばん新しいコミットだけ「取り消し」を出す
-    const kgit::Commit hc = G.data.commits[0];
-    bool pushed = !G.data.status.upstream.empty() && G.data.status.ahead == 0;
-    if (pushed) {
-      // プッシュ済みを reset で消すと 手元だけ 1 つ遅れて「プル ↓1」が出てしまう。履歴を書き換えない リバートで取り消す
-      m.Items().Append(MenuItem(L"このコミットを取り消す（打ち消すコミットを作る）", [hash] { RunOp("リバート", {{"revert", "--no-edit", hash}}); }, L""));
-    } else {
-      m.Items().Append(MenuItem(L"直前のコミットを取り消す（変更は残す）…", [hc] {
-        std::string body = "「" + hc.subject + "」のコミットだけを取り消して 変更はステージに戻します。ファイルの中身は そのままです。メッセージは コミット欄に戻します。";
-        Confirm("コミットを取り消す", body, "取り消す", [hc] {
-          Cmd c = hc.parents.empty() ? Cmd{"update-ref", "-d", "HEAD"} : Cmd{"reset", "--soft", "HEAD~1"};
-          std::string subj = hc.subject;
-          RunOp("コミットを取り消す", {c}, true, [subj] { G.summary.Text(W(subj)); });
-        });
-      }, L""));
-    }
-    m.Items().Append(Ctl::MenuFlyoutSeparator());
-  }
   m.Items().Append(MenuItem(L"ハッシュをコピー", [hash] { CopyText(hash); }, L""));
   m.Items().Append(MenuItem(L"このコミットに切り替える（detached）", [hash] { RunOp("コミットに切り替え", {{"switch", "--detach", hash}}); }, L""));
   m.Items().Append(MenuItem(L"ここから新しいブランチを作る…", [hash] {
@@ -3580,12 +3580,6 @@ template <class M>
 static void FillMoreMenu(M m) {
   bool has = G.cur >= 0 && G.loaded;
   m.Items().Append(MenuItem(L"更新して読み直す（F5）", [] { LoadCur(true); }, L""));
-  bool pushedUndo = has && !G.data.status.upstream.empty() && G.data.status.ahead == 0;  // プッシュ済みを reset すると「プル ↓1」が出るので リバートにする
-  m.Items().Append(MenuItem(pushedUndo ? L"直前のコミットを取り消す（打ち消すコミットを作る）…" : L"直前のコミットを取り消す（変更は残す）…", [pushedUndo] {
-    if (pushedUndo) { Confirm("直前のコミットを取り消す", "最後のコミットは プッシュ 済みなので 履歴は消さず 打ち消すコミットを 1 つ足します。あとで プッシュ してください。", "取り消す", [] { RunOp("リバート", {{"revert", "--no-edit", "HEAD"}}); }); return; }
-    Confirm("直前のコミットを取り消す","最後のコミットを取り消して その変更をステージに戻します。ファイルの中身は変わりません。", "取り消す",
-            [] { RunOp("コミットを取り消し", {{"reset", "--soft", "HEAD~1"}}); });
-  }, L""));
   m.Items().Append(Ctl::MenuFlyoutSeparator());
   m.Items().Append(MenuItem(L"実行した git のログ", [] { ShowLog(); }, L""));
 }
@@ -4188,6 +4182,13 @@ static void Refresh() {
   G.stageAll.IsEnabled(G.loaded && !fs.empty());
   G.commitBtn.IsEnabled(G.loaded && (!fs.empty() || G.amend.IsChecked().Value()));
   G.commitPushBtn.IsEnabled(G.commitBtn.IsEnabled() && !G.data.remotes.empty());
+  if (g_undoBar) {  // 直前のコミットが まだ プッシュ されていないときだけ Undo を出す（マージ・リベース中は出さない）
+    const auto& stt = G.data.status;
+    bool can = G.loaded && !stt.detached && !stt.InTrouble() && !G.data.commits.empty() && G.data.commits[0].parents.size() <= 1 &&
+               (stt.upstream.empty() || stt.gone || stt.ahead > 0);
+    g_undoBar.Visibility(can ? Visibility::Visible : Visibility::Collapsed);
+    if (can) g_undoText.Text(W("コミットしました：" + G.data.commits[0].subject));
+  }
   {  // main 以外のブランチにいるときだけ「main にマージ」を出す（変更がなく プッシュ 済みのものを取り込むだけでも押せる）
     bool onOther = G.loaded && !G.data.status.detached && !G.data.status.branch.empty() && G.data.status.branch != DefaultBranchName();
     G.commitMergeBtn.Visibility(onOther ? Visibility::Visible : Visibility::Collapsed);
@@ -5942,6 +5943,28 @@ static Ctl::Grid BuildUi() {
   });
   cp.Children().Append(amendRow);
   cp.Children().Append(btns);
+  {  // コミットの直後に出る「Undo」（GitHub Desktop と同じ位置）
+    g_undoBar = Ctl::Grid();
+    g_undoBar.ColumnSpacing(8);
+    g_undoBar.Padding(ThicknessHelper::FromLengths(10, 6, 6, 6));
+    g_undoBar.CornerRadius(CornerRadiusHelper::FromUniformRadius(6));
+    g_undoBar.Background(Argb(30, 128, 128, 128));
+    AddCol(g_undoBar, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+    AddCol(g_undoBar, GridLengthHelper::Auto());
+    g_undoText = TB(L"", 12, false, 0.85);
+    g_undoText.TextTrimming(TextTrimming::CharacterEllipsis);
+    g_undoText.VerticalAlignment(VerticalAlignment::Center);
+    Ctl::Grid::SetColumn(g_undoText, 0);
+    g_undoBar.Children().Append(g_undoText);
+    Ctl::Button ub;
+    ub.Content(IconText(L"", L"Undo"));
+    Ctl::ToolTipService::SetToolTip(ub, box_value(L"このコミットを取り消して 変更を戻します（プッシュ する前だけ）"));
+    ub.Click([](auto&&, auto&&) { UndoLastCommit(); });
+    Ctl::Grid::SetColumn(ub, 1);
+    g_undoBar.Children().Append(ub);
+    g_undoBar.Visibility(Visibility::Collapsed);
+    cp.Children().Append(g_undoBar);
+  }
   Ctl::Grid::SetRow(cp, 2);
   G.changesPane.Children().Append(cp);
   Ctl::Grid::SetRow(G.changesPane, 2);
