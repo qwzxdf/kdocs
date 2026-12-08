@@ -131,7 +131,6 @@ struct Globals {
   Ctl::TextBlock syncMain{nullptr}, syncSub{nullptr}, mainBtnMain{nullptr}, toMainMain{nullptr}, mainBtnSub{nullptr}, toMainSub{nullptr};
   Ctl::FontIcon syncIcon{nullptr};
   Ctl::TextBlock status{nullptr};
-  Ctl::ProgressRing busyRing{nullptr};
   Ctl::ProgressBar busyBar{nullptr};
   Ctl::SelectorBar tabs{nullptr};
   Ctl::Grid changesPane{nullptr}, historyPane{nullptr};
@@ -189,7 +188,6 @@ static std::wstring CurW() { return W(CurPath()); }
 
 // 処理中の表示：ボタンの下の細いバーと 右のリング
 static void SetBusyUI(bool on) {
-  if (G.busyRing) G.busyRing.IsActive(on);
   if (G.busyBar) { G.busyBar.IsIndeterminate(on); G.busyBar.Visibility(on ? Visibility::Visible : Visibility::Collapsed); }
 }
 
@@ -5078,13 +5076,7 @@ static Ctl::Grid BuildUi() {
   syncCol.Children().Append(G.busyBar);
   Ctl::Grid::SetColumn(syncCol, 2);
   bar.Children().Append(syncCol);
-  G.busyRing = Ctl::ProgressRing();
-  G.busyRing.Width(20);
-  G.busyRing.Height(20);
   SetBusyUI(false);
-  G.busyRing.HorizontalAlignment(HorizontalAlignment::Left);
-  Ctl::Grid::SetColumn(G.busyRing, 3);
-  bar.Children().Append(G.busyRing);
   G.moreBtn = Ctl::Button();
   G.moreBtn.Content(Icon(L""));
   G.moreBtn.IsEnabled(false);
