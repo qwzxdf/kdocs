@@ -17,6 +17,7 @@ bool Contains(const std::string& s, const char* part);
 
 struct GitResult {
   int code = -1;
+  bool timedOut = false;  // 時間内に終わらず 止めた
   std::string out;
   std::string err;
   bool ok() const { return code == 0; }

@@ -44,6 +44,8 @@ void LoadSettings(Settings& s) {
     else if (k == "recent") { if (s.recent.size() < 500) s.recent.push_back(v); }
     else if (k == "cloneDir") s.cloneDir = v;
     else if (k == "theme") s.theme = std::clamp(atoi(v.c_str()), 0, 2);
+    else if (k == "accent") s.accent = std::clamp(atoi(v.c_str()), 0, 12);
+    else if (k == "backdrop") s.backdrop = std::clamp(atoi(v.c_str()), 0, 3);
     else if (k == "fetchOnOpen") s.fetchOnOpen = v == "1";
     else if (k == "stageAll") s.stageAllIfEmpty = v == "1";
     else if (k == "pullMode") s.pullMode = std::clamp(atoi(v.c_str()), 0, 2);
@@ -64,12 +66,18 @@ void LoadSettings(Settings& s) {
 }
 
 void SaveSettings(const Settings& s) {
-  std::ofstream f(SettingsPath(), std::ios::trunc);
+  // 一時ファイルに書いてから置き換える（書き込み中に落ちても 前の設定が残る）
+  std::wstring finalPath = SettingsPath();
+  std::wstring tmpPath = finalPath + L".tmp";
+  {
+  std::ofstream f(tmpPath, std::ios::trunc);
   for (const auto& r : s.repos) f << "repo=" << (r.autoSync ? '1' : '0') << '|' << r.path << "\n";
   for (const auto& r : s.recent) f << "recent=" << r << "\n";
   f << "active=" << s.active << "\n";
   f << "theme=" << s.theme << "\n";
-  f << "fetchOnOpen=" << (s.fetchOnOpen ? 1 : 0) << "\n";
+  f << "accent=" << s.accent << "\n";
+  f << "backdrop=" << s.backdrop << "\n";
+  f << "fetchOnOpen="<< (s.fetchOnOpen ? 1 : 0) << "\n";
   f << "stageAll=" << (s.stageAllIfEmpty ? 1 : 0) << "\n";
   f << "pullMode=" << s.pullMode << "\n";
   f << "autoMinutes=" << s.autoMinutes << "\n";
@@ -80,6 +88,10 @@ void SaveSettings(const Settings& s) {
   f << "loginAsked=" << (s.loginAsked ? 1 : 0) << "\n";
   if (!s.ghClientId.empty()) f << "ghClientId=" << s.ghClientId << "\n";
   f << "win=" << s.winX << ',' << s.winY << ',' << s.winW << ',' << s.winH << ',' << (s.maximized ? 1 : 0) << "\n";
+  f.flush();
+  if (!f) { f.close(); DeleteFileW(tmpPath.c_str()); return; }
+  }
+  MoveFileExW(tmpPath.c_str(), finalPath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
 }
 
 static const wchar_t* kRunKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";

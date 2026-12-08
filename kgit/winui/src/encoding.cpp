@@ -71,6 +71,14 @@ bool DecodeToUtf8(const std::string& b, Kind& kind, std::string& text) {
   if (n <= 0) { kind = kUnknown; return false; }
   std::wstring w((size_t)n, L'\0');
   MultiByteToWideChar(932, 0, b.data(), (int)b.size(), w.data(), n);
+  // Shift_JIS として 確かに読めたかを 確かめる：外字（私用領域）や 置換文字が混ざる、書き戻して元のバイト列に戻らない、ものは 判定しない
+  for (wchar_t ch : w) if (ch == 0xFFFD || (ch >= 0xE000 && ch <= 0xF8FF)) { kind = kUnknown; return false; }
+  {
+    int back = WideCharToMultiByte(932, 0, w.data(), (int)w.size(), nullptr, 0, nullptr, nullptr);
+    std::string chk((size_t)std::max(back, 0), '\0');
+    if (back > 0) WideCharToMultiByte(932, 0, w.data(), (int)w.size(), chk.data(), back, nullptr, nullptr);
+    if (chk != b) { kind = kUnknown; return false; }
+  }
   kind = kSjis;
   text = WideToUtf8(w);
   return true;
@@ -94,6 +102,28 @@ std::string NormalizeEol(const std::string& s, int eol) {
   return o;
 }
 
+// xml / svg / html などは 先頭に 文字コードの宣言がある。変換すると 宣言と中身が食い違うので 飛ばす
+bool HasEncodingDeclaration(const std::string& path, const std::string& bytes) {
+  size_t dot = path.find_last_of('.');
+  if (dot == std::string::npos) return false;
+  std::string e = path.substr(dot + 1);
+  for (auto& c : e) if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+  static const char* k[] = {"xml", "svg", "html", "htm", "xaml", "csproj", "vcxproj", "filters", "props", "targets"};
+  bool known = false;
+  for (const char* s : k) if (e == s) known = true;
+  if (!known) return false;
+  std::string head = bytes.substr(0, 512);
+  for (auto& c : head) if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+  if (head.find("encoding=") != std::string::npos) {
+    // utf-8 の宣言なら 食い違わない
+    size_t p = head.find("encoding=");
+    std::string v = head.substr(p + 9, 12);
+    if (v.find("utf-8") != std::string::npos) return false;
+    return true;
+  }
+  return head.find("charset=") != std::string::npos && head.find("charset=utf-8") == std::string::npos;
+}
+
 bool HasNonAscii(const std::string& s) {
   for (unsigned char c : s) if (c >= 0x80) return true;
   return false;
@@ -113,8 +143,8 @@ bool WantExt(const std::string& path, const std::vector<std::string>& exts) {
 
 std::vector<std::string> DefaultTextExts() {
   return {"c", "cc", "cpp", "cxx", "h", "hh", "hpp", "hxx", "inl", "ixx", "cppm", "hlsl", "hlsli", "fx", "fxh", "glsl", "cs", "py",
-          "ps1", "bat", "cmd", "sh", "cmake", "md", "txt", "json", "yml", "yaml", "xml", "html", "css", "js", "ts", "ini", "toml",
-          "csv", "sln", "vcxproj", "filters", "props", "targets", "rc", "def", "iss", "svg"};
+          "ps1", "sh", "cmake", "md", "txt", "json", "yml", "yaml", "xml", "html", "css", "js", "ts", "ini", "toml",
+          "csv", "sln", "vcxproj", "filters", "props", "targets", "def", "iss", "svg"};
 }
 
 EncReport ConvertFiles(const std::wstring& repo, const std::vector<std::string>& files, const EncOptions& o, bool apply) {
@@ -127,6 +157,7 @@ EncReport ConvertFiles(const std::wstring& repo, const std::vector<std::string>&
     if (!ReadAll(full, bytes)) { ++r.failed; continue; }
     if (bytes.size() > 8u * 1024 * 1024) continue;
     ++r.scanned;
+    if (HasEncodingDeclaration(f, bytes)) { ++r.skippedDeclared; continue; }
     Kind kind;
     std::string text;
     if (!DecodeToUtf8(bytes, kind, text)) { (kind == kBinary ? r.skippedBinary : r.skippedUnknown)++; continue; }

@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <atomic>
 #include <ctime>
 #include <filesystem>
 #include <mutex>
@@ -103,6 +104,20 @@ static bool NeedsLock(const std::string& c) {
   return false;
 }
 
+// 時間切れにするまでの長さ。ネットワークを使う命令は長く 手元だけの命令は短くする（認証の待ちなどで 止まったままになるのを防ぐ）
+static DWORD TimeoutMs(const std::string& c) {
+  static const char* net[] = {"fetch", "pull", "push", "clone", "ls-remote", "remote"};
+  for (const char* s : net) if (c == s) return 10 * 60 * 1000;
+  return 3 * 60 * 1000;
+}
+
+// 同じリポジトリを 別の KGit（起動時の自動同期など）が 同時に書き換えないための 名前つきミューテックス
+static HANDLE RepoMutex(const std::wstring& repo) {
+  size_t h = std::hash<std::wstring>()(repo);
+  std::wstring name = L"Local\\KGitRepo" + std::to_wstring(h);
+  return CreateMutexW(nullptr, FALSE, name.c_str());
+}
+
 static std::string ReadAll(HANDLE h) {
   std::string s;
   char buf[65536];
@@ -127,7 +142,20 @@ GitResult RunGit(const std::wstring& repo, const std::vector<std::string>& args)
   for (const auto& a : args) { cmd += L' '; cmd += QuoteArg(ToWide(a)); }
 
   std::unique_lock<std::mutex> lock(g_indexMutex, std::defer_lock);
-  if (!args.empty() && NeedsLock(args[0])) lock.lock();
+  HANDLE repoMutex = nullptr;
+  bool repoLocked = false;
+  if (!args.empty() && NeedsLock(args[0])) {
+    lock.lock();
+    repoMutex = RepoMutex(repo);
+    if (repoMutex) {
+      DWORD w = WaitForSingleObject(repoMutex, 60 * 1000);  // 別のプロセスが 書き換え中なら 最大 60 秒 待つ
+      repoLocked = w == WAIT_OBJECT_0 || w == WAIT_ABANDONED;
+    }
+  }
+  struct Unlock {
+    HANDLE m; bool& locked;
+    ~Unlock() { if (m) { if (locked) ReleaseMutex(m); CloseHandle(m); } }
+  } unlock{repoMutex, repoLocked};
 
   SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
   HANDLE outR = nullptr, outW = nullptr, errR = nullptr, errW = nullptr;
@@ -158,14 +186,26 @@ GitResult RunGit(const std::wstring& repo, const std::vector<std::string>& args)
   si.lpAttributeList = attr;
 
   PROCESS_INFORMATION pi{};
+  // 時間切れのとき 子プロセス（認証の補助や ssh など）ごと止められるように ジョブに入れる
+  HANDLE job = CreateJobObjectW(nullptr, nullptr);
+  if (job) {
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION li{};
+    li.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    SetInformationJobObject(job, JobObjectExtendedLimitInformation, &li, sizeof li);
+  }
   BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE,
-                           EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW, nullptr,
+                           EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW | CREATE_SUSPENDED, nullptr,
                            repo.empty() ? nullptr : repo.c_str(), &si.StartupInfo, &pi);
   DeleteProcThreadAttributeList(attr);
   CloseHandle(outW);
   CloseHandle(errW);
   if (nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
+  if (ok) {
+    if (job) AssignProcessToJobObject(job, pi.hProcess);
+    ResumeThread(pi.hThread);
+  }
   if (!ok) {
+    if (job) CloseHandle(job);
     CloseHandle(outR);
     CloseHandle(errR);
     r.err = "git を起動できませんでした。git が PATH に入っているか確認してください。";
@@ -173,13 +213,32 @@ GitResult RunGit(const std::wstring& repo, const std::vector<std::string>& args)
   }
   std::string errText;
   std::thread t([&] { errText = ReadAll(errR); });
+  // 見張り役：時間内に終わらなければ ジョブごと止める（止めると パイプが閉じて 読み取りも終わる）
+  std::atomic<bool> timedOut{false};
+  HANDLE doneEv = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  DWORD limit = args.empty() ? 3 * 60 * 1000 : TimeoutMs(args[0]);
+  std::thread watchdog([&] {
+    if (WaitForSingleObject(doneEv, limit) == WAIT_TIMEOUT) {
+      timedOut = true;
+      if (job) TerminateJobObject(job, 1); else TerminateProcess(pi.hProcess, 1);
+    }
+  });
   r.out = ReadAll(outR);
   t.join();
   WaitForSingleObject(pi.hProcess, INFINITE);
+  SetEvent(doneEv);
+  watchdog.join();
+  CloseHandle(doneEv);
+  if (job) CloseHandle(job);
+  r.timedOut = timedOut.load();
   DWORD code = 1;
   GetExitCodeProcess(pi.hProcess, &code);
   r.code = (int)code;
   r.err = std::move(errText);
+  if (r.timedOut) {
+    r.err = "git が 時間内に終わらなかったので 止めました（認証の入力待ちか ネットワークの停止かもしれません）。" + (r.err.empty() ? std::string() : "\n" + r.err);
+    r.code = 124;
+  }
   CloseHandle(pi.hProcess);
   CloseHandle(pi.hThread);
   CloseHandle(outR);

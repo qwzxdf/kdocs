@@ -67,9 +67,43 @@ static std::string JStr(const std::string& j, const std::string& key, size_t fro
   size_t p = KeyPos(j, key, from);
   if (p == std::string::npos || p >= j.size() || j[p] != '"' || p >= to) return "";
   std::string s;
+  auto hex4 = [&](size_t at, unsigned& v) {
+    if (at + 4 > j.size()) return false;
+    v = 0;
+    for (size_t i = at; i < at + 4; ++i) {
+      char ch = j[i];
+      v <<= 4;
+      if (ch >= '0' && ch <= '9') v |= (unsigned)(ch - '0');
+      else if (ch >= 'a' && ch <= 'f') v |= (unsigned)(ch - 'a' + 10);
+      else if (ch >= 'A' && ch <= 'F') v |= (unsigned)(ch - 'A' + 10);
+      else return false;
+    }
+    return true;
+  };
+  auto putUtf8 = [&](unsigned cp) {
+    if (cp < 0x80) s += (char)cp;
+    else if (cp < 0x800) { s += (char)(0xC0 | (cp >> 6)); s += (char)(0x80 | (cp & 0x3F)); }
+    else if (cp < 0x10000) { s += (char)(0xE0 | (cp >> 12)); s += (char)(0x80 | ((cp >> 6) & 0x3F)); s += (char)(0x80 | (cp & 0x3F)); }
+    else { s += (char)(0xF0 | (cp >> 18)); s += (char)(0x80 | ((cp >> 12) & 0x3F)); s += (char)(0x80 | ((cp >> 6) & 0x3F)); s += (char)(0x80 | (cp & 0x3F)); }
+  };
   for (++p; p < j.size() && j[p] != '"'; ++p) {
-    if (j[p] == '\\' && p + 1 < j.size()) { ++p; s += j[p] == 'n' ? '\n' : j[p]; }
-    else s += j[p];
+    if (j[p] == '\\' && p + 1 < j.size()) {
+      ++p;
+      char e = j[p];
+      if (e == 'u') {  // \uXXXX（サロゲートペアは 2 つ続けて 1 文字にする）
+        unsigned cp = 0;
+        if (hex4(p + 1, cp)) {
+          p += 4;
+          if (cp >= 0xD800 && cp < 0xDC00 && p + 6 < j.size() && j[p + 1] == '\\' && j[p + 2] == 'u') {
+            unsigned lo = 0;
+            if (hex4(p + 3, lo) && lo >= 0xDC00 && lo < 0xE000) { cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00); p += 6; }
+          }
+          putUtf8(cp);
+        }
+      } else {
+        s += e == 'n' ? '\n' : e == 't' ? '\t' : e == 'r' ? '\r' : e;
+      }
+    } else s += j[p];
   }
   return s;
 }

@@ -883,6 +883,67 @@ static void IgnorePattern(const std::string& pattern, const std::string& pathspe
      });
 }
 
+// 読み取り専用の調べもの（reflog・検索・ファイルの履歴）。結果を 文字で見せる
+static void ShowGitText(const std::string& title, const Cmd& cmd, const std::string& emptyMsg) {
+  int gen = G.gen;
+  auto res = std::make_shared<GitResult>();
+  std::wstring path = CurW();
+  SetStatus(title + " を調べています…");
+  Bg([=] { *res = kgit::RunGit(path, cmd); },
+     [=] {
+       if (gen != G.gen) return;
+       SetStatus("");
+       if (!res->ok()) { Message(title, "調べられませんでした。\n" + res->err); return; }
+       std::string out = res->out;
+       if (out.empty()) { Message(title, emptyMsg); return; }
+       if (out.size() > 60000) out = out.substr(0, 60000) + "\n…（長いので ここまでです）";
+       Message(title, out);
+     });
+}
+
+static void ShowReflog() {
+  ShowGitText("操作の記録（reflog）— 消えたコミットを探せます", {"reflog", "-n", "200", "--date=format:%Y-%m-%d %H:%M", "--format=%h  %gd  %gs  (%cd)", "--no-color"}, "記録がありません");
+}
+
+static void SearchHistory() {
+  InputDialog(L"履歴を検索", L"メッセージ・作者・コードの変更から探します", L"例：バグ  /  作者名  /  関数名", L"検索", [](std::string q) {
+    if (q.empty()) return;
+    // 3 とおりで探して 1 つに並べる（メッセージ・作者・コードの増減）
+    int gen = G.gen;
+    auto out = std::make_shared<std::string>();
+    std::wstring path = CurW();
+    Bg([=] {
+         const char* fmt = "--format=%h  %ad  %an  %s";
+         Cmd base = {"log", "--all", "-n", "100", "--date=short", fmt, "--no-color", "-i"};
+         auto run = [&](std::vector<std::string> extra) { Cmd c = base; c.insert(c.end(), extra.begin(), extra.end()); return kgit::RunGit(path, c).out; };
+         std::string m = run({"--grep=" + q, "--fixed-strings"}), a = run({"--author=" + q});
+         Cmd c2 = {"log", "--all", "-n", "100", "--date=short", fmt, "--no-color", "-S" + q};
+         std::string sres = kgit::RunGit(path, c2).out;
+         if (!m.empty()) *out += "【メッセージに含む】\n" + m + "\n";
+         if (!a.empty()) *out += "【作者】\n" + a + "\n";
+         if (!sres.empty()) *out += "【コードにその文字列が 増えた・減った】\n" + sres + "\n";
+       },
+       [=] {
+         if (gen != G.gen) return;
+         Message("履歴の検索：" + q, out->empty() ? "見つかりませんでした" : *out);
+       });
+  });
+}
+
+static void ShowFileHistory() {
+  InputDialog(L"ファイルの履歴", L"リポジトリからの相対パス", L"src/main.cpp", L"見る", [](std::string f) {
+    if (f.empty()) return;
+    ShowGitText("履歴：" + f, {"log", "--follow", "-n", "100", "--date=short", "--format=%h  %ad  %an  %s", "--no-color", "--", f}, "そのファイルの履歴は ありません");
+  });
+}
+
+static void ShowBlame() {
+  InputDialog(L"blame（行ごとの作者）", L"リポジトリからの相対パス", L"src/main.cpp", L"見る", [](std::string f) {
+    if (f.empty()) return;
+    ShowGitText("blame：" + f, {"blame", "-w", "--date=short", "--no-color", "--", f}, "blame できませんでした");
+  });
+}
+
 static void ApplyIgnoreToTracked() {
   int gen = G.gen;
   auto res = std::make_shared<GitResult>();
@@ -3376,6 +3437,7 @@ static fire_and_forget EncodingDialog() {
          for (const auto& s : rep->samples) t += "  " + s + "\n";
        }
        if (rep->skippedUnknown) t += "\n文字コードを判定できず 飛ばしたファイル: " + std::to_string(rep->skippedUnknown);
+       if (rep->skippedDeclared) t += "\n文字コードの宣言（encoding= や charset=）があるため 飛ばしたファイル: " + std::to_string(rep->skippedDeclared);
        if (rep->skippedBinary) t += "\nバイナリとして飛ばしたファイル: " + std::to_string(rep->skippedBinary);
        t += "\n\n書き換えたあとも git の変更として見えます。元に戻すときは 変更を破棄できます。";
        Confirm("変換する前の確認", t, "変換する", [=] {
@@ -3851,6 +3913,11 @@ static void RebuildMenuBar() {
     g_mTools.Items().Append(MenuItem(L"ターミナルで開く", [] { if (G.cur >= 0) OpenTerminal(); }, L""));
     g_mTools.Items().Append(MenuItem(L"Web で開く（GitHub など）", [] { OpenRemoteOnWeb(); }, L""));
     g_mTools.Items().Append(Ctl::MenuFlyoutSeparator());
+    g_mTools.Items().Append(MenuItem(L"履歴を検索…（メッセージ・作者・コード）", [] { if (G.cur >= 0) SearchHistory(); }, L""));
+    g_mTools.Items().Append(MenuItem(L"ファイルの履歴…", [] { if (G.cur >= 0) ShowFileHistory(); }, L""));
+    g_mTools.Items().Append(MenuItem(L"blame（行ごとの作者）…", [] { if (G.cur >= 0) ShowBlame(); }, L""));
+    g_mTools.Items().Append(MenuItem(L"操作の記録（reflog）", [] { if (G.cur >= 0) ShowReflog(); }, L""));
+    g_mTools.Items().Append(Ctl::MenuFlyoutSeparator());
     g_mTools.Items().Append(MenuItem(L".gitignore を開く", [] { if (G.cur >= 0) OpenGitignore(); }, L""));
     g_mTools.Items().Append(MenuItem(L".editorconfig を開く", [] { if (G.cur >= 0) OpenRepoFile(L".editorconfig"); }, L""));
     g_mTools.Items().Append(MenuItem(L".gitattributes を開く", [] { if (G.cur >= 0) OpenRepoFile(L".gitattributes"); }, L""));
@@ -4292,6 +4359,40 @@ static void ApplyCaptionTheme() {
   DwmSetWindowAttribute(h, 35 /*DWMWA_CAPTION_COLOR*/, &c, sizeof c);
 }
 
+// アクセントカラーと 背景の素材（Mica など）を 設定どおりにする
+static const struct { const wchar_t* name; uint32_t rgb; } kAccents[] = {
+    {L"システムに合わせる", 0},     {L"ブルー", 0x0F6CBD},   {L"シアン", 0x00829B},   {L"グリーン", 0x107C10}, {L"ライム", 0x6B8E23},
+    {L"イエロー", 0xC19C00},         {L"オレンジ", 0xCA5010}, {L"レッド", 0xC42B1C},   {L"ピンク", 0xC239B3},   {L"パープル", 0x7160E8},
+    {L"インディゴ", 0x4F52B2},       {L"ティール", 0x038387}, {L"グレー", 0x69797E}};
+static void ApplyAppearance() {
+  if (!G.themeRoot) return;
+  auto res = G.themeRoot.Resources();
+  static const wchar_t* keys[] = {L"SystemAccentColor", L"SystemAccentColorDark1", L"SystemAccentColorDark2", L"SystemAccentColorDark3",
+                                  L"SystemAccentColorLight1", L"SystemAccentColorLight2", L"SystemAccentColorLight3"};
+  for (auto k : keys) { if (res.HasKey(box_value(k))) res.Remove(box_value(k)); }
+  int a = std::clamp(G.set.accent, 0, 12);
+  if (a > 0) {
+    uint32_t rgb = kAccents[a].rgb;
+    int r = (rgb >> 16) & 255, g = (rgb >> 8) & 255, b = rgb & 255;
+    auto mix = [&](double t) {  // t > 0 は白へ t < 0 は黒へ
+      auto f = [&](int v) { return (uint8_t)std::clamp((int)(t >= 0 ? v + (255 - v) * t : v * (1 + t)), 0, 255); };
+      return winrt::Windows::UI::ColorHelper::FromArgb(255, f(r), f(g), f(b));
+    };
+    const double steps[] = {0.0, -0.15, -0.3, -0.45, 0.2, 0.4, 0.6};
+    for (int i = 0; i < 7; ++i) res.Insert(box_value(keys[i]), box_value(mix(steps[i])));
+  }
+  // 色を 子の要素に 反映させ直す（テーマを 一度 切り替えてから 戻す）
+  ElementTheme want = G.set.theme == 1 ? ElementTheme::Light : G.set.theme == 2 ? ElementTheme::Dark : ElementTheme::Default;
+  G.themeRoot.RequestedTheme(want == ElementTheme::Dark ? ElementTheme::Light : ElementTheme::Dark);
+  G.themeRoot.RequestedTheme(want);
+  switch (G.set.backdrop) {
+    case 1: { Media::MicaBackdrop m; m.Kind(winrt::Microsoft::UI::Composition::SystemBackdrops::MicaKind::BaseAlt); G.window.SystemBackdrop(m); break; }
+    case 2: G.window.SystemBackdrop(Media::DesktopAcrylicBackdrop()); break;
+    case 3: G.window.SystemBackdrop(nullptr); break;
+    default: G.window.SystemBackdrop(Media::MicaBackdrop()); break;
+  }
+}
+
 // ---------------------------------------------------------------- 設定
 static fire_and_forget ShowSettings() {
   Ctl::ContentDialog d;
@@ -4379,7 +4480,11 @@ static fire_and_forget ShowSettings() {
   auto stageAll = toggle(G.set.stageAllIfEmpty);
   auto pullMode = combo({L"早送りだけ（安全）", L"リベース", L"マージ"}, G.set.pullMode);
 
-  section(L"外観", {settingRow(L"テーマ", L"", theme)});
+  auto accent = combo({kAccents[0].name, kAccents[1].name, kAccents[2].name, kAccents[3].name, kAccents[4].name, kAccents[5].name, kAccents[6].name,
+                       kAccents[7].name, kAccents[8].name, kAccents[9].name, kAccents[10].name, kAccents[11].name, kAccents[12].name}, G.set.accent);
+  auto backdrop = combo({L"Mica（既定）", L"Mica Alt（濃い）", L"アクリル（すりガラス）", L"なし（単色）"}, G.set.backdrop);
+  section(L"外観", {settingRow(L"テーマ", L"", theme), settingRow(L"アクセントカラー", L"ボタンや選択の色です", accent),
+                    settingRow(L"背景の素材", L"ウィンドウの背景の質感です", backdrop)});
   section(L"自動の同期", {
     settingRow(L"自動 Fetch の間隔", L"アプリを開いている間 リモートの新しい変更を確かめます", interval),
     settingRow(L"自動で Pull する", L"手元に変更がなく 早送りできるときだけ 取り込みます", autoPull),
@@ -4457,6 +4562,8 @@ static fire_and_forget ShowSettings() {
     co_return;
   }
   G.set.theme = theme.SelectedIndex();
+  G.set.accent = std::max(0, accent.SelectedIndex());
+  G.set.backdrop = std::max(0, backdrop.SelectedIndex());
   G.set.autoMinutes = kMin[std::clamp(interval.SelectedIndex(), 0, 7)];
   G.set.autoPull = autoPull.IsOn();
   G.set.fetchOnOpen = fetchOpen.IsOn();
@@ -4468,7 +4575,7 @@ static fire_and_forget ShowSettings() {
   for (size_t i = 0; i < checks.size() && i < G.set.repos.size(); ++i) G.set.repos[i].autoSync = checks[i].IsChecked().Value();
   if (startup.IsOn() != kg::IsStartupRegistered()) kg::SetStartupRegistered(startup.IsOn());
   ApplyCaptionTheme();
-  G.themeRoot.RequestedTheme(G.set.theme == 1 ? ElementTheme::Light : G.set.theme == 2 ? ElementTheme::Dark : ElementTheme::Default);
+  ApplyAppearance();
   ResetAutoTimer();
   SaveSettingsAsync();
 }
@@ -5570,13 +5677,14 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
     G.window = Window();
     G.window.Title(L"KGit");
     g_trace.Mark("Window()");
-    G.window.SystemBackdrop(Media::MicaBackdrop());  // Windows 11 の Mica（半透明の素材）
+    G.window.SystemBackdrop(G.set.backdrop == 3 ? nullptr : Media::MicaBackdrop());  // Windows 11 の Mica（半透明の素材）。設定の背景は 起動後に反映
     auto ui = BuildUi();
     g_trace.Mark("BuildUi");
     G.themeRoot = ui;
     ui.RequestedTheme(G.set.theme == 1 ? ElementTheme::Light : G.set.theme == 2 ? ElementTheme::Dark : ElementTheme::Default);
     ApplyCaptionTheme();
     G.window.Content(ui);
+    if (G.set.accent != 0 || G.set.backdrop != 0) ApplyAppearance();
     G.window.AppWindow().Resize(winrt::Windows::Graphics::SizeInt32{G.set.winW, G.set.winH});
     g_trace.Mark("before Activate");
     G.window.Activate();

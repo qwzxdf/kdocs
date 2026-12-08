@@ -20,7 +20,7 @@ struct EncReport {
   int fromUtf16 = 0;    // UTF-16 から変換
   int bomAdded = 0, bomRemoved = 0;
   int eolChanged = 0;   // 改行だけが変わる
-  int skippedBinary = 0, skippedUnknown = 0, failed = 0;
+  int skippedBinary = 0, skippedUnknown = 0, skippedDeclared = 0, failed = 0;
   std::vector<std::string> samples;  // 変わるファイルの例（先頭から）
   std::string editorconfigNote;      // .editorconfig / .gitattributes について
 };
