@@ -907,6 +907,17 @@ static void OpenGitignore() {
      [=] { ShellExecuteW(nullptr, L"open", (dir + L"\\.gitignore").c_str(), nullptr, nullptr, SW_SHOWNORMAL); });
 }
 
+// リポジトリの直下の設定ファイル（.editorconfig や .gitattributes）を開く。なければ 空のファイルを作ってから開く
+static void OpenRepoFile(const wchar_t* name) {
+  std::wstring dir = CurW();
+  std::wstring file = name;
+  Bg([=] {
+       std::wstring p = dir + L"\\" + file;
+       if (GetFileAttributesW(p.c_str()) == INVALID_FILE_ATTRIBUTES) std::ofstream(p, std::ios::binary).put('\n');
+     },
+     [=] { ShellExecuteW(nullptr, L"open", (dir + L"\\" + file).c_str(), nullptr, nullptr, SW_SHOWNORMAL); });
+}
+
 static std::wstring EnvW(const wchar_t* n);
 static std::wstring WinPath(std::wstring p);
 // ---------------------------------------------------------------- コミット前の「中間ファイル」の警告
@@ -3411,12 +3422,6 @@ static void FillMoreMenu(M m) {
             [] { RunOp("コミットを取り消し", {{"reset", "--soft", "HEAD~1"}}); });
   }, L""));
   m.Items().Append(Ctl::MenuFlyoutSeparator());
-  m.Items().Append(MenuItem(L"Web で開く（GitHub など）", [] { OpenRemoteOnWeb(); }, L""));
-  m.Items().Append(MenuItem(L"エクスプローラーで開く", [] { if (G.cur >= 0) ShellExecuteW(nullptr, L"open", CurW().c_str(), nullptr, nullptr, SW_SHOWNORMAL); }, L""));
-  m.Items().Append(MenuItem(L"ターミナルで開く", [] { if (G.cur >= 0) OpenTerminal(); }, L""));
-  m.Items().Append(MenuItem(L".gitignore を開く", [] { if (G.cur >= 0) OpenGitignore(); }, L""));
-  m.Items().Append(MenuItem(L"文字コード・改行をそろえる（.editorconfig）…", [] { EncodingDialog(); }, L""));
-  m.Items().Append(Ctl::MenuFlyoutSeparator());
   m.Items().Append(MenuItem(L"実行した git のログ", [] { ShowLog(); }, L""));
 }
 static void BuildMoreMenu() {
@@ -3764,7 +3769,7 @@ static void StartClone() {
 }
 
 static Ctl::MenuBar g_menuBar{nullptr};
-static Ctl::MenuBarItem g_mFile{nullptr}, g_mRepo{nullptr}, g_mBranch{nullptr}, g_mView{nullptr}, g_mLogin{nullptr}, g_mHelp{nullptr};
+static Ctl::MenuBarItem g_mFile{nullptr}, g_mRepo{nullptr}, g_mBranch{nullptr}, g_mView{nullptr}, g_mTools{nullptr}, g_mLogin{nullptr}, g_mHelp{nullptr};
 // 「ログイン」は項目を持たない。押すと、サインインしていなければすぐサインインを始め、
 // サインイン中なら、そのときだけメニューを作って開く
 static void OnLoginClick() {
@@ -3840,6 +3845,21 @@ static void RebuildMenuBar() {
   }
   g_mView.Items().Append(Ctl::MenuFlyoutSeparator());
   g_mView.Items().Append(MenuItem(L"更新して読み直す（F5）", [] { LoadCur(true); }, L""));
+  ClearMenu(g_mTools);
+  if (has) {
+    g_mTools.Items().Append(MenuItem(L"エクスプローラーで開く", [] { if (G.cur >= 0) ShellExecuteW(nullptr, L"open", CurW().c_str(), nullptr, nullptr, SW_SHOWNORMAL); }, L""));
+    g_mTools.Items().Append(MenuItem(L"ターミナルで開く", [] { if (G.cur >= 0) OpenTerminal(); }, L""));
+    g_mTools.Items().Append(MenuItem(L"Web で開く（GitHub など）", [] { OpenRemoteOnWeb(); }, L""));
+    g_mTools.Items().Append(Ctl::MenuFlyoutSeparator());
+    g_mTools.Items().Append(MenuItem(L".gitignore を開く", [] { if (G.cur >= 0) OpenGitignore(); }, L""));
+    g_mTools.Items().Append(MenuItem(L".editorconfig を開く", [] { if (G.cur >= 0) OpenRepoFile(L".editorconfig"); }, L""));
+    g_mTools.Items().Append(MenuItem(L".gitattributes を開く", [] { if (G.cur >= 0) OpenRepoFile(L".gitattributes"); }, L""));
+    g_mTools.Items().Append(MenuItem(L".gitignore に合うのに追跡中のファイルを 外す…", [] { if (G.cur >= 0) ApplyIgnoreToTracked(); }, L""));
+    g_mTools.Items().Append(Ctl::MenuFlyoutSeparator());
+    g_mTools.Items().Append(MenuItem(L"文字コード・改行をそろえる（.editorconfig）…", [] { EncodingDialog(); }, L""));
+  } else {
+    g_mTools.Items().Append(MenuItem(L"（リポジトリを開くと使えます）", [] {}, L""));
+  }
   if (!g_ghLoaded) { g_ghLoaded = true; gh::LoadToken(g_ghLogin, g_ghToken); }
   g_mLogin.Title(g_ghToken.empty() ? L"ログイン" : W(g_ghLogin));  // サインイン中は、ユーザー名を出す
   ClearMenu(g_mHelp);
@@ -5524,6 +5544,7 @@ static Ctl::Grid BuildUi() {
   g_mRepo = mk(L"リポジトリ");
   g_mBranch = mk(L"ブランチ");
   g_mView = mk(L"表示");
+  g_mTools = mk(L"ツール");
   g_mLogin = mk(L"ログイン");
   g_mLogin.Tapped([](auto&&, auto&&) { OnLoginClick(); });
   g_mHelp = mk(L"ヘルプ");
