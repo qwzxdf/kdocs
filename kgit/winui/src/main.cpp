@@ -61,6 +61,7 @@
 #include "encoding.h"
 #include "git.h"
 #include "settings.h"
+#include "repoconfig.h"
 #include "sync.h"
 
 using namespace winrt;
@@ -3673,6 +3674,7 @@ static void WipeUserData() {
 }
 
 static fire_and_forget ShowSettings();
+static fire_and_forget ShowRepoSettings();
 static void RebuildMenuBar();
 static Ctl::TextBox SearchBox(const wchar_t* hint);
 // ---------------------------------------------------------------- GitHub にサインイン（OAuth の Device Flow）
@@ -4018,6 +4020,8 @@ static void RebuildMenuBar() {
     g_mTools.Items().Append(MenuItem(L"ファイルの履歴…", [] { if (G.cur >= 0) ShowFileHistory(); }, L""));
     g_mTools.Items().Append(MenuItem(L"blame（行ごとの作者）…", [] { if (G.cur >= 0) ShowBlame(); }, L""));
     g_mTools.Items().Append(MenuItem(L"操作の記録（reflog）", [] { if (G.cur >= 0) ShowReflog(); }, L""));
+    g_mTools.Items().Append(Ctl::MenuFlyoutSeparator());
+    g_mTools.Items().Append(MenuItem(L"このリポジトリの設定…（.gitignore・.editorconfig・.gitattributes）", [] { if (G.cur >= 0) ShowRepoSettings(); }, L""));
     g_mTools.Items().Append(Ctl::MenuFlyoutSeparator());
     g_mTools.Items().Append(MenuItem(L".gitignore を開く", [] { if (G.cur >= 0) OpenGitignore(); }, L""));
     g_mTools.Items().Append(MenuItem(L".editorconfig を開く", [] { if (G.cur >= 0) OpenRepoFile(L".editorconfig"); }, L""));
@@ -4491,6 +4495,421 @@ static void ApplyAppearance() {
     case 2: G.window.SystemBackdrop(Media::DesktopAcrylicBackdrop()); break;
     case 3: G.window.SystemBackdrop(nullptr); break;
     default: G.window.SystemBackdrop(Media::MicaBackdrop()); break;
+  }
+}
+
+// ---------------------------------------------------------------- リポジトリの設定（.gitignore・.editorconfig・.gitattributes）
+namespace {
+// 選択肢（画面に出す名前と、ファイルに書く値の組）
+struct Choice {
+  Ctl::ComboBox cb;
+  std::vector<std::string> vals;
+  std::string Value() const {
+    int i = cb.SelectedIndex();
+    return i >= 0 && i < (int)vals.size() ? vals[(size_t)i] : "";
+  }
+};
+
+std::shared_ptr<Choice> MakeChoice(const std::vector<std::pair<std::wstring, std::string>>& items, const std::string& cur) {
+  auto c = std::make_shared<Choice>();
+  c->cb.MinWidth(200);
+  int sel = 0;
+  bool hit = false;
+  for (size_t i = 0; i < items.size(); ++i) {
+    c->cb.Items().Append(box_value(items[i].first));
+    c->vals.push_back(items[i].second);
+    if (items[i].second == cur) { sel = (int)i; hit = true; }
+  }
+  if (!hit && !cur.empty()) {  // ファイルに ある値が 選択肢にないときは そのまま残す
+    c->cb.Items().Append(box_value(W(cur) + L"（いまの値）"));
+    c->vals.push_back(cur);
+    sel = (int)items.size();
+  }
+  c->cb.SelectedIndex(sel);
+  return c;
+}
+
+// 1 行：左に題と説明、右に部品
+UIElement RcRow(const std::wstring& title, const std::wstring& desc, UIElement ctl) {
+  Ctl::Grid g;
+  g.Padding(ThicknessHelper::FromLengths(14, 10, 14, 10));
+  g.ColumnSpacing(14);
+  AddCol(g, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+  AddCol(g, GridLengthHelper::Auto());
+  Ctl::StackPanel t;
+  t.Spacing(2);
+  t.VerticalAlignment(VerticalAlignment::Center);
+  t.Children().Append(TB(title, 14));
+  if (!desc.empty()) {
+    auto s = TB(desc, 12, false, 0.65);
+    s.TextWrapping(TextWrapping::Wrap);
+    s.TextTrimming(TextTrimming::None);
+    t.Children().Append(s);
+  }
+  Ctl::Grid::SetColumn(t, 0);
+  g.Children().Append(t);
+  ctl.as<FrameworkElement>().VerticalAlignment(VerticalAlignment::Center);
+  Ctl::Grid::SetColumn(ctl.as<FrameworkElement>(), 1);
+  g.Children().Append(ctl);
+  return g;
+}
+
+// 行を まとめる枠（行のあいだに 細い線）
+UIElement RcCard(const std::vector<UIElement>& rows) {
+  Ctl::Border card;
+  card.CornerRadius(CornerRadiusHelper::FromUniformRadius(8));
+  card.Background(Argb(16, 128, 128, 128));
+  card.BorderBrush(Argb(40, 128, 128, 128));
+  card.BorderThickness(ThicknessHelper::FromUniformLength(1));
+  Ctl::StackPanel inner;
+  for (size_t i = 0; i < rows.size(); ++i) {
+    if (i) {
+      Ctl::Border line;
+      line.Height(1);
+      line.Background(Argb(36, 128, 128, 128));
+      inner.Children().Append(line);
+    }
+    inner.Children().Append(rows[i]);
+  }
+  card.Child(inner);
+  return card;
+}
+
+Ctl::TextBlock RcNote(const std::wstring& t) {
+  auto n = TB(t, 12, false, 0.7);
+  n.TextWrapping(TextWrapping::Wrap);
+  n.TextTrimming(TextTrimming::None);
+  return n;
+}
+
+// 空白・カンマ・改行で区切った拡張子の並び（"*.psd" や ".psd" も受ける）
+std::vector<std::string> ParseExts(const std::string& text) {
+  std::vector<std::string> v;
+  std::string cur;
+  auto flush = [&] {
+    while (!cur.empty() && (cur[0] == '*' || cur[0] == '.')) cur.erase(0, 1);
+    for (auto& ch : cur) ch = (char)tolower((unsigned char)ch);
+    if (!cur.empty() && std::find(v.begin(), v.end(), cur) == v.end()) v.push_back(cur);
+    cur.clear();
+  };
+  for (char ch : text) {
+    if (ch == ' ' || ch == ',' || ch == 10 || ch == 13 || ch == 9 || ch == ';') flush();
+    else cur.push_back(ch);
+  }
+  flush();
+  return v;
+}
+
+std::string JoinExts(const std::vector<std::string>& v) {
+  std::string s;
+  for (const auto& e : v) s += (s.empty() ? "" : " ") + e;
+  return s;
+}
+
+// .editorconfig の 1 つの節（[*] や [*.cs]）の 画面部品
+struct EcProps {
+  std::shared_ptr<Choice> charset, eol, style, size, tabw, finalNl, trim, maxLen;
+};
+
+EcProps MakeEcProps(const kg::EditorConfig& ec, const std::string& g) {
+  EcProps p;
+  p.charset = MakeChoice({{L"指定しない", ""}, {L"UTF-8（BOM なし）", "utf-8"}, {L"UTF-8（BOM あり）", "utf-8-bom"}, {L"UTF-16 LE", "utf-16le"}, {L"UTF-16 BE", "utf-16be"}, {L"Latin-1", "latin1"}}, ec.Get(g, "charset"));
+  p.eol = MakeChoice({{L"指定しない", ""}, {L"LF（\\n）", "lf"}, {L"CRLF（\\r\\n）", "crlf"}, {L"CR（\\r）", "cr"}}, ec.Get(g, "end_of_line"));
+  p.style = MakeChoice({{L"指定しない", ""}, {L"スペース", "space"}, {L"タブ", "tab"}}, ec.Get(g, "indent_style"));
+  p.size = MakeChoice({{L"指定しない", ""}, {L"2", "2"}, {L"3", "3"}, {L"4", "4"}, {L"8", "8"}, {L"タブ幅と同じ", "tab"}}, ec.Get(g, "indent_size"));
+  p.tabw = MakeChoice({{L"指定しない", ""}, {L"2", "2"}, {L"4", "4"}, {L"8", "8"}}, ec.Get(g, "tab_width"));
+  p.finalNl = MakeChoice({{L"指定しない", ""}, {L"入れる", "true"}, {L"入れない", "false"}}, ec.Get(g, "insert_final_newline"));
+  p.trim = MakeChoice({{L"指定しない", ""}, {L"取る", "true"}, {L"取らない", "false"}}, ec.Get(g, "trim_trailing_whitespace"));
+  p.maxLen = MakeChoice({{L"指定しない", ""}, {L"80", "80"}, {L"100", "100"}, {L"120", "120"}, {L"160", "160"}, {L"制限しない", "off"}}, ec.Get(g, "max_line_length"));
+  return p;
+}
+
+UIElement EcPropsUi(const EcProps& p) {
+  return RcCard({RcRow(L"文字コード", L"charset。ファイルを保存するときの文字コード", p.charset->cb),
+                 RcRow(L"改行", L"end_of_line。行の終わりの文字", p.eol->cb),
+                 RcRow(L"字下げの種類", L"indent_style。タブかスペースか", p.style->cb),
+                 RcRow(L"字下げの幅", L"indent_size。1 段で 何文字ぶん下げるか", p.size->cb),
+                 RcRow(L"タブの幅", L"tab_width。タブ 1 つを 何文字分に見せるか", p.tabw->cb),
+                 RcRow(L"末尾に空の行", L"insert_final_newline。ファイルの最後に 改行を入れる", p.finalNl->cb),
+                 RcRow(L"行末の空白", L"trim_trailing_whitespace。行の終わりの空白を 保存のとき取る", p.trim->cb),
+                 RcRow(L"1 行の長さ", L"max_line_length。これを超えると 折り返しの目安になる", p.maxLen->cb)});
+}
+
+void ApplyEcProps(kg::EditorConfig& ec, const std::string& g, const EcProps& p) {
+  ec.Set(g, "charset", p.charset->Value());
+  ec.Set(g, "end_of_line", p.eol->Value());
+  ec.Set(g, "indent_style", p.style->Value());
+  ec.Set(g, "indent_size", p.size->Value());
+  ec.Set(g, "tab_width", p.tabw->Value());
+  ec.Set(g, "insert_final_newline", p.finalNl->Value());
+  ec.Set(g, "trim_trailing_whitespace", p.trim->Value());
+  ec.Set(g, "max_line_length", p.maxLen->Value());
+}
+
+struct EcSec {
+  std::string glob;
+  bool removed = false;
+  EcProps props;
+};
+}  // namespace
+
+static fire_and_forget ShowRepoSettings() {
+  if (G.cur < 0) co_return;
+  try {
+  const std::wstring repo = CurW();
+  const std::wstring ecPath = repo + L"\\.editorconfig";
+
+  Ctl::ContentDialog d;
+  d.XamlRoot(G.root.XamlRoot());
+  d.Title(box_value(L"このリポジトリの設定"));
+  d.PrimaryButtonText(L"保存");
+  d.CloseButtonText(L"キャンセル");
+  d.DefaultButton(Ctl::ContentDialogButton::Primary);
+
+  auto ec = std::make_shared<kg::EditorConfig>(kg::EditorConfig::Load(ecPath));
+  auto ign = kg::ReadIgnore(repo);
+  auto at = kg::ReadAttrs(repo);
+
+  // タブ（Pivot は 重いので 自前：ボタンの列と 重ねたページ）
+  Ctl::Grid pv;
+  AddRow(pv, true);
+  AddRow(pv, true);
+  Ctl::StackPanel tabRow;
+  tabRow.Orientation(Ctl::Orientation::Horizontal);
+  tabRow.Spacing(6);
+  tabRow.Margin(ThicknessHelper::FromLengths(0, 0, 0, 8));
+  Ctl::Grid::SetRow(tabRow, 0);
+  pv.Children().Append(tabRow);
+  auto pages = std::make_shared<std::vector<Ctl::ScrollViewer>>();
+  auto heads = std::make_shared<std::vector<Ctl::Button>>();
+  auto showTab = [pages, heads](size_t k) {
+    for (size_t i = 0; i < pages->size(); ++i) {
+      (*pages)[i].Visibility(i == k ? Visibility::Visible : Visibility::Collapsed);
+      if (auto sty = ResStyle(i == k ? L"AccentButtonStyle" : L"DefaultButtonStyle")) (*heads)[i].Style(sty);
+    }
+  };
+  auto tab = [&](const wchar_t* head, Ctl::StackPanel body) {
+    Ctl::ScrollViewer sv;
+    sv.Height(450);
+    sv.Width(500);
+    body.Spacing(12);
+    body.Padding(ThicknessHelper::FromLengths(0, 4, 16, 8));
+    body.Width(484);
+    sv.Content(body);
+    Ctl::Grid::SetRow(sv, 1);
+    pv.Children().Append(sv);
+    Ctl::Button hb;
+    hb.Content(box_value(Tr(head)));
+    size_t k = pages->size();
+    hb.Click([showTab, k](auto&&, auto&&) { showTab(k); });
+    tabRow.Children().Append(hb);
+    pages->push_back(sv);
+    heads->push_back(hb);
+  };
+
+  // ---- 1. 無視するもの（.gitignore）
+  std::vector<std::pair<std::string, Ctl::CheckBox>> tplBoxes;
+  Ctl::TextBox customBox;
+  {
+    Ctl::StackPanel b;
+    b.Children().Append(RcNote(L"使っている道具を選ぶと ビルドの成果物やキャッシュなど 管理しなくていいファイルを .gitignore に書きます。KGit が書くのは「KGit managed」の印の内側だけで ほかの行は そのまま残ります。"));
+    Ctl::Grid grid;
+    grid.ColumnSpacing(12);
+    AddCol(grid, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+    AddCol(grid, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+    const auto& tps = kg::IgnoreTemplates();
+    for (size_t i = 0; i < (tps.size() + 1) / 2; ++i) AddRow(grid, true);
+    for (size_t i = 0; i < tps.size(); ++i) {
+      Ctl::CheckBox cb;
+      cb.Content(box_value(W(tps[i].title)));
+      cb.IsChecked(ign.templates.count(tps[i].id) > 0);
+      Ctl::Grid::SetColumn(cb, (int)(i % 2));
+      Ctl::Grid::SetRow(cb, (int)(i / 2));
+      grid.Children().Append(cb);
+      tplBoxes.push_back({tps[i].id, cb});
+    }
+    b.Children().Append(RcCard({grid}));
+    customBox.AcceptsReturn(true);
+    customBox.TextWrapping(TextWrapping::Wrap);
+    customBox.MinHeight(90);
+    customBox.Header(box_value(L"そのほかに無視するもの（1 行に 1 つ。例：*.tmp  /  Saved/  /  secrets.json）"));
+    std::string cu;
+    for (const auto& c : ign.custom) cu += c + "\r";
+    customBox.Text(W(cu));
+    b.Children().Append(customBox);
+    b.Children().Append(RcNote(L"すでに追跡されているファイルは .gitignore に書いても Git の管理から外れません。保存したあと 該当するファイルがあれば 外すかどうかを案内します。"));
+    tab(L"無視するもの", b);
+  }
+
+// ---- 2. エディターの設定（.editorconfig）
+  EcProps globalProps = MakeEcProps(*ec, "*");
+  std::vector<std::shared_ptr<EcSec>> secs;
+  Ctl::StackPanel secList;
+  secList.Spacing(8);
+  auto addSec = [ec, &secs, &secList](const std::string& glob) {
+    auto s = std::make_shared<EcSec>();
+    s->glob = glob;
+    s->props = MakeEcProps(*ec, glob);
+    Ctl::Expander ex;
+    ex.HorizontalAlignment(HorizontalAlignment::Stretch);
+    ex.HorizontalContentAlignment(HorizontalAlignment::Stretch);
+    ex.Header(box_value(W(glob)));
+    Ctl::StackPanel inner;
+    inner.Spacing(8);
+    inner.Children().Append(EcPropsUi(s->props));
+    Ctl::Button rm;
+    rm.Content(box_value(L"この種類の設定を削除"));
+    rm.Click([s, ex](auto&&, auto&&) { s->removed = true; ex.Visibility(Visibility::Collapsed); });
+    inner.Children().Append(rm);
+    ex.Content(inner);
+    secList.Children().Append(ex);
+    secs.push_back(s);
+  };
+  {
+    Ctl::StackPanel b;
+    b.Children().Append(RcNote(L"エディター（Visual Studio・VS Code・Rider など）が 保存するときに守る決まりです。プロジェクトに入れておくと 人が変わっても そろいます。「指定しない」の項目は ファイルに書きません。"));
+    b.Children().Append(TB(L"すべてのファイル（[*]）", 13, true, 0.8));
+    b.Children().Append(EcPropsUi(globalProps));
+    b.Children().Append(TB(L"ファイルの種類ごとの上書き", 13, true, 0.8));
+    b.Children().Append(RcNote(L"種類によって 決まりを変えたいときに足します（例：*.cs だけ スペース 4 つ Makefile だけ タブ）。"));
+    for (const auto& g : ec->Sections()) if (g != "*") addSec(g);
+    b.Children().Append(secList);
+    Ctl::Grid addRow;
+    addRow.ColumnSpacing(8);
+    AddCol(addRow, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+    AddCol(addRow, GridLengthHelper::Auto());
+    Ctl::ComboBox globBox;
+    globBox.IsEditable(true);
+    globBox.HorizontalAlignment(HorizontalAlignment::Stretch);
+    globBox.PlaceholderText(L"対象（例：*.cs）");
+    for (const wchar_t* g : {L"*.cs", L"*.{cpp,h,hpp}", L"*.{hlsl,hlsli}", L"*.{json,yml,yaml}", L"*.md", L"*.{bat,cmd}", L"*.sh", L"*.py", L"Makefile"}) globBox.Items().Append(box_value(g));
+    Ctl::Grid::SetColumn(globBox, 0);
+    addRow.Children().Append(globBox);
+    Ctl::Button addBtn;
+    addBtn.Content(box_value(L"追加"));
+    addBtn.Click([ec, &secs, addSec, globBox](auto&&, auto&&) {
+      std::string g = kgit::Trim(kgit::ToUtf8(std::wstring(globBox.Text())));
+      if (g.empty() || g == "*") return;
+      for (const auto& s : secs) if (!s->removed && s->glob == g) return;
+      addSec(g);
+      globBox.Text(L"");
+    });
+    Ctl::Grid::SetColumn(addBtn, 1);
+    addRow.Children().Append(addBtn);
+    b.Children().Append(addRow);
+    tab(L"エディターの設定", b);
+  }
+
+// ---- 3. 改行・大きなファイル（.gitattributes）
+  auto eolChoice = MakeChoice({{L"指定しない", "0"}, {L"OS に合わせる（text=auto）", "1"}, {L"LF に統一", "2"}, {L"CRLF に統一", "3"}}, std::to_string(at.eol));
+  Ctl::ToggleSwitch batSw, shSw;
+  for (auto* t : {&batSw, &shSw}) { t->OnContent(box_value(L"")); t->OffContent(box_value(L"")); t->MinWidth(0); }
+  batSw.IsOn(at.batCrlf);
+  shSw.IsOn(at.shLf);
+  Ctl::TextBox binBox;
+  binBox.MinWidth(200);
+  binBox.Text(W(JoinExts(at.binary)));
+  binBox.PlaceholderText(L"例：png jpg ico");
+  static const char* kLfsPresets[] = {"psd", "fbx", "blend", "tga", "dds", "exr", "wav", "mp3", "ogg", "mp4", "zip", "7z", "unitypackage", "uasset", "umap", "ttf", "png", "jpg"};
+  std::vector<std::pair<std::string, Ctl::CheckBox>> lfsBoxes;
+  Ctl::TextBox lfsOther;
+  {
+    Ctl::StackPanel b;
+    b.Children().Append(RcNote(L"Git が 改行をどう扱うかと 画像や音のような大きなファイルの扱いを決めます。.gitattributes に書きます（KGit が書くのは「KGit managed」の印の内側だけです）。"));
+    b.Children().Append(TB(L"改行", 13, true, 0.8));
+    b.Children().Append(RcCard({RcRow(L"改行の統一", L"チェックアウト・コミットのときの 改行の扱い。Windows と Mac が混ざるチームは LF に統一が安全です", eolChoice->cb),
+                                RcRow(L".bat と .cmd は CRLF", L"バッチファイルは CRLF でないと 動かないことがあります", batSw),
+                                RcRow(L".sh は LF", L"シェルスクリプトは CRLF だと 動かなくなります", shSw)}));
+    b.Children().Append(TB(L"バイナリとして扱う拡張子", 13, true, 0.8));
+    b.Children().Append(RcCard({RcRow(L"拡張子", L"文字として比べたり 改行を変えたりしません。空白で区切って書きます", binBox)}));
+    b.Children().Append(TB(L"大きなファイル（Git LFS）", 13, true, 0.8));
+    b.Children().Append(RcNote(L"LFS にすると 本体は別の場所に置かれ リポジトリが重くなりません。あとから入れても 過去のコミットの分は 軽くなりません。"));
+    Ctl::Grid grid;
+    grid.ColumnSpacing(8);
+    for (int i = 0; i < 3; ++i) AddCol(grid, GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+    size_t n = sizeof(kLfsPresets) / sizeof(kLfsPresets[0]);
+    for (size_t i = 0; i < (n + 2) / 3; ++i) AddRow(grid, true);
+    std::vector<std::string> shown;
+    for (size_t i = 0; i < n; ++i) {
+      Ctl::CheckBox cb;
+      cb.Content(box_value(W(std::string(".") + kLfsPresets[i])));
+      bool on = std::find(at.lfs.begin(), at.lfs.end(), kLfsPresets[i]) != at.lfs.end();
+      cb.IsChecked(on);
+      Ctl::Grid::SetColumn(cb, (int)(i % 3));
+      Ctl::Grid::SetRow(cb, (int)(i / 3));
+      grid.Children().Append(cb);
+      lfsBoxes.push_back({kLfsPresets[i], cb});
+      shown.push_back(kLfsPresets[i]);
+    }
+    b.Children().Append(RcCard({grid}));
+    std::vector<std::string> others;
+    for (const auto& e : at.lfs) if (std::find(shown.begin(), shown.end(), e) == shown.end()) others.push_back(e);
+    lfsOther.Header(box_value(L"そのほかの拡張子（空白で区切る）"));
+    lfsOther.Text(W(JoinExts(others)));
+    b.Children().Append(lfsOther);
+    tab(L"改行・大きなファイル", b);
+  }
+
+  showTab(0);
+  d.Content(pv);
+  auto r = co_await d.ShowAsync();
+  if (r != Ctl::ContentDialogResult::Primary) co_return;
+  if (G.cur < 0 || CurW() != repo) co_return;  // 開いているリポジトリが 変わっていたら 何もしない
+
+  // ---- 書き出す
+  std::string report;
+  {  // .gitignore
+    kg::IgnoreState st;
+    for (const auto& tb : tplBoxes) if (tb.second.IsChecked().Value()) st.templates.insert(tb.first);
+    std::string cu = kgit::ToUtf8(std::wstring(customBox.Text()));
+    std::string cur;
+    for (char ch : cu + std::string(1, 10)) {
+      if (ch == 10 || ch == 13) { std::string t = kgit::Trim(cur); if (!t.empty()) st.custom.push_back(t); cur.clear(); }
+      else cur.push_back(ch);
+    }
+    int lines = 0;
+    if (kg::WriteIgnore(repo, st, &lines)) report += ".gitignore を更新しました（" + std::to_string(lines) + " 行）\n";
+  }
+  {  // .editorconfig
+    ApplyEcProps(*ec, "*", globalProps);
+    for (const auto& s : secs) {
+      if (s->removed) ec->RemoveSection(s->glob);
+      else ApplyEcProps(*ec, s->glob, s->props);
+    }
+    bool anySection = !ec->Sections().empty();
+    if ((ec->existed() || anySection) && ec->Save(ecPath)) report += ".editorconfig を更新しました\n";
+  }
+  bool needLfs = false;
+  {  // .gitattributes
+    kg::AttrState st;
+    st.eol = atoi(eolChoice->Value().c_str());
+    st.batCrlf = batSw.IsOn();
+    st.shLf = shSw.IsOn();
+    st.binary = ParseExts(kgit::ToUtf8(std::wstring(binBox.Text())));
+    for (const auto& lb : lfsBoxes) if (lb.second.IsChecked().Value()) st.lfs.push_back(lb.first);
+    for (const auto& e : ParseExts(kgit::ToUtf8(std::wstring(lfsOther.Text())))) if (std::find(st.lfs.begin(), st.lfs.end(), e) == st.lfs.end()) st.lfs.push_back(e);
+    needLfs = !st.lfs.empty();
+    if (kg::WriteAttrs(repo, st)) report += ".gitattributes を更新しました\n";
+  }
+  if (report.empty()) { SetStatus("設定は 変わりませんでした"); co_return; }
+  SetStatus(kgit::Trim(report));
+  if (needLfs) {
+    int gen = G.gen;
+    auto res = std::make_shared<GitResult>();
+    Bg([=] {
+         *res = kgit::RunGit(repo, {"lfs", "install", "--local"});
+       },
+       [=] {
+         if (gen != G.gen) return;
+         if (!res->ok()) Message("Git LFS を使えるようにできませんでした", "Git LFS が入っていないようです。https://git-lfs.com から入れてください。入れるまで LFS の指定は 効きません。\n\n" + res->err);
+       });
+  }
+  LoadCur(true);
+  ApplyIgnoreToTracked();  // .gitignore に合うのに 追跡されているファイルがあれば 外すか 尋ねる
+  } catch (winrt::hresult_error const& e) {
+    std::ofstream f(std::string(getenv("TEMP")) + "/kgit_rc.log", std::ios::app);
+    f << std::hex << (unsigned)e.code() << " " << kgit::ToUtf8(std::wstring(e.message())) << std::endl;
+    Message("設定を開けませんでした", kgit::ToUtf8(std::wstring(e.message())));
   }
 }
 
