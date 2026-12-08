@@ -2652,6 +2652,7 @@ static void RebuildHistory() {
 
 // ---------------------------------------------------------------- リポジトリの切り替え
 static std::string g_cloningPath;  // クローン中のフォルダー（まだ中身がないので 読み込みや自動同期は しない）
+static bool g_startup = false;  // 起動の最初の切り替え。このあと全リポジトリの同期が走るので 開いた時の Fetch は省く
 static void SwitchTo(int i, bool load = true) {
   if (i < 0 || i >= (int)G.set.repos.size()) return;
   G.cur = i;
@@ -2682,7 +2683,7 @@ static void SwitchTo(int i, bool load = true) {
   Refresh();
   if (!load) { SaveSettingsAsync(); return; }
   LoadCur(true);
-  if (G.set.fetchOnOpen) {
+  if (G.set.fetchOnOpen && !g_startup) {
     int gen = G.gen;
     G.dq.TryEnqueue(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low, [gen] { if (gen == G.gen) BackgroundFetch(); });
   }
@@ -5534,8 +5535,11 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
     // 窓を出したあとで、リポジトリを読む（起動を待たせない）
     G.dq.TryEnqueue(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low, [] {
       g_trace.Mark("first idle");
-      Refresh();
-      if (!G.set.repos.empty()) SwitchTo(std::clamp(G.set.active, 0, (int)G.set.repos.size() - 1));
+      // リポジトリがあれば SwitchTo の中で Refresh する（空の状態を 先に描かない）
+      g_startup = G.set.autoMinutes > 0;
+      if (G.set.repos.empty()) Refresh();
+      else SwitchTo(std::clamp(G.set.active, 0, (int)G.set.repos.size() - 1));
+      g_startup = false;
       ResetAutoTimer();
       // 初回起動だけ、GitHub へのサインインを案内する（サインイン済みなら出さない）
       if (!G.set.loginAsked) {
@@ -5556,9 +5560,11 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
                        [](std::string dir) { int n = ImportGitHubFolder(dir); SetStatus(std::to_string(n) + " 件のリポジトリを 足しました"); }, askLogin);  // 閉じ終わったら サインインの案内
         } else askLogin();
       }
-      if (G.set.autoMinutes > 0) G.nextAuto = GetTickCount64() + 4000;  // 起動の数秒後に、全リポジトリを 1 回同期する
+      // 表示の準備が終わった直後に、全リポジトリを 1 回同期する（待ち時間なし。次からは 設定の間隔）
+      if (G.set.autoMinutes > 0)
+        G.dq.TryEnqueue(winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low, [] { if (!G.autoRunning) AutoSyncNow(); });
       G.timer = G.dq.CreateTimer();
-      G.timer.Interval(std::chrono::seconds(10));
+      G.timer.Interval(std::chrono::seconds(30));  // 次の同期までは 数分あるので 頻繁に見に来ない
       G.timer.Tick([](auto&&, auto&&) {
         if (G.set.autoMinutes > 0 && G.nextAuto && !G.autoRunning && !G.busy && GetTickCount64() >= G.nextAuto) AutoSyncNow();
       });
