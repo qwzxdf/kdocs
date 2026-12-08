@@ -499,6 +499,9 @@ static void RebuildChanges();
 static void RebuildHistory();
 static int g_changeSel = -1, g_histSel = -1;  // 左の一覧で 選ばれている行（なければ -1）
 
+static bool g_refreshPending = false, g_refreshFull = false;  // 処理中に 変更が来たら 終わったあとで 読み直す（取りこぼさない）
+static bool g_suppressAutoStage = false;                       // コミット前の確認では 新しいファイルを自動でステージせず g_lastFresh に控える
+static std::vector<std::string> g_lastFresh;
 static void KickNumstat();
 static void KickHistStats();
 static void KickAvatars();
@@ -536,7 +539,9 @@ static void ApplyData(const std::shared_ptr<RepoData>& d, bool full, int seq) {
       for (const auto& f : G.data.status.files) if (f.path == *it) { there = true; break; }
       it = there ? std::next(it) : seen.erase(it);
     }
-    if (!conflict && !fresh.empty()) {
+    if (!conflict && !fresh.empty() && g_suppressAutoStage) {
+      g_lastFresh = fresh;
+    } else if (!conflict && !fresh.empty()) {
       Cmd c = {"add", "--"};
       for (const auto& p : fresh) c.push_back(p);
       if (fresh.size() > 200) c = {"add", "-A"};
@@ -583,6 +588,13 @@ static void LoadCur(bool full) {
   Bg([=] { kgit::LoadRepo(path, 400, full, *data); }, [=] { if (gen == G.gen) ApplyData(data, full, seq); });
 }
 
+// 変更を読み直す。処理中なら 終わってから読む
+static void RequestRefresh(bool full) {
+  if (G.cur < 0) return;
+  if (G.busy) { g_refreshPending = true; g_refreshFull = g_refreshFull || full; return; }
+  LoadCur(full);
+}
+
 static void BackgroundFetch() {
   if (G.cur < 0 || G.data.remotes.empty()) return;
   int gen = G.gen;
@@ -625,6 +637,7 @@ static void RunOp(const std::string& label, std::vector<Cmd> cmds, bool full, st
        if (gen != G.gen) return;
        if (*fetched) G.lastFetch = (long long)time(nullptr);
        ApplyData(data, full, seq);
+       if (g_refreshPending) { bool f = g_refreshFull; g_refreshPending = g_refreshFull = false; LoadCur(f); }
        auto hook = std::move(g_failHook);
        g_failHook = nullptr;
        if (!fail->empty()) {
@@ -717,8 +730,30 @@ static std::string DefaultBranchName();
 static void MergeFailed(const std::string& branch, const std::string& target, const std::string& err);
 static void DoCommit(bool andPush);
 static void CommitGuardCheck(bool andPush, bool& handled);
+static bool g_commitFresh = false;  // 直前に 変更を読み直した（DoCommit の 2 回目）
 static void DoCommit(bool andPush) {
   if (G.cur < 0 || !G.loaded) return;
+  if (G.busy) return;
+  if (!g_commitFresh) {
+    // コミットの前に 変更を読み直す（見張りが取りこぼした変更が 一覧になくて コミットから漏れるのを防ぐ）
+    int gen = G.gen, seq = ++G.seq;
+    std::wstring path = CurW();
+    auto data = std::make_shared<RepoData>();
+    SetStatus("変更を確認しています…");
+    Bg([=] { kgit::LoadRepo(path, 0, false, *data); },
+       [=] {
+         if (gen != G.gen) return;
+         g_lastFresh.clear();
+         g_suppressAutoStage = true;
+         ApplyData(data, false, seq);
+         g_suppressAutoStage = false;
+         g_commitFresh = true;
+         DoCommit(andPush);
+         g_commitFresh = false;
+       });
+    return;
+  }
+  g_commitFresh = false;
   if (!andPush) g_mergeMode = false;
   std::string sum = kgit::Trim(kgit::ToUtf8(std::wstring(G.summary.Text())));
   std::string body = kgit::Trim(kgit::ToUtf8(std::wstring(G.body.Text())));
@@ -730,6 +765,8 @@ static void DoCommit(bool andPush) {
     anyChange = true;
     if (f.staged()) anyStaged = true;
   }
+  const std::vector<std::string> freshFiles = std::move(g_lastFresh);
+  g_lastFresh.clear();
   {  // 中間ファイルが入っていたら 先に 警告する（そのままコミットを選ぶと 1 回だけ飛ばす）
     bool handled = false;
     if (g_guardSkip) g_guardSkip = false;
@@ -737,6 +774,12 @@ static void DoCommit(bool andPush) {
     if (handled) return;
   }
   std::vector<Cmd> cmds;
+  if (anyStaged && !freshFiles.empty()) {  // 新しく見つかったファイルも 同じコミットに入れる（新しい変更は 初めからチェック済みの扱い）
+    Cmd a = {"add", "--"};
+    for (const auto& f : freshFiles) a.push_back(f);
+    if (freshFiles.size() > 200) a = {"add", "-A"};
+    cmds.push_back(a);
+  }
   if (!anyStaged) {
     if (!anyChange && !amend && !g_mergeMode) { SetStatus("コミットする変更がありません", true); return; }
     if (anyChange && !G.set.stageAllIfEmpty) { SetStatus("ステージされた変更がありません。チェックを入れてください", true); return; }
@@ -3909,8 +3952,8 @@ static void StartWatcher(const std::string& repo) {
         bool full = needFull;
         dirty = needFull = false;
         dq.TryEnqueue([w, gen, full] {
-          if (!w->alive->load() || gen != G.gen || G.cur < 0 || G.busy) return;
-          LoadCur(full);
+          if (!w->alive->load() || gen != G.gen || G.cur < 0) return;
+          RequestRefresh(full);
         });
       }
     }
@@ -5525,6 +5568,13 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
     g_trace.Mark("before Activate");
     G.window.Activate();
     g_trace.Mark("Activate");
+    G.window.Activated([](auto&&, winrt::Microsoft::UI::Xaml::WindowActivatedEventArgs const& e) {
+      // KGit に戻ってきたら 開いているリポジトリの変更を すべて読み直す（見張りの取りこぼし対策）。登録した全リポジトリの変更数も数え直す
+      if (e.WindowActivationState() == winrt::Microsoft::UI::Xaml::WindowActivationState::Deactivated) return;
+      if (G.cur < 0 || !G.loaded) return;
+      RequestRefresh(false);
+      CountRepoChanges();
+    });
     G.window.Closed([](auto&&, auto&&) {
       auto aw = G.window.AppWindow();
       G.set.winW = aw.Size().Width;
