@@ -47,6 +47,7 @@
 #include <ctime>
 #include <cwchar>
 #include <fstream>
+#include <atomic>
 #include <functional>
 #include <future>
 #include <map>
@@ -422,13 +423,41 @@ struct VList {
       host.Content(make(unbox_value<int>(a.Item())));
     });
   }
+  // 一覧の件数（中身は 0 から n-1 の番号だけ）。作り直さずに 末尾を足し引きするので スクロールの位置が保たれる
+  Windows::Foundation::Collections::IObservableVector<winrt::Windows::Foundation::IInspectable> items{nullptr};
+  void RefreshVisible(int n) {
+    auto panel = lv.ItemsPanelRoot();
+    if (!panel) return;
+    for (auto c : panel.Children()) {
+      auto item = c.try_as<Ctl::ListViewItem>();
+      if (!item) continue;
+      auto host = item.ContentTemplateRoot().try_as<Ctl::ContentControl>();
+      if (!host) continue;
+      int i = lv.IndexFromContainer(item);
+      host.Content(i >= 0 && i < n ? make(i) : nullptr);
+    }
+  }
   void Set(int n, int select = -1) {
-    std::vector<winrt::Windows::Foundation::IInspectable> v;
-    v.reserve((size_t)n);
-    for (int i = 0; i < n; ++i) v.push_back(box_value(i));
-    suppress = true;  // 作り直しで選択が変わっても、差分を開き直さない
-    lv.ItemsSource(single_threaded_vector(std::move(v)));
-    if (select >= 0 && select < n) lv.SelectedIndex(select);
+    suppress = true;  // 選択が変わっても 差分を開き直さない
+    bool replaced = false;
+    if (!items) {
+      items = winrt::single_threaded_observable_vector<winrt::Windows::Foundation::IInspectable>();
+      lv.ItemsSource(items);
+    }
+    int cur = (int)items.Size();
+    if (std::abs(n - cur) > 200) {  // 大きく変わるときは 一括で入れ替える
+      std::vector<winrt::Windows::Foundation::IInspectable> v;
+      v.reserve((size_t)n);
+      for (int i = 0; i < n; ++i) v.push_back(box_value(i));
+      items.ReplaceAll(v);
+      replaced = true;
+    } else {
+      while (cur < n) items.Append(box_value(cur++));
+      while (cur > n) { items.RemoveAtEnd(); --cur; }
+    }
+    if (!replaced) RefreshVisible(n);
+    if (select >= 0 && select < n) { if (lv.SelectedIndex() != select) lv.SelectedIndex(select); }
+    else if (lv.SelectedIndex() >= 0) lv.SelectedIndex(-1);
     suppress = false;
   }
 };
@@ -844,11 +873,34 @@ static const char* kJunkDirs[] = {".vs", "obj", "ipch", "Debug", "Release", "x64
 static const char* kJunkExts[] = {"obj", "o", "pdb", "ilk", "idb", "pch", "ipch", "tlog", "lastbuildstate", "exp", "pyc", "class", "suo", "user", "tmp", "temp", "log", "cache", "bak", "swp", "sdf", "opensdf", "aps"};
 static const char* kJunkNames[] = {".DS_Store", "Thumbs.db", "desktop.ini", ".VC.db", ".VC.opendb"};
 
+// 外部ライブラリを x64/Debug などに置いて共有することがあるので dll と lib は 警告しない
+static bool IsSharedLib(const std::string& path) {
+  size_t dot = path.find_last_of('.');
+  if (dot == std::string::npos) return false;
+  std::string e = Lower(path.substr(dot + 1));
+  return e == "dll" || e == "lib";
+}
+// フォルダーの中身が dll と lib だけなら true（空でも true）
+static bool OnlySharedLibs(const std::wstring& dir) {
+  std::error_code ec;
+  int n = 0;
+  for (std::filesystem::recursive_directory_iterator it(std::filesystem::path(WinPath(dir)), std::filesystem::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
+    if (!it->is_regular_file(ec)) continue;
+    std::wstring e = it->path().extension().wstring();
+    for (auto& ch : e) ch = (wchar_t)towlower(ch);
+    if (e != L".dll" && e != L".lib") return false;
+    if (++n > 5000) return false;
+  }
+  return true;
+}
+
 static std::vector<Susp> FindSuspects(const std::vector<std::string>& paths, const std::wstring& repo) {
   std::vector<Susp> out;
   for (const auto& p0 : paths) {
     bool isDir = !p0.empty() && p0.back() == '/';
     std::string p = isDir ? p0.substr(0, p0.size() - 1) : p0;
+    if (!isDir && IsSharedLib(p)) continue;
+    if (isDir && OnlySharedLibs(repo + L"\\" + W(p))) continue;
     std::vector<std::string> seg;
     {
       size_t a = 0;
@@ -2523,8 +2575,19 @@ static UIElement HistoryRow(int i) {
 
 // ---------------------------------------------------------------- 一覧の絞り込み
 static void RebuildChanges() {
-  G.cIdx.clear();
   const auto& fs = G.data.status.files;
+  {  // 見た目に効くものが 前と同じなら 作り直さない（ファイルの監視で 何度も呼ばれるため）
+    size_t h = std::hash<std::string>()(G.cFilter + "|" + G.selPath);
+    auto mix = [&](size_t v) { h ^= v + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2); };
+    mix((size_t)G.gen); mix((size_t)(G.cur + 2)); mix(G.loaded ? 1 : 0);
+    for (const auto& f : fs) { mix(std::hash<std::string>()(f.path)); mix((size_t)(unsigned char)f.x * 256 + (unsigned char)f.y); }
+    for (const auto& [k, v] : G.numstat) { mix(std::hash<std::string>()(k)); mix((size_t)v.first * 1000003 + (size_t)v.second); }
+    static size_t last = 0;
+    static bool has = false;
+    if (has && last == h) return;
+    last = h; has = true;
+  }
+  G.cIdx.clear();
   // 競合 → ステージ済み → 変更 の順に、見出しを付けて並べる（見出しは負の値）
   for (int grp = 0; grp < 3; ++grp) {
     std::vector<int> part;
@@ -2551,8 +2614,19 @@ static void RebuildChanges() {
 }
 
 static void RebuildHistory() {
-  G.hIdx.clear();
   const auto& cs = G.data.commits;
+  {  // 前と同じなら 作り直さない（経過時間の表示は 1 分ごとに更新する）
+    size_t h = std::hash<std::string>()(G.hFilter + "|" + G.selHash + "|" + (cs.empty() ? "" : cs.front().hash));
+    auto mix = [&](size_t v) { h ^= v + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2); };
+    mix((size_t)G.gen); mix(cs.size()); mix(G.hstat.size()); mix(g_avatarOf.size()); mix(G.loaded ? 1 : 0); mix((size_t)(time(nullptr) / 60));
+    mix(G.data.branches.size());
+    for (const auto& c : cs) for (const auto& r : c.refs) mix(std::hash<std::string>()(r.name));
+    static size_t last = 0;
+    static bool has = false;
+    if (has && last == h) return;
+    last = h; has = true;
+  }
+  G.hIdx.clear();
   for (int i = 0; i < (int)cs.size(); ++i) {
     if (!G.hFilter.empty()) {
       const auto& c = cs[(size_t)i];
@@ -3748,7 +3822,109 @@ static void ClearRightIfNoSelection() {
   UpdateSaveBtn();
 }
 
+// ---------------------------------------------------------------- ファイルの監視（外での変更を 自動で反映する）
+// 開いているリポジトリのフォルダーを ReadDirectoryChangesW で見張る。
+// 変化が落ち着いてから（0.4 秒）読み直す。続く変化（ビルドなど）では 1.5 秒より短い間隔では読まない
+struct RepoWatcher {
+  HANDLE dir = INVALID_HANDLE_VALUE;
+  HANDLE stopEv = nullptr;
+  std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
+  std::string path;
+};
+static std::shared_ptr<RepoWatcher> g_watch;
+
+static void StopWatcher() {
+  if (!g_watch) return;
+  g_watch->alive->store(false);
+  SetEvent(g_watch->stopEv);  // スレッドが ハンドルを閉じて 終わる
+  g_watch.reset();
+}
+
+static void StartWatcher(const std::string& repo) {
+  auto w = std::make_shared<RepoWatcher>();
+  w->path = repo;
+  std::wstring wp = W(repo);
+  w->dir = CreateFileW(wp.c_str(), FILE_LIST_DIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                       FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED, nullptr);
+  if (w->dir == INVALID_HANDLE_VALUE) return;
+  w->stopEv = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  g_watch = w;
+  int gen = G.gen;
+  auto dq = G.dq;
+  std::thread([w, gen, dq] {
+    HANDLE ioEv = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    std::vector<char> buf(64 * 1024);
+    OVERLAPPED ov{};
+    bool dirty = false, needFull = false;
+    ULONGLONG lastFire = 0;
+    auto issue = [&] {
+      ResetEvent(ioEv);
+      ov = OVERLAPPED{};
+      ov.hEvent = ioEv;
+      return ReadDirectoryChangesW(w->dir, buf.data(), (DWORD)buf.size(), TRUE,
+                                   FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_SIZE,
+                                   nullptr, &ov, nullptr) != 0;
+    };
+    bool pending = issue();
+    while (pending && w->alive->load()) {
+      HANDLE hs[2] = {ioEv, w->stopEv};
+      DWORD wait = WaitForMultipleObjects(2, hs, FALSE, dirty ? 400 : INFINITE);
+      if (wait == WAIT_OBJECT_0 + 1) break;
+      if (wait == WAIT_OBJECT_0) {
+        DWORD n = 0;
+        if (!GetOverlappedResult(w->dir, &ov, &n, FALSE)) break;
+        if (n == 0) { dirty = true; needFull = true; }  // 溢れた（取りこぼした）ので 全部読み直す
+        else {
+          for (size_t off = 0;;) {
+            auto* fi = (FILE_NOTIFY_INFORMATION*)(buf.data() + off);
+            std::wstring name(fi->FileName, fi->FileNameLength / sizeof(wchar_t));
+            bool inGit = name == L".git" || name.rfind(L".git\\", 0) == 0;
+            if (!inGit) dirty = true;
+            else {
+              std::wstring in = name.size() > 5 ? name.substr(5) : L"";
+              bool lock = in.size() >= 5 && in.compare(in.size() - 5, 5, L".lock") == 0;
+              if (!lock && (in == L"index" || in == L"HEAD" || in == L"MERGE_HEAD" || in == L"CHERRY_PICK_HEAD" || in == L"REVERT_HEAD" ||
+                            in.rfind(L"refs\\", 0) == 0 || in == L"packed-refs" || in == L"rebase-merge" || in == L"rebase-apply")) {
+                dirty = true;
+                if (in != L"index") needFull = true;  // ブランチやコミットが 動いた
+              }
+            }
+            if (fi->NextEntryOffset == 0) break;
+            off += fi->NextEntryOffset;
+          }
+        }
+        pending = issue();
+      } else if (wait == WAIT_TIMEOUT && dirty) {
+        ULONGLONG now = GetTickCount64();
+        if (now - lastFire < 1500) { Sleep(100); continue; }  // 短い間隔では 読まない
+        lastFire = now;
+        bool full = needFull;
+        dirty = needFull = false;
+        dq.TryEnqueue([w, gen, full] {
+          if (!w->alive->load() || gen != G.gen || G.cur < 0 || G.busy) return;
+          LoadCur(full);
+        });
+      }
+    }
+    CancelIo(w->dir);
+    CloseHandle(w->dir);
+    CloseHandle(w->stopEv);
+    CloseHandle(ioEv);
+  }).detach();
+}
+
+// 開いているリポジトリが変わったら 見張る先を替える（Refresh から毎回呼ぶ。同じなら 何もしない）
+static void SyncWatcher() {
+  std::string p = CurPath();
+  if (!p.empty() && (p == g_cloningPath || !std::filesystem::exists(std::filesystem::path(W(p)) / L".git"))) p.clear();
+  if (g_watch && g_watch->path == p && g_watch->alive->load()) return;
+  if (!g_watch && p.empty()) return;
+  StopWatcher();
+  if (!p.empty()) StartWatcher(p);
+}
+
 static void Refresh() {
+  SyncWatcher();
   UpdateToolbar();
   UpdateBanner();
   RebuildChanges();
