@@ -731,7 +731,7 @@ static void CommitGuardCheck(bool andPush, bool& handled);
 static bool g_commitFresh = false;  // 直前に 変更を読み直した（DoCommit の 2 回目）
 static void DoCommit(bool andPush) {
   if (G.cur < 0 || !G.loaded) return;
-  if (G.busy) return;
+  if (G.busy) { SetStatus("別の処理が終わるまで お待ちください（もう一度 コミットを押してください）", true); g_commitFresh = false; return; }
   if (!g_commitFresh) {
     // コミットの前に 変更を読み直す（見張りが取りこぼした変更が 一覧になくて コミットから漏れるのを防ぐ）
     int gen = G.gen, seq = ++G.seq;
