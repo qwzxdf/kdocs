@@ -100,8 +100,92 @@ using kgit::FileChange;
 using kgit::GitResult;
 using kgit::RepoData;
 
-static hstring H(const std::string& s) { return hstring(kgit::ToWide(s)); }
-static std::wstring W(const std::string& s) { return kgit::ToWide(s); }
+// 表示の言語（English のとき 日本語の文字列を 英語に置き換える。登録していない文字列は そのまま）
+static int g_lang = 0;
+static const std::pair<const wchar_t*, const wchar_t*> kEn[] = {
+    {L"ファイル", L"File"},
+    {L"リポジトリ", L"Repository"},
+    {L"ブランチ", L"Branch"},
+    {L"スタッシュ", L"Stash"},
+    {L"表示", L"View"},
+    {L"ツール", L"Tools"},
+    {L"ヘルプ", L"Help"},
+    {L"設定…", L"Settings…"},
+    {L"終了", L"Exit"},
+    {L"フェッチ", L"Fetch"},
+    {L"プル", L"Pull"},
+    {L"プッシュ", L"Push"},
+    {L"コミット タイトル", L"Commit title"},
+    {L"説明", L"Description"},
+    {L"直前のコミットを修正する（amend）", L"Amend the last commit"},
+    {L"コミットして プッシュ", L"Commit and Push"},
+    {L"コミット", L"Commit"},
+    {L"変更", L"Changes"},
+    {L"履歴", L"History"},
+    {L"すべて", L"All"},
+    {L"ファイル名で絞り込み（Ctrl+F）", L"Filter by file name (Ctrl+F)"},
+    {L"ステージ済み（コミットされる）", L"Staged (will be committed)"},
+    {L"変更（まだコミットされない）", L"Unstaged (not committed yet)"},
+    {L"競合を解決する", L"Resolve conflicts"},
+    {L"差分を表示します", L"Shows the diff"},
+    {L"左の一覧から ファイルやコミットを選んでください", L"Pick a file or commit on the left"},
+    {L"左右に並べる", L"Side by side"},
+    {L"空白を無視", L"Ignore whitespace"},
+    {L"編集", L"Edit"},
+    {L"選んでください", L"Choose one"},
+    {L"リモートを確認します", L"Checks the remote"},
+    {L"差分を左右に並べる", L"Show diff side by side"},
+    {L"差分で空白を無視する", L"Ignore whitespace in diffs"},
+    {L"更新して読み直す（F5）", L"Refresh (F5)"},
+    {L"エクスプローラーで開く", L"Open in Explorer"},
+    {L"ターミナルで開く", L"Open in terminal"},
+    {L"Web で開く（GitHub など）", L"Open on the web (GitHub etc.)"},
+    {L"履歴を検索…（メッセージ・作者・コード）", L"Search history… (message, author, code)"},
+    {L"ファイルの履歴…", L"File history…"},
+    {L"blame（行ごとの作者）…", L"Blame (author per line)…"},
+    {L"操作の記録（reflog）", L"Operation log (reflog)"},
+    {L".gitignore を開く", L"Open .gitignore"},
+    {L".editorconfig を開く", L"Open .editorconfig"},
+    {L".gitattributes を開く", L"Open .gitattributes"},
+    {L"文字コード・改行をそろえる（.editorconfig）…", L"Normalize encoding and line endings…"},
+    {L"変更をスタッシュにしまう…", L"Stash changes…"},
+    {L"しまった変更（スタッシュ）", L"Stashed changes"},
+    {L"適用（一覧には残す）", L"Apply (keep in list)"},
+    {L"ポップ（戻して 一覧から消す）", L"Pop (apply and remove)"},
+    {L"捨てる…", L"Drop…"},
+    {L"（しまった変更は ありません）", L"(no stashes)"},
+    {L"（リポジトリを開くと使えます）", L"(open a repository to use this)"},
+    {L"直前のコミットを取り消す（変更は残す）…", L"Undo the last commit (keep changes)…"},
+    {L"実行した git のログ", L"Log of git commands run"},
+    {L"新しいブランチ…", L"New branch…"},
+    {L"タグを付ける…", L"Add a tag…"},
+    {L"フォルダーを開く…（Ctrl+O）", L"Open folder… (Ctrl+O)"},
+    {L"リモートからクローン…", L"Clone from remote…"},
+    {L"フォルダーを選んで 新しく作る（git init）…", L"Create new in a folder (git init)…"},
+    {L"サインアウト", L"Sign out"},
+    {L"GitHub にログイン", L"Sign in to GitHub"},
+    {L"外観", L"Appearance"},
+    {L"テーマ", L"Theme"},
+    {L"システムに合わせる", L"Follow system"},
+    {L"ライト", L"Light"},
+    {L"ダーク", L"Dark"},
+    {L"アクセントカラー", L"Accent color"},
+    {L"ボタンや選択の色です", L"Color of buttons and selections"},
+    {L"背景の素材", L"Window material"},
+    {L"ウィンドウの背景の質感です", L"Texture of the window background"},
+    {L"言語", L"Language"},
+    {L"表示の言語です（変えたら 再起動すると 全体に反映されます）", L"Display language (restart to apply everywhere)"},
+    {L"ブランチの切り替え・作成・マージ", L"Switch, create and merge branches"},
+};
+static std::wstring Tr(const std::wstring& ja) {
+  if (g_lang != 1 || ja.empty()) return ja;
+  static std::unordered_map<std::wstring, std::wstring> map;
+  if (map.empty()) for (const auto& e : kEn) map.emplace(e.first, e.second);
+  auto it = map.find(ja);
+  return it == map.end() ? ja : it->second;
+}
+static hstring H(const std::string& s) { return hstring(Tr(kgit::ToWide(s))); }
+static std::wstring W(const std::string& s) { return Tr(kgit::ToWide(s)); }
 
 // ---------------------------------------------------------------- 全体の状態
 struct Globals {
@@ -120,7 +204,7 @@ struct Globals {
   long long lastFetch = 0;
   std::string selPath;
 
-  // 自動 Fetch / Pull
+  // 自動 フェッチ / プル
   bool autoRunning = false;
   ULONGLONG nextAuto = 0;
   winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer timer{nullptr};
@@ -217,7 +301,7 @@ static void SaveSettingsAsync() {
 
 static Ctl::TextBlock TB(const std::wstring& t, double size = 14, bool bold = false, double opacity = 1.0) {
   Ctl::TextBlock b;
-  b.Text(t);
+  b.Text(Tr(t));
   b.FontSize(size);
   if (bold) b.FontWeight(winrt::Microsoft::UI::Text::FontWeights::SemiBold());
   b.Opacity(opacity);
@@ -263,7 +347,7 @@ static Ctl::StackPanel TwoLine(const wchar_t* glyph, const std::wstring& caption
   sp.Spacing(10);
   sp.Children().Append(Icon(glyph, 18));
   Ctl::StackPanel v;
-  v.Children().Append(TB(caption, 11, false, 0.6));
+  v.Children().Append(TB(caption, 12, false, 0.7));
   auto t = TB(text, 14, true);
   v.Children().Append(t);
   if (textOut) *textOut = t;
@@ -302,7 +386,7 @@ static Style ResStyle(const wchar_t* key) {
 
 static Ctl::MenuFlyoutItem MenuItem(const std::wstring& text, std::function<void()> fn, const wchar_t* glyph = nullptr) {
   Ctl::MenuFlyoutItem mi;
-  mi.Text(text);
+  mi.Text(Tr(text));
   if (glyph) mi.Icon(Icon(glyph));
   mi.Click([fn](auto&&, auto&&) { fn(); });
   return mi;
@@ -602,7 +686,7 @@ static void BackgroundFetch() {
      [=] {
        if (gen != G.gen) return;
        if (res->ok()) { G.lastFetch = (long long)time(nullptr); LoadCur(true); }
-       else SetStatus("自動の Fetch に失敗しました（オフラインか 認証が必要かもしれません）", true);
+       else SetStatus("自動の フェッチ に失敗しました（オフラインか 認証が必要かもしれません）", true);
      });
 }
 
@@ -652,7 +736,7 @@ static std::string RemoteName() {
 }
 
 static std::string DefaultBranchName();
-// main の新しい変更を いまのブランチへ取り込む（Fetch してから merge。競合したら 案内する）
+// main の新しい変更を いまのブランチへ取り込む（フェッチ してから merge。競合したら 案内する）
 static void DoMergeMain() {
   std::string br = G.data.status.branch, tg = DefaultBranchName(), rem = RemoteName();
   if (G.cur < 0 || br.empty() || G.data.status.detached || br == tg || G.data.remotes.empty()) return;
@@ -673,20 +757,20 @@ static void DoMergeMain() {
   });
 }
 
-static void DoFetch() { RunOp("Fetch", {{"fetch", "--all", "--prune"}}); }
+static void DoFetch() { RunOp("フェッチ", {{"fetch", "--all", "--prune"}}); }
 static void DoPull() {
-  if (G.data.status.upstream.empty()) { Message("Pull できません", "このブランチには 取り込み元（追跡先）が決まっていません。\n先に Push すると 送り先が設定されます。"); return; }
+  if (G.data.status.upstream.empty()) { Message("プル できません", "このブランチには 取り込み元（追跡先）が決まっていません。\n先に プッシュ すると 送り先が設定されます。"); return; }
   Cmd c = G.set.pullMode == 0 ? Cmd{"pull", "--ff-only"} : G.set.pullMode == 1 ? Cmd{"pull", "--rebase"} : Cmd{"pull", "--no-rebase", "--no-edit"};
-  RunOp("Pull", {c});
+  RunOp("プル", {c});
 }
 static Cmd PushCmd() {
   if (!G.data.status.upstream.empty() && !G.data.status.gone) return {"push"};
   return {"push", "-u", RemoteName(), "HEAD"};
 }
 static void DoPush() {
-  if (G.data.status.detached) { Message("Push できません", "いまは どのブランチにもいない状態（detached HEAD）です。"); return; }
-  if (G.data.remotes.empty()) { Message("Push できません", "このリポジトリには リモートが登録されていません。"); return; }
-  RunOp("Push", {PushCmd()});
+  if (G.data.status.detached) { Message("プッシュ できません", "いまは どのブランチにもいない状態（detached HEAD）です。"); return; }
+  if (G.data.remotes.empty()) { Message("プッシュ できません", "このリポジトリには リモートが登録されていません。"); return; }
+  RunOp("プッシュ", {PushCmd()});
 }
 
 // 既定のブランチ（main が優先。なければ master）。リモートにしかなくても 見つかる
@@ -713,17 +797,17 @@ static void MergeFailed(const std::string& branch, const std::string& target, co
     Dialog(L"競合しました（マージの途中です）",
            H("「" + branch + "」を " + target + " に取り込むときに 同じ場所を別々に変えたファイルがありました。\n\n"
              "いまは " + target + " の上で マージの途中です。\n"
-             "・このまま直すとき：変更の一覧の「競合を解決する」のファイルを開いて 手元の版・相手の版・両方 を選び ステージして「コミット」します。そのあと「Push」で " + target + " を送り 「ブランチ」メニューで「" + branch + "」へ戻ります。\n"
-             "・やめるとき：下のボタンを押すと マージを取り消して「" + branch + "」へ戻ります（コミットと Push 済みの分は そのままです）。"),
+             "・このまま直すとき：変更の一覧の「競合を解決する」のファイルを開いて 手元の版・相手の版・両方 を選び ステージして「コミット」します。そのあと「プッシュ」で " + target + " を送り 「ブランチ」メニューで「" + branch + "」へ戻ります。\n"
+             "・やめるとき：下のボタンを押すと マージを取り消して「" + branch + "」へ戻ります（コミットと プッシュ 済みの分は そのままです）。"),
            H("マージをやめて 元に戻す"), [branch] { RunOp("マージを取り消す", {{"merge", "--abort"}, {"switch", branch}}); });
     return;
   }
-  Message("main にマージできませんでした", err + "\n\n" + branch + " のコミットと Push までは 済んでいます。");
+  Message("main にマージできませんでした", err + "\n\n" + branch + " のコミットと プッシュ までは 済んでいます。");
   if (G.data.status.branch == target && branch != target) RunOp("元のブランチへ戻す", {{"switch", branch}});
 }
 
 static bool g_guardSkip = false;  // 「そのまま コミット」を選んだとき 1 回だけ 警告を飛ばす
-static bool g_mergeMode = false;  // 「コミットして Push して main にマージ」から呼ばれたとき
+static bool g_mergeMode = false;  // 「コミットして プッシュ して main にマージ」から呼ばれたとき
 static std::string DefaultBranchName();
 static void MergeFailed(const std::string& branch, const std::string& target, const std::string& err);
 static void DoCommit(bool andPush);
@@ -792,7 +876,7 @@ static void DoCommit(bool andPush) {
   bool merge = g_mergeMode && andPush;
   g_mergeMode = false;
   if (andPush) {
-    if (G.data.remotes.empty()) { SetStatus("リモートが登録されていないので Push はできません", true); return; }
+    if (G.data.remotes.empty()) { SetStatus("リモートが登録されていないので プッシュ はできません", true); return; }
     cmds.push_back(PushCmd());
   }
   std::string branch = G.data.status.branch, target = DefaultBranchName();
@@ -803,13 +887,13 @@ static void DoCommit(bool andPush) {
     cmds.push_back({"switch", target});                        // main へ移る（手元になければ リモートから作る）
     cmds.push_back({"merge", "--ff-only", rem + "/" + target});  // 手元の main を リモートに合わせる（食い違うときは ここで止まる）
     cmds.push_back({"merge", "--no-edit", branch});            // 作業ブランチを main に取り込む（競合はここで起きる）
-    cmds.push_back({"push", rem, target});                     // main を Push する
+    cmds.push_back({"push", rem, target});                     // main を プッシュ する
     cmds.push_back({"switch", branch});                        // 元のブランチへ戻る
     g_failHook = [branch, target](const std::string& err) { MergeFailed(branch, target, err); };
   }
-  RunOp(merge ? "コミットして Push して " + target + " にマージ" : andPush ? "コミットして Push" : "コミット", cmds, true, [] { G.summary.Text(L""); G.body.Text(L""); G.amend.IsChecked(false); });
+  RunOp(merge ? "コミットして プッシュ して " + target + " にマージ" : andPush ? "コミットして プッシュ" : "コミット", cmds, true, [] { G.summary.Text(L""); G.body.Text(L""); G.amend.IsChecked(false); });
 }
-// いまのブランチを main へマージする（コミット済みの分。Push → main を更新 → merge → main を Push → 元のブランチへ戻る）
+// いまのブランチを main へマージする（コミット済みの分。プッシュ → main を更新 → merge → main を プッシュ → 元のブランチへ戻る）
 static void DoMergeToMain() {
   if (G.cur < 0 || !G.loaded) return;
   std::string br = G.data.status.branch, tg = DefaultBranchName();
@@ -819,7 +903,7 @@ static void DoMergeToMain() {
     return;
   }
   Confirm(tg + " にマージ",
-          "1. 「" + br + "」を Push します。" + std::string(1, 10) + "2. " + tg + " を最新にして「" + br + "」を取り込みます。" + std::string(1, 10) + "3. " + tg + " を Push して「" + br + "」へ戻ります。" + std::string(1, 10) + std::string(1, 10) + "競合したときは 途中で止まって 解決のしかたを案内します。",
+          "1. 「" + br + "」を プッシュ します。" + std::string(1, 10) + "2. " + tg + " を最新にして「" + br + "」を取り込みます。" + std::string(1, 10) + "3. " + tg + " を プッシュ して「" + br + "」へ戻ります。" + std::string(1, 10) + std::string(1, 10) + "競合したときは 途中で止まって 解決のしかたを案内します。",
           "マージする", [] { g_mergeMode = true; DoCommit(true); });
 }
 
@@ -1048,10 +1132,10 @@ static std::vector<Susp> FindSuspects(const std::vector<std::string>& paths, con
         if (e == x) { out.push_back({p0, "*." + e, "ビルドの途中でできるファイル・一時ファイル"}); hit = true; break; }
     }
     if (hit) continue;
-    WIN32_FILE_ATTRIBUTE_DATA fa{};  // 大きすぎるファイル（GitHub は 100 MB を超えると Push を断る）
+    WIN32_FILE_ATTRIBUTE_DATA fa{};  // 大きすぎるファイル（GitHub は 100 MB を超えると プッシュ を断る）
     if (GetFileAttributesExW(WinPath(repo + L"\\" + W(p0)).c_str(), GetFileExInfoStandard, &fa)) {
       unsigned long long sz = ((unsigned long long)fa.nFileSizeHigh << 32) | fa.nFileSizeLow;
-      if (sz >= 50ull * 1024 * 1024) out.push_back({p0, "/" + p0, "50 MB を超える大きなファイル（100 MB を超えると GitHub は Push を断ります）"});
+      if (sz >= 50ull * 1024 * 1024) out.push_back({p0, "/" + p0, "50 MB を超える大きなファイル（100 MB を超えると GitHub は プッシュ を断ります）"});
     }
   }
   return out;
@@ -2445,7 +2529,7 @@ static void FillCommitMenu(Ctl::MenuFlyout m, const std::string& hash) {
     bool pushed = !G.data.status.upstream.empty() && G.data.status.ahead == 0;
     m.Items().Append(MenuItem(L"直前のコミットを取り消す（変更は残す）…", [hc, pushed] {
       std::string body = "「" + hc.subject + "」のコミットだけを取り消して 変更はステージに戻します。ファイルの中身は そのままです。メッセージは コミット欄に戻します。";
-      if (pushed) body += std::string(1, 10) + std::string(1, 10) + "このコミットは すでに Push 済みです。取り消したあと もう一度 Push するには 強制 Push が必要になり ほかの人の履歴とずれます。";
+      if (pushed) body += std::string(1, 10) + std::string(1, 10) + "このコミットは すでに プッシュ 済みです。取り消したあと もう一度 プッシュ するには 強制 プッシュ が必要になり ほかの人の履歴とずれます。";
       Confirm("コミットを取り消す", body, "取り消す", [hc] {
         Cmd c = hc.parents.empty() ? Cmd{"update-ref", "-d", "HEAD"} : Cmd{"reset", "--soft", "HEAD~1"};
         std::string subj = hc.subject;
@@ -2765,7 +2849,7 @@ static void RebuildHistory() {
 
 // ---------------------------------------------------------------- リポジトリの切り替え
 static std::string g_cloningPath;  // クローン中のフォルダー（まだ中身がないので 読み込みや自動同期は しない）
-static bool g_startup = false;  // 起動の最初の切り替え。このあと全リポジトリの同期が走るので 開いた時の Fetch は省く
+static bool g_startup = false;  // 起動の最初の切り替え。このあと全リポジトリの同期が走るので 開いた時の フェッチ は省く
 static void SwitchTo(int i, bool load = true) {
   if (i < 0 || i >= (int)G.set.repos.size()) return;
   G.cur = i;
@@ -2985,7 +3069,7 @@ static void FillRepoMenu(M m) {
   if (!G.set.repos.empty()) m.Items().Append(Ctl::MenuFlyoutSeparator());
   m.Items().Append(MenuItem(L"フォルダーを開く…（Ctrl+O）", [] { std::string d = PickFolder(); if (!d.empty()) AddRepo(d); }, L""));
   m.Items().Append(MenuItem(L"リモートからクローン…", [] { StartClone(); }, L""));
-  if (G.set.repos.size() > 1) m.Items().Append(MenuItem(L"すべてのリポジトリを同期（Fetch と Pull）", [] { AutoSyncNow(); }, L""));
+  if (G.set.repos.size() > 1) m.Items().Append(MenuItem(L"すべてのリポジトリを同期（フェッチ と プル）", [] { AutoSyncNow(); }, L""));
   m.Items().Append(MenuItem(L"GitHub フォルダーを選んで まとめて追加…", [] { PickGitHubFolder(); }, L""));
   m.Items().Append(MenuItem(L"フォルダーを選んで 新しく作る（git init）…", [] { NewRepo(); }, L""));
   if (G.cur >= 0) {
@@ -3023,7 +3107,7 @@ static void TrashRepoAt(int i) {
   if (i < 0 || i >= (int)G.set.repos.size()) return;
   std::string path = G.set.repos[(size_t)i].path;
   Confirm("フォルダーごと ごみ箱へ移す",
-          "「" + path + "」を 中のファイルをすべて含めて ごみ箱へ移します。\n\n.git の中の履歴も消えます。まだ Push していないコミットは リモートにないので ごみ箱から戻さないかぎり失われます。",
+          "「" + path + "」を 中のファイルをすべて含めて ごみ箱へ移します。\n\n.git の中の履歴も消えます。まだ プッシュ していないコミットは リモートにないので ごみ箱から戻さないかぎり失われます。",
           "ごみ箱へ移す", [path] {
             auto ok = std::make_shared<bool>(false);
             Bg([=] {
@@ -3050,8 +3134,8 @@ static std::string LowerAscii(std::string s) {
   return s;
 }
 
-static std::map<std::string, std::pair<int, int>> g_repoCnt;      // リポジトリごとの {変更ファイル数, Pull できる数}（前回数えた値）
-static std::map<std::string, Ctl::StackPanel> g_repoBadges;       // いま出ている行の 丸（0 番目が変更数、1 番目が Pull 数）
+static std::map<std::string, std::pair<int, int>> g_repoCnt;      // リポジトリごとの {変更ファイル数, プル できる数}（前回数えた値）
+static std::map<std::string, Ctl::StackPanel> g_repoBadges;       // いま出ている行の 丸（0 番目が変更数、1 番目が プル 数）
 static void ApplyBadges(const Ctl::StackPanel& h, int chg, int pull) {
   auto b0 = h.Children().GetAt(0).as<Ctl::Border>();
   b0.Child().as<Ctl::TextBlock>().Text(std::to_wstring(chg));
@@ -3060,7 +3144,7 @@ static void ApplyBadges(const Ctl::StackPanel& h, int chg, int pull) {
   b1.Child().as<Ctl::StackPanel>().Children().GetAt(1).as<Ctl::TextBlock>().Text(std::to_wstring(pull));
   b1.Visibility(pull > 0 ? Visibility::Visible : Visibility::Collapsed);
 }
-// 一覧を開いたとき すべてのリポジトリの変更ファイル数と Pull できる数を 裏で数えて 丸を更新する（Pull 数は 前回の Fetch の結果から）
+// 一覧を開いたとき すべてのリポジトリの変更ファイル数と プル できる数を 裏で数えて 丸を更新する（プル 数は 前回の フェッチ の結果から）
 static void CountRepoChanges() {
   for (const auto& r : G.set.repos) {
     std::string path = r.path;
@@ -3150,7 +3234,7 @@ static void ShowRepoPanel() {
     auto nm = TB(W(kg::BaseName(path)), 14, i == G.cur);
     Ctl::Grid::SetColumn(nm, 1);
     sp.Children().Append(nm);
-    // 右端に 2 つの丸：黄色＝ローカルで変更のあるファイル数、青＝Pull できる数（数えるのは あとから）
+    // 右端に 2 つの丸：黄色＝ローカルで変更のあるファイル数、青＝プル できる数（数えるのは あとから）
     Ctl::StackPanel badges;
     badges.Orientation(Ctl::Orientation::Horizontal);
     badges.Spacing(6);
@@ -3179,7 +3263,7 @@ static void ShowRepoPanel() {
       inner.Orientation(Ctl::Orientation::Horizontal);
       inner.Spacing(3);
       inner.VerticalAlignment(VerticalAlignment::Center);
-      auto dl = Icon(L"", 10);  // 下向きの矢印（Pull）
+      auto dl = Icon(L"", 10);  // 下向きの矢印（プル）
       dl.Foreground(Argb(255, 255, 255, 255));
       inner.Children().Append(dl);
       auto pt = TB(L"", 12, true);
@@ -3187,7 +3271,7 @@ static void ShowRepoPanel() {
       inner.Children().Append(pt);
       pl.Child(inner);
       pl.Visibility(Visibility::Collapsed);
-      Ctl::ToolTipService::SetToolTip(pl, box_value(L"Pull できる新しいコミットの数（前回の Fetch の結果）"));
+      Ctl::ToolTipService::SetToolTip(pl, box_value(L"プル できる新しいコミットの数（前回の フェッチ の結果）"));
       badges.Children().Append(pl);
     }
     Ctl::Grid::SetColumn(badges, 2);
@@ -3456,17 +3540,17 @@ static fire_and_forget EncodingDialog() {
      });
 }
 
-// 「…」メニュー
+// 「スタッシュ」メニュー
 template <class M>
-static void FillMoreMenu(M m) {
+static void FillStashMenu(M m) {
   bool has = G.cur >= 0 && G.loaded;
-  m.Items().Append(MenuItem(L"更新して読み直す（F5）", [] { LoadCur(true); }, L""));
+  if (!has) { m.Items().Append(MenuItem(L"（リポジトリを開くと使えます）", [] {}, L"")); return; }
   m.Items().Append(MenuItem(L"変更をスタッシュにしまう…", [] {
     InputDialog(L"スタッシュにしまう", L"メモ（省略できます）", L"作業の途中", L"しまう", [](std::string n) { RunOp("スタッシュ", {{"stash", "push", "-u", "-m", n}}); });
   }, L""));
   if (has && !G.data.stashes.empty()) {
     Ctl::MenuFlyoutSubItem st;
-    st.Text(L"しまった変更（スタッシュ）");
+    st.Text(Tr(L"しまった変更（スタッシュ）"));
     st.Icon(Icon(L""));
     for (const auto& s : G.data.stashes) {
       Ctl::MenuFlyoutSubItem one;
@@ -3479,6 +3563,14 @@ static void FillMoreMenu(M m) {
     }
     m.Items().Append(st);
   }
+  if (G.data.stashes.empty()) { auto e = MenuItem(L"（しまった変更は ありません）", [] {}, L""); e.IsEnabled(false); m.Items().Append(e); }
+}
+
+// 「…」メニュー
+template <class M>
+static void FillMoreMenu(M m) {
+  bool has = G.cur >= 0 && G.loaded;
+  m.Items().Append(MenuItem(L"更新して読み直す（F5）", [] { LoadCur(true); }, L""));
   m.Items().Append(MenuItem(L"直前のコミットを取り消す（変更は残す）…", [] {
     Confirm("直前のコミットを取り消す", "最後のコミットを取り消して その変更をステージに戻します。ファイルの中身は変わりません。", "取り消す",
             [] { RunOp("コミットを取り消し", {{"reset", "--soft", "HEAD~1"}}); });
@@ -3528,18 +3620,25 @@ static void UpdateToolbar() {
   G.branchBtn.Content(TwoLine(L"\uE81E", L"ブランチ", has ? W(st.detached ? "(detached)" : st.branch) : L"—"));
   if (G.commitText) G.commitText.Text(has && !st.detached ? W(st.branch) + L" にコミット" : L"コミット");
   G.branchBtn.IsEnabled(has);
-  std::string big = "Fetch", sub = "リモートを確認します";
+  std::string big = "フェッチ", sub = "リモートを確認します";
   const wchar_t* glyph = L"";  // 同期
   std::string remote = RemoteName();
   int mode = 0;
   if (has) {
     bool published = !st.upstream.empty() && !st.gone;
-    if (!published && !G.data.remotes.empty() && !st.detached && !st.noCommits) { mode = 2; glyph = L""; big = "ブランチを公開（Push）"; sub = "このブランチは まだ " + remote + " にありません"; }
-    else if (st.behind > 0) { mode = 1; glyph = L""; big = "Pull  ↓" + std::to_string(st.behind); sub = st.ahead > 0 ? "手元にも まだ送っていない ↑" + std::to_string(st.ahead) + " 件があります" : remote + " に新しい変更があります"; }
-    else if (st.ahead > 0) { mode = 2; glyph = L""; big = "Push  ↑" + std::to_string(st.ahead); sub = "まだ送っていないコミットがあります"; }
-    else { big = "Fetch " + remote; sub = G.lastFetch ? "最終 Fetch：" + kgit::FormatRelTime(G.lastFetch) : std::string("まだ Fetch していません"); }
+    if (!published && !G.data.remotes.empty() && !st.detached && !st.noCommits) { mode = 2; glyph = L""; big = "ブランチを公開（プッシュ）"; sub = "このブランチは まだ " + remote + " にありません"; }
+    else if (st.behind > 0) { mode = 1; glyph = L""; big = "プル  ↓" + std::to_string(st.behind); sub = st.ahead > 0 ? "手元にも まだ送っていない ↑" + std::to_string(st.ahead) + " 件があります" : remote + " に新しい変更があります"; }
+    else if (st.ahead > 0) { mode = 2; glyph = L""; big = "プッシュ  ↑" + std::to_string(st.ahead); sub = "まだ送っていないコミットがあります"; }
+    else { big = "フェッチ " + remote; sub = G.lastFetch ? "最終 フェッチ：" + kgit::FormatRelTime(G.lastFetch) : std::string("まだ フェッチ していません"); }
   }
   G.syncMode = mode;
+  {  // 押す必要があるとき（プル・プッシュ）だけ 色を塗る。フェッチは ふつうのボタン
+    static int lastStyleMode = -1;
+    if (lastStyleMode != (mode == 0 ? 0 : 1)) {
+      lastStyleMode = mode == 0 ? 0 : 1;
+      if (auto sty = ResStyle(mode == 0 ? L"DefaultButtonStyle" : L"AccentButtonStyle")) G.syncBtn.Style(sty);
+    }
+  }
   G.syncIcon.Glyph(glyph);
   G.syncMain.Text(H(big));
   G.syncSub.Text(H(sub));
@@ -3831,7 +3930,7 @@ static void StartClone() {
 }
 
 static Ctl::MenuBar g_menuBar{nullptr};
-static Ctl::MenuBarItem g_mFile{nullptr}, g_mRepo{nullptr}, g_mBranch{nullptr}, g_mView{nullptr}, g_mTools{nullptr}, g_mLogin{nullptr}, g_mHelp{nullptr};
+static Ctl::MenuBarItem g_mFile{nullptr}, g_mRepo{nullptr}, g_mBranch{nullptr}, g_mStash{nullptr}, g_mView{nullptr}, g_mTools{nullptr}, g_mLogin{nullptr}, g_mHelp{nullptr};
 // 「ログイン」は項目を持たない。押すと、サインインしていなければすぐサインインを始め、
 // サインイン中なら、そのときだけメニューを作って開く
 static void OnLoginClick() {
@@ -3874,15 +3973,17 @@ static void RebuildMenuBar() {
   g_mFile.Items().Append(MenuItem(L"終了", [] { G.window.Close(); }, L""));
   ClearMenu(g_mRepo);
   if (has) {
-    g_mRepo.Items().Append(MenuItem(L"Fetch", [] { DoFetch(); }, L""));
-    g_mRepo.Items().Append(MenuItem(L"Pull", [] { DoPull(); }, L""));
-    g_mRepo.Items().Append(MenuItem(L"Push", [] { DoPush(); }, L""));
+    g_mRepo.Items().Append(MenuItem(L"フェッチ", [] { DoFetch(); }, L""));
+    g_mRepo.Items().Append(MenuItem(L"プル", [] { DoPull(); }, L""));
+    g_mRepo.Items().Append(MenuItem(L"プッシュ", [] { DoPush(); }, L""));
     g_mRepo.Items().Append(Ctl::MenuFlyoutSeparator());
   }
   FillMoreMenu(g_mRepo);
   ClearMenu(g_mBranch);
   if (has) FillBranchMenu(g_mBranch);
   else g_mBranch.Items().Append(MenuItem(L"（リポジトリを開くと使えます）", [] {}, L""));
+  ClearMenu(g_mStash);
+  FillStashMenu(g_mStash);
   ClearMenu(g_mView);
   {
     Ctl::ToggleMenuFlyoutItem t;
@@ -3928,7 +4029,7 @@ static void RebuildMenuBar() {
     g_mTools.Items().Append(MenuItem(L"（リポジトリを開くと使えます）", [] {}, L""));
   }
   if (!g_ghLoaded) { g_ghLoaded = true; gh::LoadToken(g_ghLogin, g_ghToken); }
-  g_mLogin.Title(g_ghToken.empty() ? L"ログイン" : W(g_ghLogin));  // サインイン中は、ユーザー名を出す
+  g_mLogin.Title(g_ghToken.empty() ? Tr(L"GitHub にログイン") : L"GitHub: " + W(g_ghLogin));  // サインイン中は、ユーザー名を出す
   ClearMenu(g_mHelp);
   g_mHelp.Items().Append(MenuItem(L"実行した git のログ", [] { ShowLog(); }, L""));
 }
@@ -4073,7 +4174,7 @@ static void Refresh() {
   G.stageAll.IsEnabled(G.loaded && !fs.empty());
   G.commitBtn.IsEnabled(G.loaded && (!fs.empty() || G.amend.IsChecked().Value()));
   G.commitPushBtn.IsEnabled(G.commitBtn.IsEnabled() && !G.data.remotes.empty());
-  {  // main 以外のブランチにいるときだけ「main にマージ」を出す（変更がなく Push 済みのものを取り込むだけでも押せる）
+  {  // main 以外のブランチにいるときだけ「main にマージ」を出す（変更がなく プッシュ 済みのものを取り込むだけでも押せる）
     bool onOther = G.loaded && !G.data.status.detached && !G.data.status.branch.empty() && G.data.status.branch != DefaultBranchName();
     G.commitMergeBtn.Visibility(onOther ? Visibility::Visible : Visibility::Collapsed);
     G.commitMergeBtn.IsEnabled(onOther && !G.data.remotes.empty() && !G.data.status.InTrouble());
@@ -4120,7 +4221,7 @@ static void Toast(Ctl::InfoBarSeverity sev, const std::string& title, const std:
   while (G.toasts.Children().Size() > 5) G.toasts.Children().RemoveAt(0);
 }
 
-// ---------------------------------------------------------------- 通知センター（だれかの Push を ためておく）
+// ---------------------------------------------------------------- 通知センター（だれかの プッシュ を ためておく）
 struct Note {
   long long time = 0;
   std::string repoPath, tip, text;  // tip: 通知した時点の 相手側の先頭コミット（同じ内容を 2 回 通知しない）
@@ -4217,7 +4318,7 @@ static void ShowNotes() {
   auto build = std::make_shared<std::function<void()>>();
   *build = [f, list, build] {
     list.Children().Clear();
-    if (g_notes.empty()) { list.Children().Append(TB(L"通知はありません。だれかが Push すると ここにたまります", 12, false, 0.6)); return; }
+    if (g_notes.empty()) { list.Children().Append(TB(L"通知はありません。だれかが プッシュ すると ここにたまります", 12, false, 0.6)); return; }
     for (size_t i = 0; i < g_notes.size(); ++i) {
       const Note& n = g_notes[i];
       Ctl::Button b;
@@ -4274,7 +4375,7 @@ static void ShowNotes() {
   f.ShowAt(g_bell, o);
 }
 
-// ---------------------------------------------------------------- 自動 Fetch / Pull
+// ---------------------------------------------------------------- 自動 フェッチ / プル
 static void ResetAutoTimer() {
   G.nextAuto = G.set.autoMinutes > 0 ? GetTickCount64() + (ULONGLONG)G.set.autoMinutes * 60000ULL : 0;
 }
@@ -4301,7 +4402,7 @@ static void AutoSyncNow() {
   auto doneCnt = std::make_shared<std::atomic<int>>(0);
   auto next = std::make_shared<std::atomic<size_t>>(0);
   auto dq = G.dq;
-  SetStatus("自動同期：0 / " + std::to_string(total));
+  SetStatus("自動同期：" + std::to_string(total) + " 件のリポジトリを 確認しています（0 / " + std::to_string(total) + "）");
   Bg([=] {
        auto worker = [=] {
          for (;;) {
@@ -4309,7 +4410,7 @@ static void AutoSyncNow() {
            if (i >= paths.size()) break;
            (*res)[i] = kg::SyncRepo(paths[i], 1, pull);  // 各スロットに 自分だけが書くので 排他は要らない
            int n = ++*doneCnt;
-           dq.TryEnqueue([n, total, gen] { if (gen == G.gen || true) SetStatus("自動同期：" + std::to_string(n) + " / " + std::to_string(total)); });
+           dq.TryEnqueue([n, total, gen] { if (gen == G.gen || true) SetStatus("自動同期：" + std::to_string(total) + " 件を 確認しています（" + std::to_string(n) + " / " + std::to_string(total) + "）"); });
          }
        };
        std::vector<std::thread> th;
@@ -4330,7 +4431,7 @@ static void AutoSyncNow() {
        std::string failSig;
        for (const auto& o : *res) {
          if (o.failed) failSig += o.path + "|";
-         else if (o.updated) {  // 通知は Pull で取り込んだものだけ（「Fetch だけにしました」などは出さない）
+         else if (o.updated) {  // 通知は プル で取り込んだものだけ（「フェッチ だけにしました」などは出さない）
            if (G.set.notify) Toast(Ctl::InfoBarSeverity::Success, kg::BaseName(o.path), o.line, o.path);
            std::string txt = o.line.rfind(kg::BaseName(o.path) + ": ", 0) == 0 ? o.line.substr(kg::BaseName(o.path).size() + 2) : o.line;
            if (!o.commits.empty()) txt += "\n" + o.commits;
@@ -4403,7 +4504,8 @@ static fire_and_forget ShowSettings() {
   p.Spacing(18);
   p.Width(490);
   // 1 行：左に「題と説明」、右に「操作する部品」
-  auto settingRow = [](const wchar_t* title, const wchar_t* desc, UIElement ctl) {
+  auto settingRow = [](const wchar_t* title0, const wchar_t* desc0, UIElement ctl) {
+    std::wstring title = Tr(title0), desc = Tr(desc0);
     Ctl::Grid g;
     g.Padding(ThicknessHelper::FromLengths(16, 12, 16, 12));
     g.ColumnSpacing(16);
@@ -4413,7 +4515,7 @@ static fire_and_forget ShowSettings() {
     t.Spacing(2);
     t.VerticalAlignment(VerticalAlignment::Center);
     t.Children().Append(TB(title, 14));
-    if (desc && *desc) {
+    if (!desc.empty()) {
       auto s = TB(desc, 12, false, 0.6);
       s.TextWrapping(TextWrapping::Wrap);
       s.TextTrimming(TextTrimming::None);
@@ -4483,13 +4585,14 @@ static fire_and_forget ShowSettings() {
   auto accent = combo({kAccents[0].name, kAccents[1].name, kAccents[2].name, kAccents[3].name, kAccents[4].name, kAccents[5].name, kAccents[6].name,
                        kAccents[7].name, kAccents[8].name, kAccents[9].name, kAccents[10].name, kAccents[11].name, kAccents[12].name}, G.set.accent);
   auto backdrop = combo({L"Mica（既定）", L"Mica Alt（濃い）", L"アクリル（すりガラス）", L"なし（単色）"}, G.set.backdrop);
-  section(L"外観", {settingRow(L"テーマ", L"", theme), settingRow(L"アクセントカラー", L"ボタンや選択の色です", accent),
+  auto lang = combo({L"日本語", L"English"}, G.set.lang);
+  section(L"外観", {settingRow(L"言語", L"表示の言語です（変えたら 再起動すると 全体に反映されます）", lang), settingRow(L"テーマ", L"", theme), settingRow(L"アクセントカラー", L"ボタンや選択の色です", accent),
                     settingRow(L"背景の素材", L"ウィンドウの背景の質感です", backdrop)});
   section(L"自動の同期", {
-    settingRow(L"自動 Fetch の間隔", L"アプリを開いている間 リモートの新しい変更を確かめます", interval),
-    settingRow(L"自動で Pull する", L"手元に変更がなく 早送りできるときだけ 取り込みます", autoPull),
-    settingRow(L"リポジトリを開いたとき Fetch する", L"", fetchOpen),
-    settingRow(L"Windows の起動時にも 同期する", L"バックグラウンドで Fetch と Pull をします", startup)});
+    settingRow(L"自動 フェッチ の間隔", L"アプリを開いている間 リモートの新しい変更を確かめます", interval),
+    settingRow(L"自動で プル する", L"手元に変更がなく 早送りできるときだけ 取り込みます", autoPull),
+    settingRow(L"リポジトリを開いたとき フェッチ する", L"", fetchOpen),
+    settingRow(L"Windows の起動時にも 同期する", L"バックグラウンドで フェッチ と プル をします", startup)});
   // 同期するリポジトリ
   std::vector<Ctl::CheckBox> checks;
   {
@@ -4520,11 +4623,11 @@ static fire_and_forget ShowSettings() {
     g.Children().Append(box);
     section(L"同期するリポジトリ", {g});
   }
-  section(L"コミットと Pull", {
+  section(L"コミットと プル", {
     settingRow(L"ステージが空のとき すべてを対象にする", L"チェックがひとつもなくても コミットを押せば 変更すべてを入れます", stageAll),
-    settingRow(L"手動の Pull のしかた", L"", pullMode)});
+    settingRow(L"手動の プル のしかた", L"", pullMode)});
   section(L"表示", {settingRow(L"コミットした人のアイコン", L"メールアドレスから GitHub / Gravatar へ問い合わせて 取ってきます", avatars)});
-  section(L"通知", {settingRow(L"だれかの Push を ためる", L"ツールバーのベルに 未読の数を出します", notify)});
+  section(L"通知", {settingRow(L"だれかの プッシュ を ためる", L"ツールバーのベルに 未読の数を出します", notify)});
   {
     Ctl::Button chg;
     chg.Content(box_value(L"変更…"));
@@ -4562,6 +4665,7 @@ static fire_and_forget ShowSettings() {
     co_return;
   }
   G.set.theme = theme.SelectedIndex();
+  G.set.lang = std::max(0, lang.SelectedIndex());
   G.set.accent = std::max(0, accent.SelectedIndex());
   G.set.backdrop = std::max(0, backdrop.SelectedIndex());
   G.set.autoMinutes = kMin[std::clamp(interval.SelectedIndex(), 0, 7)];
@@ -5145,15 +5249,15 @@ static Ctl::Grid BuildUi() {
   Ctl::Grid::SetColumn(G.branchBtn, 1);
   bar.Children().Append(G.branchBtn);
   G.syncBtn = Ctl::Button();
-  if (auto s = ResStyle(L"AccentButtonStyle")) G.syncBtn.Style(s);
+  if (auto s = ResStyle(L"DefaultButtonStyle")) G.syncBtn.Style(s);
   Ctl::StackPanel sc;
   sc.Orientation(Ctl::Orientation::Horizontal);
   sc.Spacing(10);
   G.syncIcon = Icon(L"", 18);
   sc.Children().Append(G.syncIcon);
   Ctl::StackPanel st2;
-  G.syncMain = TB(L"Fetch", 14, true);
-  G.syncSub = TB(L"リモートを確認します", 11, false, 0.8);
+  G.syncMain = TB(L"フェッチ", 14, true);
+  G.syncSub = TB(L"リモートを確認します", 12, false, 0.8);
   st2.Children().Append(G.syncMain);
   st2.Children().Append(G.syncSub);
   sc.Children().Append(st2);
@@ -5184,7 +5288,7 @@ static Ctl::Grid BuildUi() {
     G.toMainBtn.Content(st4);
   }
   G.toMainBtn.Visibility(Visibility::Collapsed);
-  Ctl::ToolTipService::SetToolTip(G.toMainBtn, box_value(L"このブランチを Push して main へ merge し main も Push します（コミット済みの分）"));
+  Ctl::ToolTipService::SetToolTip(G.toMainBtn, box_value(L"このブランチを プッシュ して main へ merge し main も プッシュ します（コミット済みの分）"));
   G.toMainBtn.Click([](auto&&, auto&&) { DoMergeToMain(); });
   Ctl::StackPanel syncRow;
   syncRow.Orientation(Ctl::Orientation::Horizontal);
@@ -5209,13 +5313,14 @@ static Ctl::Grid BuildUi() {
   G.moreBtn.IsEnabled(false);
   Ctl::ToolTipService::SetToolTip(G.moreBtn, box_value(L"そのほかの操作（スタッシュ Web で開く ログなど）"));
   Ctl::Grid::SetColumn(G.moreBtn, 4);
+  G.moreBtn.Visibility(Visibility::Collapsed);  // 中身は メニューバーへ移した
   bar.Children().Append(G.moreBtn);
   // 通知（ベル）：未読の数を 赤い丸で出す
   {
     g_bell = Ctl::Grid();
     Ctl::Button bellBtn;
     bellBtn.Content(Icon(L""));
-    Ctl::ToolTipService::SetToolTip(bellBtn, box_value(L"通知（だれかの Push など）"));
+    Ctl::ToolTipService::SetToolTip(bellBtn, box_value(L"通知（だれかの プッシュ など）"));
     bellBtn.Click([](auto&&, auto&&) { ShowNotes(); });
     g_bell.Children().Append(bellBtn);
     g_bellBadge = Ctl::Border();
@@ -5333,15 +5438,20 @@ static Ctl::Grid BuildUi() {
   cp.Spacing(6);
   cp.Padding(ThicknessHelper::FromLengths(0, 8, 0, 8));
   G.summary = Ctl::TextBox();
-  G.summary.PlaceholderText(L"コミット タイトル");
+  G.summary.PlaceholderText(Tr(L"コミット タイトル"));
   G.body = Ctl::TextBox();
-  G.body.PlaceholderText(L"説明");
+  G.body.PlaceholderText(Tr(L"説明"));
   G.body.AcceptsReturn(true);
   G.body.TextWrapping(TextWrapping::Wrap);
-  G.body.MinHeight(64);
-  G.body.MaxHeight(140);
+  G.body.MinHeight(88);
+  G.body.MaxHeight(200);
+  for (auto tb : {G.summary, G.body}) {
+    tb.BorderBrush(Argb(110, 128, 128, 128));
+    tb.BorderThickness(ThicknessHelper::FromUniformLength(1));
+    tb.CornerRadius(CornerRadiusHelper::FromUniformRadius(6));
+  }
   G.amend = Ctl::CheckBox();
-  G.amend.Content(box_value(L"直前のコミットを修正する（amend）"));
+  G.amend.Content(box_value(Tr(L"直前のコミットを修正する（amend）")));
   G.amend.Click([](auto&&, auto&&) { Refresh(); });
   Ctl::Grid btns;
   btns.ColumnSpacing(8);
@@ -5364,18 +5474,18 @@ static Ctl::Grid BuildUi() {
   Ctl::ToolTipService::SetToolTip(G.commitBtn, box_value(L"Ctrl+Enter"));
   G.commitBtn.Click([](auto&&, auto&&) { DoCommit(false); });
   G.commitPushBtn = Ctl::Button();
-  G.commitPushBtn.Content(IconText(L"", L"コミットして Push"));
+  G.commitPushBtn.Content(IconText(L"", L"コミットして プッシュ"));
   G.commitPushBtn.HorizontalAlignment(HorizontalAlignment::Stretch);
   G.commitPushBtn.IsEnabled(false);
   G.commitPushBtn.Click([](auto&&, auto&&) { g_mergeMode = false; DoCommit(true); });
   G.commitMergeBtn = Ctl::Button();
   G.commitMergeBtn.Content(IconText(L"\uE8AB", L"main にマージ"));
   G.commitMergeBtn.Visibility(Visibility::Collapsed);
-  Ctl::ToolTipService::SetToolTip(G.commitMergeBtn, box_value(L"コミットして Push したあと このブランチを main に取り込み main も Push します（競合したときは 解決の案内が出ます）"));
+  Ctl::ToolTipService::SetToolTip(G.commitMergeBtn, box_value(L"コミットして プッシュ したあと このブランチを main に取り込み main も プッシュ します（競合したときは 解決の案内が出ます）"));
   G.commitMergeBtn.Click([](auto&&, auto&&) {
     std::string br = G.data.status.branch, tg = DefaultBranchName();
-    Confirm("コミットして Push して " + tg + " にマージ",
-            "1. 変更をコミットして「" + br + "」を Push します。" + std::string(1, 10) + "2. " + tg + " を最新にして「" + br + "」を取り込みます。" + std::string(1, 10) + "3. " + tg + " を Push して「" + br + "」へ戻ります。" + std::string(1, 10) + std::string(1, 10) + "競合したときは 途中で止まって 解決のしかたを案内します。",
+    Confirm("コミットして プッシュ して " + tg + " にマージ",
+            "1. 変更をコミットして「" + br + "」を プッシュ します。" + std::string(1, 10) + "2. " + tg + " を最新にして「" + br + "」を取り込みます。" + std::string(1, 10) + "3. " + tg + " を プッシュ して「" + br + "」へ戻ります。" + std::string(1, 10) + std::string(1, 10) + "競合したときは 途中で止まって 解決のしかたを案内します。",
             "実行する", [] { g_mergeMode = true; DoCommit(true); });
   });
   Ctl::Grid::SetColumn(G.commitBtn, 0);
@@ -5391,13 +5501,13 @@ static Ctl::Grid BuildUi() {
   AddCol(amendRow, GridLengthHelper::Auto());
   Ctl::Grid::SetColumn(G.amend, 0);
   amendRow.Children().Append(G.amend);
-  G.counter = TB(L"0 / 72", 12, false, 0.5);
+  G.counter = TB(L"0 / 72", 12, false, 0.65);
   Ctl::Grid::SetColumn(G.counter, 1);
   amendRow.Children().Append(G.counter);
   G.summary.TextChanged([](auto&&, auto&&) {
     int n = (int)std::wstring(G.summary.Text()).size();
     G.counter.Text(std::to_wstring(n) + L" / 72");
-    G.counter.Opacity(n > 72 ? 1.0 : 0.5);
+    G.counter.Opacity(n > 72 ? 1.0 : 0.65);
     if (n > 72) G.counter.Foreground(Argb(255, 232, 160, 40));
     else G.counter.ClearValue(Ctl::TextBlock::ForegroundProperty());
   });
@@ -5623,7 +5733,7 @@ static Ctl::Grid BuildUi() {
   root.Children().Append(G.toasts);
 
   // ---- 状態バー
-  G.status = TB(L"", 12, false, 0.7);
+  G.status = TB(L"", 13, false, 0.8);
   G.status.Margin(ThicknessHelper::FromLengths(16, 6, 16, 8));
   Ctl::Grid::SetRow(G.status, 2);
   root.Children().Append(G.status);
@@ -5646,10 +5756,11 @@ static Ctl::Grid BuildUi() {
   root.Drop([](auto&&, DragEventArgs const& e) { OnDrop(e); });
   // 一番上に、メニューバーを置く
   g_menuBar = Ctl::MenuBar();
-  auto mk = [&](const wchar_t* t) { Ctl::MenuBarItem it; it.Title(t); g_menuBar.Items().Append(it); return it; };
+  auto mk = [&](const wchar_t* t) { Ctl::MenuBarItem it; it.Title(Tr(t)); g_menuBar.Items().Append(it); return it; };
   g_mFile = mk(L"ファイル");
   g_mRepo = mk(L"リポジトリ");
   g_mBranch = mk(L"ブランチ");
+  g_mStash = mk(L"スタッシュ");
   g_mView = mk(L"表示");
   g_mTools = mk(L"ツール");
   g_mLogin = mk(L"ログイン");
@@ -5673,6 +5784,7 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
     g_trace.Mark("OnLaunched");
     Resources().MergedDictionaries().Append(Ctl::XamlControlsResources());
     G.dq = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
+    g_lang = G.set.lang;
 
     G.window = Window();
     G.window.Title(L"KGit");

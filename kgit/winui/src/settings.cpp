@@ -44,6 +44,7 @@ void LoadSettings(Settings& s) {
     else if (k == "recent") { if (s.recent.size() < 500) s.recent.push_back(v); }
     else if (k == "cloneDir") s.cloneDir = v;
     else if (k == "theme") s.theme = std::clamp(atoi(v.c_str()), 0, 2);
+    else if (k == "lang") s.lang = std::clamp(atoi(v.c_str()), 0, 1);
     else if (k == "accent") s.accent = std::clamp(atoi(v.c_str()), 0, 12);
     else if (k == "backdrop") s.backdrop = std::clamp(atoi(v.c_str()), 0, 3);
     else if (k == "fetchOnOpen") s.fetchOnOpen = v == "1";
@@ -75,6 +76,7 @@ void SaveSettings(const Settings& s) {
   for (const auto& r : s.recent) f << "recent=" << r << "\n";
   f << "active=" << s.active << "\n";
   f << "theme=" << s.theme << "\n";
+  f << "lang=" << s.lang << "\n";
   f << "accent=" << s.accent << "\n";
   f << "backdrop=" << s.backdrop << "\n";
   f << "fetchOnOpen="<< (s.fetchOnOpen ? 1 : 0) << "\n";

@@ -15,6 +15,7 @@ struct Settings {
   int active = 0;
   std::vector<std::string> recent;  // 最近開いたリポジトリ（新しい順）
   std::string cloneDir;             // クローンの既定の置き場所（空なら Documents\GitHub）
+  int lang = 0;             // 表示の言語 0 日本語、1 English
   int accent = 0;           // アクセントカラー 0 システム、1〜 色の見本
   int backdrop = 0;         // 背景の素材 0 Mica、1 Mica Alt、2 アクリル、3 なし
   int theme = 0;            // 0 システムに合わせる、1 ライト、2 ダーク
