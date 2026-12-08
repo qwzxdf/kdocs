@@ -2321,12 +2321,13 @@ static void DiscardMany(const std::vector<FileChange>& fs) {
   for (const auto& x : fs) (x.untracked() ? fresh : tracked).push_back(x.path);
   std::string body = std::to_string(fs.size()) + " 件の変更を捨てます。";
   if (!fresh.empty()) body += "\n新しいファイル " + std::to_string(fresh.size()) + " 件は 消えます。";
-  body += "\n元に戻せません。";
+  body += "\n捨てた変更は スタッシュ（メニューの「スタッシュ」）に残るので あとから戻せます。";
   Confirm("選んだ変更を破棄", body, "すべて破棄する", [tracked, fresh] {
-    std::vector<std::vector<std::string>> ops;
-    if (!tracked.empty()) { std::vector<std::string> a = {"restore", "--source=HEAD", "--staged", "--worktree", "--"}; a.insert(a.end(), tracked.begin(), tracked.end()); ops.push_back(a); }
-    if (!fresh.empty()) { std::vector<std::string> a = {"clean", "-f", "-d", "--"}; a.insert(a.end(), fresh.begin(), fresh.end()); ops.push_back(a); }
-    RunOp("変更を破棄", ops);
+    // スタッシュに しまうと 作業フォルダーから消える ＝ 破棄と同じ。しかも スタッシュ から戻せる
+    std::vector<std::string> a = {"stash", "push", "--include-untracked", "-m", "破棄した変更（KGit の自動バックアップ）", "--"};
+    a.insert(a.end(), tracked.begin(), tracked.end());
+    a.insert(a.end(), fresh.begin(), fresh.end());
+    RunOp("変更を破棄", {a});
   });
 }
 
@@ -2355,9 +2356,12 @@ static void FillChangeMenu(Ctl::MenuFlyout m, const FileChange& f, int row = -1)
     m.Items().Append(Ctl::MenuFlyoutSeparator());
   }
   m.Items().Append(MenuItem(untr ? L"ファイルを消す…" : L"変更を破棄…", [f] {
-    if (f.untracked()) Confirm("新しいファイルを消す", "「" + f.path + "」を消します。元に戻せません。", "消す", [f] { RunOp("ファイルを消す", {{"clean", "-f", "-d", "--", f.path}}); });
-    else Confirm("変更を破棄", "「" + f.path + "」の変更を捨てて 最後のコミットの状態に戻します。元に戻せません。", "破棄する",
+    const std::string keep = "\n捨てた変更は スタッシュ（メニューの「スタッシュ」）に残るので あとから戻せます。";
+    Cmd bk = {"stash", "push", "--include-untracked", "-m", "破棄した変更（KGit の自動バックアップ）", "--", f.path};
+    if (f.untracked()) Confirm("新しいファイルを消す", "「" + f.path + "」を消します。" + keep, "消す", [bk] { RunOp("ファイルを消す", {bk}); });
+    else if (f.conflicted) Confirm("変更を破棄", "「" + f.path + "」の変更を捨てて 最後のコミットの状態に戻します。競合中のファイルは 元に戻せません。", "破棄する",
                  [f] { RunOp("変更を破棄", {{"restore", "--source=HEAD", "--staged", "--worktree", "--", f.path}}); });
+    else Confirm("変更を破棄", "「" + f.path + "」の変更を捨てて 最後のコミットの状態に戻します。" + keep, "破棄する", [bk] { RunOp("変更を破棄", {bk}); });
   }, L""));
   if (!f.path.empty() && f.path.back() != '/') {
     m.Items().Append(MenuItem(KindOf(f.path) == Kind::Audio ? L"再生する（ダブルクリック）" : L"開く（ダブルクリック）", [f] { OpenChangedFile(f.path, ""); }, L""));
@@ -2528,15 +2532,19 @@ static void FillCommitMenu(Ctl::MenuFlyout m, const std::string& hash) {
   if (!G.data.commits.empty() && G.data.commits[0].hash == hash && !G.data.status.detached) {  // いちばん新しいコミットだけ「取り消し」を出す
     const kgit::Commit hc = G.data.commits[0];
     bool pushed = !G.data.status.upstream.empty() && G.data.status.ahead == 0;
-    m.Items().Append(MenuItem(L"直前のコミットを取り消す（変更は残す）…", [hc, pushed] {
-      std::string body = "「" + hc.subject + "」のコミットだけを取り消して 変更はステージに戻します。ファイルの中身は そのままです。メッセージは コミット欄に戻します。";
-      if (pushed) body += std::string(1, 10) + std::string(1, 10) + "このコミットは すでに プッシュ 済みです。取り消したあと もう一度 プッシュ するには 強制 プッシュ が必要になり ほかの人の履歴とずれます。";
-      Confirm("コミットを取り消す", body, "取り消す", [hc] {
-        Cmd c = hc.parents.empty() ? Cmd{"update-ref", "-d", "HEAD"} : Cmd{"reset", "--soft", "HEAD~1"};
-        std::string subj = hc.subject;
-        RunOp("コミットを取り消す", {c}, true, [subj] { G.summary.Text(W(subj)); });
-      });
-    }, L""));
+    if (pushed) {
+      // プッシュ済みを reset で消すと 手元だけ 1 つ遅れて「プル ↓1」が出てしまう。履歴を書き換えない リバートで取り消す
+      m.Items().Append(MenuItem(L"このコミットを取り消す（打ち消すコミットを作る）", [hash] { RunOp("リバート", {{"revert", "--no-edit", hash}}); }, L""));
+    } else {
+      m.Items().Append(MenuItem(L"直前のコミットを取り消す（変更は残す）…", [hc] {
+        std::string body = "「" + hc.subject + "」のコミットだけを取り消して 変更はステージに戻します。ファイルの中身は そのままです。メッセージは コミット欄に戻します。";
+        Confirm("コミットを取り消す", body, "取り消す", [hc] {
+          Cmd c = hc.parents.empty() ? Cmd{"update-ref", "-d", "HEAD"} : Cmd{"reset", "--soft", "HEAD~1"};
+          std::string subj = hc.subject;
+          RunOp("コミットを取り消す", {c}, true, [subj] { G.summary.Text(W(subj)); });
+        });
+      }, L""));
+    }
     m.Items().Append(Ctl::MenuFlyoutSeparator());
   }
   m.Items().Append(MenuItem(L"ハッシュをコピー", [hash] { CopyText(hash); }, L""));
@@ -3572,8 +3580,10 @@ template <class M>
 static void FillMoreMenu(M m) {
   bool has = G.cur >= 0 && G.loaded;
   m.Items().Append(MenuItem(L"更新して読み直す（F5）", [] { LoadCur(true); }, L""));
-  m.Items().Append(MenuItem(L"直前のコミットを取り消す（変更は残す）…", [] {
-    Confirm("直前のコミットを取り消す", "最後のコミットを取り消して その変更をステージに戻します。ファイルの中身は変わりません。", "取り消す",
+  bool pushedUndo = has && !G.data.status.upstream.empty() && G.data.status.ahead == 0;  // プッシュ済みを reset すると「プル ↓1」が出るので リバートにする
+  m.Items().Append(MenuItem(pushedUndo ? L"直前のコミットを取り消す（打ち消すコミットを作る）…" : L"直前のコミットを取り消す（変更は残す）…", [pushedUndo] {
+    if (pushedUndo) { Confirm("直前のコミットを取り消す", "最後のコミットは プッシュ 済みなので 履歴は消さず 打ち消すコミットを 1 つ足します。あとで プッシュ してください。", "取り消す", [] { RunOp("リバート", {{"revert", "--no-edit", "HEAD"}}); }); return; }
+    Confirm("直前のコミットを取り消す","最後のコミットを取り消して その変更をステージに戻します。ファイルの中身は変わりません。", "取り消す",
             [] { RunOp("コミットを取り消し", {{"reset", "--soft", "HEAD~1"}}); });
   }, L""));
   m.Items().Append(Ctl::MenuFlyoutSeparator());
