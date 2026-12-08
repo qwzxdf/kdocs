@@ -81,6 +81,7 @@ namespace KChildAttach
         private async Task Loop(CancellationToken ct)
         {
             var tracked = new Dictionary<int, long>();   // 見つけた子孫(とデバッグ中のプロセス) → 作成時刻
+            var dead = new Dictionary<int, DeadParent>();   // 終了した親 → 作成時刻と、終了に気づいた時刻
             var sw = Stopwatch.StartNew();
             long lastSeed = long.MinValue;
             var st = new Settings();
@@ -106,7 +107,7 @@ namespace KChildAttach
                         }
                     }
 
-                    if (st.Enabled && tracked.Count > 0) await ScanAsync(tracked, st);
+                    if (st.Enabled && tracked.Count > 0) await ScanAsync(tracked, dead, st);
                 }
                 catch (OperationCanceledException) { break; }
                 catch (Exception ex) { _pkg.Log("エラー: " + ex.Message); }
@@ -116,11 +117,26 @@ namespace KChildAttach
             }
         }
 
-        private async Task ScanAsync(Dictionary<int, long> tracked, Settings st)
+        /// <summary>終了した親。「cmd /c start x.exe」のように、親がすぐ終わる起動でも、孫を見失わないために少しのあいだ覚えておく。</summary>
+        private struct DeadParent
+        {
+            public long Created;     // 親の作成時刻(FILETIME)
+            public long DiedAt;      // 終了に気づいた時刻(FILETIME)。これより後に作られたものは、この親の子ではない
+        }
+
+        private const long DeadKeepTicks = 10L * 10000000;   // 10 秒(FILETIME は 100ns 単位)
+
+        private async Task ScanAsync(Dictionary<int, long> tracked, Dictionary<int, DeadParent> dead, Settings st)
         {
             var snap = Native.Snapshot();
             var alive = new HashSet<int>(snap.Select(e => e.Pid));
-            foreach (int pid in tracked.Keys.Where(p => !alive.Contains(p)).ToList()) tracked.Remove(pid);
+            long now = DateTime.UtcNow.ToFileTimeUtc();
+            foreach (int pid in tracked.Keys.Where(p => !alive.Contains(p)).ToList())
+            {
+                dead[pid] = new DeadParent { Created = tracked[pid], DiedAt = now };
+                tracked.Remove(pid);
+            }
+            foreach (int pid in dead.Where(kv => now - kv.Value.DiedAt > DeadKeepTicks).Select(kv => kv.Key).ToList()) dead.Remove(pid);
 
             // 子の子も、同じ一覧から見つける(親が先に見つかると、同じ周回で子も拾える)
             var found = new List<Native.Entry>();
@@ -130,10 +146,20 @@ namespace KChildAttach
                 changed = false;
                 foreach (var e in snap)
                 {
+                    if (e.Pid == e.ParentPid || tracked.ContainsKey(e.Pid)) continue;
                     long parentTime;
-                    if (e.Pid == e.ParentPid || tracked.ContainsKey(e.Pid) || !tracked.TryGetValue(e.ParentPid, out parentTime)) continue;
+                    long diedAt = long.MaxValue;
+                    if (!tracked.TryGetValue(e.ParentPid, out parentTime))
+                    {
+                        // 親はもう終了している(親が先に終わる起動)。覚えている親の子なら、孫として拾う
+                        DeadParent d;
+                        if (!dead.TryGetValue(e.ParentPid, out d)) continue;
+                        parentTime = d.Created;
+                        diedAt = d.DiedAt;
+                    }
                     long time = Native.GetCreationTime(e.Pid);
                     if (time != 0 && parentTime != 0 && time < parentTime) continue;   // 親の PID が使い回されたもの
+                    if (time != 0 && time > diedAt) continue;                            // 親の終了後に、使い回された PID の別のプロセスが作ったもの
                     tracked[e.Pid] = time;
                     changed = true;
                     if (st.Matches(e.Name)) found.Add(e);
