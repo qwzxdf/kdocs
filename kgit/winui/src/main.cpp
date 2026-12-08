@@ -132,6 +132,7 @@ struct Globals {
   Ctl::FontIcon syncIcon{nullptr};
   Ctl::TextBlock status{nullptr};
   Ctl::ProgressRing busyRing{nullptr};
+  Ctl::ProgressBar busyBar{nullptr};
   Ctl::SelectorBar tabs{nullptr};
   Ctl::Grid changesPane{nullptr}, historyPane{nullptr};
   Ctl::Grid cfilesPane{nullptr};            // コミットの変更ファイル（GitHub Desktop の、真ん中の列）
@@ -185,6 +186,12 @@ static void Bg(std::function<void()> work, std::function<void()> done) {
 static std::string g_ghLogin, g_ghToken;  // GitHub のサインイン（トークンは DPAPI で暗号化して保存）
 static std::string CurPath() { return G.cur >= 0 && G.cur < (int)G.set.repos.size() ? G.set.repos[(size_t)G.cur].path : std::string(); }
 static std::wstring CurW() { return W(CurPath()); }
+
+// 処理中の表示：ボタンの下の細いバーと 右のリング
+static void SetBusyUI(bool on) {
+  if (G.busyRing) G.busyRing.IsActive(on);
+  if (G.busyBar) { G.busyBar.IsIndeterminate(on); G.busyBar.Visibility(on ? Visibility::Visible : Visibility::Collapsed); }
+}
 
 static void SetStatus(const std::string& t, bool err = false) {
   if (!G.status) return;
@@ -593,7 +600,7 @@ static std::function<void(const std::string&)> g_failHook;  // 次の RunOp が�
 static void RunOp(const std::string& label, std::vector<Cmd> cmds, bool full, std::function<void()> after) {
   if (G.cur < 0 || G.busy) return;
   G.busy = true;
-  G.busyRing.IsActive(true);
+  SetBusyUI(true);
   SetStatus(label + "…");
   int gen = G.gen, seq = ++G.seq;
   std::wstring path = CurW();
@@ -612,7 +619,7 @@ static void RunOp(const std::string& label, std::vector<Cmd> cmds, bool full, st
      },
      [=] {
        G.busy = false;
-       G.busyRing.IsActive(false);
+       SetBusyUI(false);
        for (auto& l : *logs) G.log.push_back(l);
        if (G.log.size() > 300) G.log.erase(G.log.begin(), G.log.begin() + 100);
        if (gen != G.gen) return;
@@ -1069,10 +1076,10 @@ static fire_and_forget ShowCommitGuard(std::vector<Susp> sus, bool andPush) {
   std::wstring repo = CurW();
   auto problems = std::make_shared<std::string>();
   auto untracked = std::make_shared<int>(0);
-  G.busyRing.IsActive(true);
+  SetBusyUI(true);
   Bg([=] { *problems = ApplyGuardIgnore(repo, chosenPats, files, *untracked); },
      [=] {
-       G.busyRing.IsActive(false);
+       SetBusyUI(false);
        if (gen != G.gen) return;
        LoadCur(true);
        if (!problems->empty()) {
@@ -2774,7 +2781,7 @@ static fire_and_forget CloneDialog(std::string prefill = "", bool useToken = fal
   { std::error_code ec; std::filesystem::create_directories(W(base), ec); }  // 置き場所がまだ無ければ作る
   G.set.cloneDir = base;  // 次からの既定にする
   SaveSettingsAsync();
-  G.busyRing.IsActive(true);
+  SetBusyUI(true);
   SetStatus("クローンしています…");
   // 新しいリポジトリへ先に移って 読み込み中の表示にする（終わったら 本当に読み込む）
   int prevCur = G.cur;
@@ -2794,7 +2801,7 @@ static fire_and_forget CloneDialog(std::string prefill = "", bool useToken = fal
        *res = kgit::RunGit(W(base), c);
      },
      [=] {
-       G.busyRing.IsActive(false);
+       SetBusyUI(false);
        g_cloningPath.clear();
        if (res->ok()) { SetStatus("クローンが終わりました"); AddRepo(target); }
        else {
@@ -3288,7 +3295,7 @@ static fire_and_forget EncodingDialog() {
   for (std::string e; ss >> e;) { while (!e.empty() && (e[0] == '.' || e[0] == '*')) e.erase(0, 1); if (!e.empty()) opt->exts.push_back(Lower(e)); }
   std::wstring path = CurW();
   int gen = G.gen;
-  G.busyRing.IsActive(true);
+  SetBusyUI(true);
   SetStatus("ファイルを調べています…");
   auto rep = std::make_shared<kg::EncReport>();
   auto files = std::make_shared<std::vector<std::string>>();
@@ -3298,7 +3305,7 @@ static fire_and_forget EncodingDialog() {
        *rep = kg::ConvertFiles(path, *files, *opt, false);
      },
      [=] {
-       G.busyRing.IsActive(false);
+       SetBusyUI(false);
        SetStatus("");
        if (gen != G.gen) return;
        std::string t = std::to_string(rep->scanned) + " 個のファイルを調べました。\n";
@@ -3319,12 +3326,12 @@ static fire_and_forget EncodingDialog() {
        if (rep->skippedBinary) t += "\nバイナリとして飛ばしたファイル: " + std::to_string(rep->skippedBinary);
        t += "\n\n書き換えたあとも git の変更として見えます。元に戻すときは 変更を破棄できます。";
        Confirm("変換する前の確認", t, "変換する", [=] {
-         G.busyRing.IsActive(true);
+         SetBusyUI(true);
          SetStatus("変換しています…");
          auto done = std::make_shared<kg::EncReport>();
          Bg([=] { *done = kg::ConvertFiles(path, *files, *opt, true); },
             [=] {
-              G.busyRing.IsActive(false);
+              SetBusyUI(false);
               std::string m = std::to_string(done->changed) + " 個のファイルを変換しました。" + (done->failed ? "（書けなかったファイル: " + std::to_string(done->failed) + "）" : "");
               SetStatus(m);
               if (!done->editorconfigNote.empty()) Message("文字コード・改行", m + "\n\n" + done->editorconfigNote);
@@ -3642,10 +3649,10 @@ static void SignIn() {
     return;
   }
   auto dc = std::make_shared<gh::DeviceCode>();
-  G.busyRing.IsActive(true);
+  SetBusyUI(true);
   Bg([=] { *dc = gh::StartDevice(id); },
      [=] {
-       G.busyRing.IsActive(false);
+       SetBusyUI(false);
        if (!dc->ok) { Message("サインインを始められません", dc->error); return; }
        ShowDeviceDialog(dc, id);
      });
@@ -3695,11 +3702,11 @@ static void OpenRepoPicker() {
   auto err = std::make_shared<std::string>();
   auto ok = std::make_shared<bool>(false);
   std::string token = g_ghToken;
-  G.busyRing.IsActive(true);
+  SetBusyUI(true);
   SetStatus("GitHub のリポジトリの一覧を取得しています…");
   Bg([=] { *ok = gh::ListRepos(token, *repos, *err); },
      [=] {
-       G.busyRing.IsActive(false);
+       SetBusyUI(false);
        if (!*ok) { SetStatus("一覧を取得できませんでした", true); Message("GitHub", *err); return; }
        SetStatus(std::to_string(repos->size()) + " 件のリポジトリがあります");
        ShowRepoPicker(repos);
@@ -5016,12 +5023,21 @@ static Ctl::Grid BuildUi() {
   syncRow.Children().Append(G.syncBtn);
   syncRow.Children().Append(G.mainBtn);
   syncRow.Children().Append(G.toMainBtn);
-  Ctl::Grid::SetColumn(syncRow, 2);
-  bar.Children().Append(syncRow);
+  G.busyBar = Ctl::ProgressBar();
+  G.busyBar.Height(3);
+  G.busyBar.MinHeight(3);
+  G.busyBar.Margin(ThicknessHelper::FromLengths(0, 3, 0, 0));
+  G.busyBar.Visibility(Visibility::Collapsed);
+  Ctl::StackPanel syncCol;
+  syncCol.VerticalAlignment(VerticalAlignment::Center);
+  syncCol.Children().Append(syncRow);
+  syncCol.Children().Append(G.busyBar);
+  Ctl::Grid::SetColumn(syncCol, 2);
+  bar.Children().Append(syncCol);
   G.busyRing = Ctl::ProgressRing();
   G.busyRing.Width(20);
   G.busyRing.Height(20);
-  G.busyRing.IsActive(false);
+  SetBusyUI(false);
   G.busyRing.HorizontalAlignment(HorizontalAlignment::Left);
   Ctl::Grid::SetColumn(G.busyRing, 3);
   bar.Children().Append(G.busyRing);
