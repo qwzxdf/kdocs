@@ -229,6 +229,32 @@ character->PostSimulation(0.05f);
 
 <!-- fig:character-slide:end -->
 
+## Character と CharacterVirtual の違い（公式の資料から）
+
+2 種類のキャラクターは、仕組みが違います。
+
+`Character` は、「移動だけを許して、常に直立する」剛体です。ほかの物体と一緒にシミュレーションされるので、安価で、単純な AI のキャラクターに向いています。ただ、プレイヤーのキャラクターには、物理的でない動き（急に止まる、壁をずるずる滑るなど）が必要なので、向きません。`PhysicsSystem::Update` のあとで毎回 `Character::PostSimulation` を呼んで、接地の情報を更新します。
+
+`CharacterVirtual` は、世界の中に物体として存在せず、`NarrowPhaseQuery` だけを使って、`CharacterVirtual::Update` の中で動きます。動いている間に、剛体にインパルスを与えるので、更新の順序によっては、不自然な動きが出ます（下降するエレベーターの上で、浮いたように見える、など）。複数の `CharacterVirtual` を、並列に更新できます。
+
+どちらも、更新の前に、`SetLinearVelocity`（m/s）で、速度を指定して、運動学的に動かします。
+
+`CharacterVirtual` には、次の機能があります。
+
+- 壁ずり
+- エレベーターや動く床に乗る
+- 急な坂の判定が賢い（漏斗のように両側が急でも、底には立てる）
+- 階段を上る、坂で地面に張りつく（`CharacterVirtual::ExtendedUpdate`）
+- ローカルな座標系（宇宙船の中を歩くキャラクターなど。サンプルの `CharacterSpaceShipTest`）
+
+`CharacterVirtual` の接触は、`ContactListener` ではなく、`CharacterContactListener` で受け取ります。センサーとの接触も同じです。キャラクターどうしの衝突は、`CharacterVsCharacterCollision` で扱います。
+
+`CharacterVirtual` は世界の物体ではないので、レイキャストが当たりません。レイを当てたいときは、`NarrowPhaseQuery::CastRay` と、`CharacterVirtual::GetTransformedShape()` の `CastRay` を、両方使います。
+
+物体とキャラクターの両方の性質が欲しいときは、`CharacterVirtualSettings::mInnerBodyShape` を設定します。キャラクターに追従する内側の剛体ができて、センサーや通常の衝突テストが、キャラクターを検出できます。
+
+公式のサンプルは、`CharacterTest.cpp` と `CharacterVirtualTest.cpp` です。
+
 ## よくあるミス
 
 ??? failure "キャラクターを `Dynamic` な剛体にして、操作感が悪い"
@@ -261,6 +287,12 @@ character->PostSimulation(0.05f);
     - [x] 接地は `GetGroundState()`。ジャンプは `OnGround` のときだけ
     - [x] 動く床は `GetGroundVelocity()` を速度に足す
     - [x] `Character`（剛体版）は、物理が主体のゲーム向け
+
+## 参考資料
+
+追記した節は、公式ドキュメント「Architecture of Jolt Physics」の Character Controllers の節を元に書いています。API リファレンスは読んでいません。
+
+- Jorrit Rouwé. *Architecture of Jolt Physics*. <https://jrouwe.github.io/JoltPhysics/>
 
 ## 関連ページ
 

@@ -233,6 +233,16 @@ Factory::sInstance = nullptr;
 
 初期化の逆順で片付けます。
 
+## 参照カウントとメモリ（公式の資料から）
+
+Jolt の多くのクラスは、`RefTarget` を継承した参照カウントのオブジェクトです。`ShapeSettings`、`Shape`、`ConstraintSettings`、`Constraint`、`PhysicsMaterial`、`GroupFilter`、`PhysicsScene`、`SoftBodySharedSettings`、`VehicleCollisionTester`、`VehicleController`、`WheelSettings`、`CharacterBaseSettings`、`CharacterBase`、`RagdollSettings`、`Ragdoll`、`Skeleton`、`SkeletalAnimation`、`SkeletonMapper` がそうです。
+
+カウントは 0 から始まります。`AddRef()` で参照を足し、`Release()` で減らして、0 になると破棄されます。オブジェクトを別のオブジェクトに渡すと（`ShapeSettings` を `CompoundShapeSettings` に渡す、`Shape` を物体に渡すなど）、受け取った側が参照を持つので、自分で `AddRef` する必要はありません。参照を誰も取らなかったなら、`new` で作ったものを `delete` しても構いませんが、安全なのは、参照カウントを自動で扱う `Ref` と `RefConst` を使うことです。
+
+例外は `Body` です。`BodyInterface::DestroyBody` で破棄します（[物体](bodies.md)）。
+
+メモリの確保を差し替えたいときは、`Allocate`、`Reallocate`、`Free`、`AlignedAllocate`、`AlignedFree` の 5 つの関数を登録します。
+
 ## よくあるミス
 
 ??? failure "`Factory::sInstance` を作らず `RegisterTypes` を呼んでクラッシュする"
@@ -264,6 +274,12 @@ Factory::sInstance = nullptr;
     - [x] `Update(固定の dt, 1, temp, job)`。可変の `dt` は避け蓄積して固定刻みで
     - [x] 高速な物体は `collision_steps` を増やすか `LinearCast`
     - [x] `Update` の最中は物体を変更しない。終了は初期化の逆順
+
+## 参考資料
+
+追記した節は、公式ドキュメント「Architecture of Jolt Physics」の Memory Management の節を元に書いています。API リファレンスは読んでいません。
+
+- Jorrit Rouwé. *Architecture of Jolt Physics*. <https://jrouwe.github.io/JoltPhysics/>
 
 ## 関連ページ
 

@@ -270,6 +270,26 @@ DefaultObjectLayerFilter obj_filter(object_pair_filter, Layers::PLAYER_BULLET);
 
 <!-- fig:layer-matrix:end -->
 
+## 用意されている設定クラス（表とマスク）
+
+3 つの設定クラスを自分で書くのが面倒なら、Jolt には、既製のものが 2 系統あります。
+
+1 つ目は、<strong>表</strong>方式です。`ObjectLayerPairFilterTable`（`EnableCollision` と `DisableCollision` で、組ごとに設定）、`ObjectVsBroadPhaseLayerFilterTable`、`BroadPhaseLayerInterfaceTable`（`MapObjectToBroadPhaseLayer` で割り当て）を使います。レイヤーの数が、事前に決まっている必要があります。
+
+2 つ目は、<strong>マスク</strong>方式です。`ObjectLayerPairFilterMask`、`ObjectVsBroadPhaseLayerFilterMask`、`BroadPhaseLayerInterfaceMask`（`ConfigureLayer` で設定）を使います。オブジェクト レイヤーを、グループのビットとマスクのビットに分けて、2 つの物体が `(物体1のグループ & 物体2のマスク) != 0 && (物体2のグループ & 物体1のマスク) != 0` のときに衝突するとします。レイヤーは、順に調べて、最初に合ったものが採用されます。ビットが多く要るので、`OBJECT_LAYER_BITS` を 32 にすることを検討します。
+
+オブジェクト レイヤーのビット幅は、`JPH_OBJECT_LAYER_BITS`（CMake のオプションでは `OBJECT_LAYER_BITS`）で、16 か 32 に決まります。レイヤーを増やしても、実行時のオーバーヘッドはありません。
+
+### 公式の例：5 つのレイヤー
+
+公式の資料には、5 つのレイヤーの例があります。`NON_MOVING`（動かない物）、`MOVING`（動く物）、`DEBRIS`（破片）、`BULLET`（弾。レイの判定に使う高精細の形）、`WEAPON`（武器。クエリ専用のレイヤー）です。
+
+- 衝突する組: `MOVING` と `NON_MOVING`、`MOVING` と `MOVING`、`DEBRIS` と `NON_MOVING`（破片どうしと、破片と動く物は衝突しません）、`WEAPON` と `BULLET`、`WEAPON` と `NON_MOVING`
+- ブロードフェーズ レイヤー: `BP_NON_MOVING`（`NON_MOVING`）、`BP_MOVING`（`MOVING` と `BULLET`）、`BP_DEBRIS`（`DEBRIS`）。`WEAPON` は、どこに割り当てても構いません
+- オブジェクト レイヤーとブロードフェーズ レイヤーの組: `NON_MOVING` は `BP_MOVING` と `BP_DEBRIS`、`MOVING` は `BP_NON_MOVING` と `BP_MOVING`、`DEBRIS` は `BP_NON_MOVING`、`BULLET` はなし（シミュレーションされない）、`WEAPON` は `BP_NON_MOVING` と `BP_MOVING`
+
+`ShouldCollide(A, B)` と `ShouldCollide(B, A)` は、必ず同じ結果にします。
+
 ## よくあるミス
 
 ??? failure "3 つのクラスのうち 1 つを実装し忘れる"
@@ -298,6 +318,12 @@ DefaultObjectLayerFilter obj_filter(object_pair_filter, Layers::PLAYER_BULLET);
     - [x] 衝突マトリクスで設計。対称に。動かない物体どうしは判定しない
     - [x] 物体の作成時に `ObjectLayer` を渡す。`SetObjectLayer` であとから変更
     - [x] クエリ（レイキャスト）にも同じレイヤーのルールを使える
+
+## 参考資料
+
+追記した節は、公式ドキュメント「Architecture of Jolt Physics」の Collision Filtering の節を元に書いています。API リファレンスは読んでいません。
+
+- Jorrit Rouwé. *Architecture of Jolt Physics*. <https://jrouwe.github.io/JoltPhysics/>
 
 ## 関連ページ
 
