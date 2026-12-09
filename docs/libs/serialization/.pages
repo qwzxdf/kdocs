@@ -3,6 +3,7 @@ nav:
   - nlohmann-json-parsing.md
   - nlohmann-json-features.md
   - simdjson.md
+  - simdjson-advanced.md
   - rapidyaml.md
   - cereal.md
   - zpp-bits.md
