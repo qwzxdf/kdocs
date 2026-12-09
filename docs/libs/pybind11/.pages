@@ -1,4 +1,14 @@
 nav:
   - index.md
   - build.md
-  - ...
+  - basics.md
+  - functions.md
+  - classes.md
+  - virtual.md
+  - smart-pointers.md
+  - type-conversion.md
+  - numpy-eigen.md
+  - python-objects.md
+  - exceptions.md
+  - embedding.md
+  - gil-misc.md
