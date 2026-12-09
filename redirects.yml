@@ -62,3 +62,5 @@ rendering/taa-upscaling.md: graphics/postprocess/taa-upscaling-cost.md
 rendering/texture-streaming.md: graphics/optimization/texture-streaming.md
 rendering/tools.md: graphics/optimization/tools.md
 rendering/visibility-buffer.md: graphics/lighting/visibility-buffer.md
+libs/sol2.md: libs/sol2/index.md
+libs/pybind11.md: libs/pybind11/index.md

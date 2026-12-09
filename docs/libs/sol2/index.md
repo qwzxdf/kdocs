@@ -6,20 +6,35 @@ tags:
 
 # sol2（Lua の組み込み）
 
-敵の動きや会話のイベントを C++ のコードに直接書くと一行直すたびにビルドし直しです。ビルドに数十秒かかるとパラメーターの調整やちょっとした挙動の変更に何十回も待つことになります。
+敵の動きや会話のイベントを C++ のコードに直接書くと、一行直すたびにビルドし直しです。ビルドに数十秒かかると、パラメーターの調整やちょっとした挙動の変更に何十回も待つことになります。
 
-ゲームの中に<strong>スクリプト言語を組み込む</strong>とゲームを起動したままファイルを書き換えるだけで、挙動を変えられます。Lua は小さく速くゲーム用のスクリプト言語として長い実績があります。sol2 は C++ から Lua を呼び Lua から C++ を呼ぶ橋渡しを短いコードで書けるようにするライブラリです。
+ゲームの中に<strong>スクリプト言語を組み込む</strong>と、ゲームを起動したままファイルを書き換えるだけで挙動を変えられます。Lua は小さくて速く、ゲーム用のスクリプト言語として長い実績があります。ただし Lua 本体が用意しているのは C 言語の API で、スタックに値を積んで関数を呼ぶ低レベルな書き方を強いられます。
+
+**sol2** は、この C API を C++ らしい書き方で包むヘッダーのみのライブラリです。`lua["score"] = 100;` のように Lua の変数へ代入したり、C++ のクラスを数行で Lua に見せたりできます。公式のドキュメントは、ライブラリ名を sol3 と書いています（リポジトリの名前は sol2 のままで、vcpkg の名前も `sol2` です）。このシリーズでも sol2 と呼びます。
+
+このシリーズは、公式ドキュメント（sol2.readthedocs.io、3.2.3 版）の各章を日本語で順に解説します。サンプルコードは公式の例の趣旨に沿って書き直したもので、**コンパイルして確かめてはいません**。
 
 !!! tip "ポイント"
-    - Lua の C API は低レベルで書きにくい。sol2 はそれを C++ らしい書き方で包む
-    - 使う型は `sol::state`（Lua の世界）、`sol::function`（Lua の関数）、`sol::usertype`（C++ のクラスを見せる）
-    - スクリプトはファイルから読み込む。ゲームを止めずに読み込み直せる
-    - スクリプトの実行は失敗する前提。`sol::protected_function` でエラーを受ける
-    - 毎フレーム大量に呼ぶと遅い。スクリプトに任せるのは頻度が低く、変更が多い部分に絞る
+    Lua の世界は `sol::state`、Lua の値は `sol::object` や `sol::table`、Lua の関数は `sol::function` で扱います。C++ のクラスを見せるのは `new_usertype` です。スクリプトの実行は失敗する前提で書き、`sol::protected_function` と `safe_script` でエラーを受けます。毎フレーム大量に境界を越える使い方は遅くなるので、スクリプトに任せるのは頻度が低く変更の多い部分に絞ります。
 
 !!! info "このページを読む前に"
-    - [外部ライブラリの入れ方](../vs/libraries.md)（vcpkg）
-    - [リソース管理](../engine/resource.md)（スクリプトもリソースの 1 つ）
+    - [外部ライブラリの入れ方](../../vs/libraries.md)（vcpkg）
+    - [リソース管理](../../engine/resource.md)（スクリプトもリソースの 1 つ）
+
+## ページ一覧
+
+公式ドキュメントの章立てに沿って、次のページに分けています。上から順に読むと、tutorial の流れになります。
+
+| ページ | 内容 |
+| --- | --- |
+| [Lua の世界と実行](state.md) | `sol::state`、標準ライブラリ、スクリプトの実行と読み込み、環境、バイトコード |
+| [変数とテーブル](tables.md) | 読み書き、`optional`、`get_or`、テーブルの作成と走査、名前空間、`sol::object` |
+| [関数](functions.md) | C++ の関数を Lua へ、Lua の関数を C++ へ、複数の戻り値、オーバーロード、ポリシー |
+| [ユーザー型（usertype）](usertypes.md) | クラスを Lua に見せる、コンストラクター、メタ関数、継承、メモリの配置 |
+| [コンテナ](containers.md) | `std::vector` や `std::map` を Lua に渡す、`as_table`、`nested` |
+| [コルーチンとスレッド](coroutines-threads.md) | `sol::coroutine`、`sol::thread`、`yielding`、スレッドの安全性 |
+| [エラーと安全性](errors-safety.md) | エラー処理、例外、安全性のマクロ、パニック、コンパイルの注意 |
+| [所有権とカスタマイズ](ownership-customization.md) | オブジェクトの寿命、`stack` の拡張点、`unique_usertype_traits` |
 
 ## 導入（Visual Studio） {#setup}
 
@@ -31,122 +46,83 @@ vcpkg で sol2 と Lua を入れます。
 }
 ```
 
-sol2 はヘッダーのみのライブラリで、Lua 本体は別のライブラリです。どちらも `vcpkg.json` に書けば Visual Studio が自動で入れます。
+sol2 はヘッダーのみのライブラリで、Lua 本体は別のライブラリです。どちらも `vcpkg.json` に書けば Visual Studio が自動で入れます。公式のドキュメントでは、Lua は「素の Lua」と「LuaJIT」のどちらでもよいとされています。公式は初心者に素の Lua を勧めています。LuaJIT は速い代わりに、Lua 5.1 相当で、いくつか注意点があります。sol2 の書き方はどちらでも変わりません。
 
-そのほかの方法（CMake など）は、ライブラリの公式ページを見てください。
+そのほかの方法は 2 つあります。1 つは、GitHub のリリースにある単一ヘッダー（`sol.hpp`）をダウンロードして、インクルードパスに置く方法です。バージョン管理に入れて持ち運びやすいので、公式はこちらを勧めています。もう 1 つは、リポジトリを clone して `single/sol/sol.hpp` か `sol.hpp` を指す方法です。どちらでも、Lua のヘッダーとライブラリは別に用意します。Visual Studio で Lua を自分でビルドするなら、Lua のソースをプロジェクトに入れて静的ライブラリとして作ります。DLL にした場合は、プリプロセッサに `LUA_BUILD_AS_DLL=1` を定義します。
+
+C++ の標準は C++14 以上が要ります。`auto` に関する大量のエラーが出たら、C++ の標準の指定を疑ってください。g++ と clang++ は `--std=c++17` のようなオプションが必要です。Visual C++ は既定で有効です。
 
 ## 最小の例 {#minimal}
 
 ```cpp
+#define SOL_ALL_SAFETIES_ON 1                  // 安全確認を全部有効にする（開発中は付ける）
 #include <sol/sol.hpp>
 
 int main() {
-  sol::state lua;                                   // Lua の世界を作る
-  lua.open_libraries(sol::lib::base, sol::lib::math);  // 使う標準ライブラリだけ開く
-
-  lua.script("print('hello from lua')");            // 文字列のスクリプトを実行する
-
-  lua["score"] = 100;                               // C++ から Lua の変数に値を入れる
-  lua.script("score = score + 50");                 // Lua 側で変更する
-  int score = lua["score"];                         // C++ に読み戻す（150）
+  sol::state lua;                              // Lua の世界を 1 つ作る
+  lua.open_libraries(sol::lib::base);          // print などの基本ライブラリを開く
+  lua.script("print('bark bark bark!')");      // 文字列を Lua のコードとして実行する
 }
 ```
 
-`sol::state` が 1 つの Lua の世界です。`open_libraries` でスクリプトから使える標準ライブラリを選びます。ゲームのスクリプトにファイル操作（`io`）や OS の呼び出し（`os`）を許すと、危険なので必要なものだけ開きます。
+`SOL_ALL_SAFETIES_ON` は、型の確認や引数の検査を全部有効にするマクロです。有効にしないと、型の間違いが検査されずにクラッシュや不正な値になります。開発中は付けておき、速度が問題になってから外せるかを計測します。詳しくは[エラーと安全性](errors-safety.md)で説明します。
 
-`lua["score"]` はグローバル変数への参照のように使えます。代入で書き変数に代入して読みます。
+`sol::state` は 1 つの Lua の世界（`lua_State`）を作って持ちます。スコープを抜けると片付けられます。`open_libraries` は、スクリプトから使える標準ライブラリを選んで開きます。何も開かなければ `print` すら使えません。
 
-## C++ の関数を Lua から呼ぶ {#function}
-
-```cpp
-// Lua から呼べるように、C++ の関数を登録する
-lua.set_function("spawn_enemy", [](const std::string& name, float x, float y) {
-  SpawnEnemy(name, x, y);
-});
-```
-
-```lua
--- Lua のスクリプト
-spawn_enemy("slime", 10.0, 5.0)
-```
-
-C++ の関数（ラムダも可）を Lua の名前に結びつけます。引数と戻り値の型変換は sol2 が自動で行います。
-
-## Lua の関数を C++ から呼ぶ {#call}
+`lua.script` は文字列をそのまま Lua として実行します。Lua から C++ へ値を戻す例も、すぐ書けます。
 
 ```cpp
-lua.script_file("enemy.lua");                        // ファイルを読み込んで実行する
-
-sol::protected_function update = lua["update"];     // Lua の関数を取り出す
-auto result = update(delta_time);                    // 引数を渡して呼ぶ
-if (!result.valid()) {
-  sol::error err = result;                           // 失敗したら、メッセージを取る
-  std::println("Lua error: {}", err.what());
-}
+  lua["score"] = 100;                          // C++ から、Lua のグローバル変数 score に代入
+  lua.script("score = score + 50");            // Lua 側で変更する
+  int score = lua["score"];                    // 読み戻すと 150（暗黙変換で int になる）
 ```
 
-```lua
--- enemy.lua
-function update(dt)
-  -- 毎フレーム呼ばれる
-end
-```
+`lua["score"]` は、グローバル変数への参照のように振る舞います。代入すれば書き込みになり、変数や引数に代入すれば読み込みになります。右辺が `int` なので、値は C++ の `int` に変換されます。Lua 側で `score` が数でなかったときは、安全確認を有効にしていればエラーになります。無効だと不正な値が返ります。
 
-スクリプトは書き間違いで簡単に失敗します。`sol::function` は失敗すると例外を投げますが、`sol::protected_function` なら `valid()` で成功を確かめられます。ゲームがスクリプトのエラーで落ちないように `protected_function` を使います。
+## sol2 でできること {#features}
 
-## C++ のクラスを Lua に見せる {#usertype}
+公式の feature 一覧にある機能を、この解説のどこで扱うかを先に並べます。
 
-```cpp
-struct Player {
-  int hp = 100;
-  void Heal(int amount) { hp += amount; }
-};
+テーブルは、`table["a"]["b"]["c"] = 24;` のように入れ子のまま書き込めます。途中の評価は遅延されるので、読み書きの瞬間にまとめて行われます。`sol::optional` を使えば、存在しないキーを調べても落ちずに空の結果が得られます（[変数とテーブル](tables.md)）。
 
-lua.new_usertype<Player>("Player",
-    sol::constructors<Player()>(),   // Lua から Player.new() で作れるようにする
-    "hp", &Player::hp,               // メンバー変数
-    "heal", &Player::Heal);          // メンバー関数
-```
+関数は、C++ の関数・ラムダ・メンバー関数を Lua に渡せます。Lua の関数も `sol::function` で取り出せます。`sol::protected_function` はエラーを受け取れます。オーバーロードは `sol::overload` で、1 つの名前に複数の C++ 関数を割り当てます（[関数](functions.md)）。
 
-```lua
-local p = Player.new()
-p:heal(20)
-print(p.hp)     -- 120
-```
+C++ のクラスは usertype として見せます。メンバー関数・メンバー変数・getter と setter の対・自由関数・ファクトリー関数を持てます。ポインターや参照は Lua とメモリを共有し、値で取り出すとコピーされます（[ユーザー型](usertypes.md)）。
 
-`new_usertype` でクラスのメンバーに Lua での名前を付けます。Lua 側では `:` でメソッドを呼び `.` でメンバー変数にアクセスします。
+コルーチンは、通常の関数のように呼べます。別の Lua スレッドの上でも動かせます（[コルーチンとスレッド](coroutines-threads.md)）。`sol::stack` の `getter`・`pusher`・`checker` を特殊化すれば、自作の型を Lua の値に結び付けられます（[所有権とカスタマイズ](ownership-customization.md)）。
 
-C++ のオブジェクトの寿命に注意します。Lua が C++ のオブジェクトへの参照を持ったまま C++ 側が先に破棄すると、参照先が無効になりクラッシュします。敵のような消えるかもしれないオブジェクトは、直接のポインタではなく[ハンドル](../engine/handle.md)で渡す設計が安全です。
+対応する Lua は 5.1・5.2・5.3 以降と、LuaJIT 2.0.4 以降（2.1.x-beta3 以降を含む）です。バージョンの違いは互換ヘッダーが吸収します。RTTI を使わず、例外を無効にしたビルドにも対応します。公式のページは、他のバインディング・ライブラリ（kaguya、Selene、luawrapper、SWIG、luabind など）と機能を比べていますが、比較は作者自身のもので、速さの数字も自己申告です。ここでは取り上げません。
 
-## スクリプトを読み込み直す {#reload}
+## ゲームでの使いどころ {#use}
 
-ファイルの更新時刻を毎秒チェックし、変わっていたら `script_file` を再実行します。関数が上書きされるだけなので、ゲームを止めずに挙動を変えられます。状態をスクリプトの変数に持たせていると、読み込み直しで失われるので状態は C++ 側のオブジェクトに持たせます。
+ゲームの中で Lua に任せやすいのは、敵や NPC の振る舞い、会話やイベントの進行、アイテムや技のパラメーターの定義です。これらは変更の回数が多く、1 フレームに何千回も呼ぶものではありません。
 
-## 速度 {#perf}
+C++ に残すのは、物理や描画や経路探索のような重い処理です。方針は **重い処理は C++、決め事や流れはスクリプト**です。C++ と Lua の境界を越える呼び出しにはコストがかかります。公式の[性能](errors-safety.md#performance)の節は、1 回の C++ 呼び出しで 5〜11 ナノ秒程度（2015 年ごろのマシンでの最後の測定）としています。1 フレームに数千回越えても数十マイクロ秒ですが、境界を越える回数を減らす設計のほうが効きます。
 
-Lua はスクリプト言語としては速いですが、C++ に比べると遅く C++ と Lua の境界を越える呼び出しにもコストがかかります。1 フレームに数千回、境界を越える呼び出しをすると、目立ちます。
+## スクリプトの読み込み直し {#reload}
 
-方針は <strong>重い処理は C++、決め事や流れはスクリプト</strong>です。敵の移動の計算は C++ で、「敵がどの状況でどう振る舞うか」の決定はスクリプトで、と分けます。
+ファイルの更新時刻を毎秒チェックし、変わっていたら `script_file` を再実行します。関数が上書きされるだけなので、ゲームを止めずに挙動を変えられます。状態をスクリプトのグローバル変数に持たせていると読み込み直しで失われるので、残したい状態は C++ 側のオブジェクトに持たせます。
 
 ## よくあるミス {#mistakes}
 
 ??? failure "スクリプトの書き間違いで、ゲームが落ちる"
-    `sol::function` で呼んでいます。`protected_function` を使いエラーはログに出して続行します。
+    既定の `sol::function` や `script` は、成功を前提にしています。失敗するとパニックになり、既定では例外が飛びます。`sol::protected_function` や `safe_script` を使い、エラーはログに出して続行します。
 
 ??? failure "`io` や `os` が使えて危険"
-    `open_libraries` で必要なものだけ開きます。
+    `open_libraries` で必要なものだけを開きます。ファイル操作や OS の呼び出しをスクリプトに許さない設計にできます。環境（`sol::environment`）で隠す方法もあります。
 
 ??? failure "Lua が持つオブジェクトが C++ 側で消えて、クラッシュする"
-    ポインタを直接渡さずハンドルや ID で渡します。
+    ポインターを直接渡さず、[ハンドル](../../engine/handle.md)や ID で渡します。`sol::object` などの参照型は、`sol::state` より先に破棄します。
 
 ## これだけ覚える {#summary}
 
-- sol2 は Lua を C++ から使うための書きやすい橋渡し
-- `protected_function` でエラーを受ける。必要な標準ライブラリだけ開く
-- 重い処理は C++、決め事はスクリプト。オブジェクトはハンドルで渡す
+- sol2 は Lua の C API を C++ らしく包む。`sol::state` と `lua["名前"]` が基本
+- 失敗する前提で書く。`protected_function`・`safe_script`・`optional` でエラーを受ける
+- 重い処理は C++、決め事はスクリプト。オブジェクトの寿命に注意する
 
 ## 関連ページ
 
-- [外部ライブラリ](index.md)
-- [リソース管理](../engine/resource.md)
-- [ハンドルと世代 ID](../engine/handle.md)
+- [外部ライブラリ](../index.md)
+- [リソース管理](../../engine/resource.md)
+- [ハンドルと世代 ID](../../engine/handle.md)
+- [pybind11（Python との連携）](../pybind11/index.md)

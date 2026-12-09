@@ -35,8 +35,8 @@
 
 | ライブラリ | 用途 | 一言で |
 | --- | --- | --- |
-| [sol2](sol2.md) | Lua の組み込み | ゲームを止めずに、挙動をスクリプトで変える |
-| [pybind11](pybind11.md) | Python との連携 | C++ を Python から呼ぶ。ツールや自動テスト向け |
+| [sol2](sol2/index.md) | Lua の組み込み | ゲームを止めずに、挙動をスクリプトで変える |
+| [pybind11](pybind11/index.md) | Python との連携 | C++ を Python から呼ぶ。ツールや自動テスト向け |
 
 ## 3D モデル
 

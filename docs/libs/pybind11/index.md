@@ -18,8 +18,8 @@ pybind11 は <strong>C++ の関数やクラスを Python から使える形に�
     - Python のバージョンとビルドの設定（x64、Debug/Release）をそろえる
 
 !!! info "このページを読む前に"
-    - [外部ライブラリの入れ方](../vs/libraries.md)（vcpkg）
-    - [sol2（Lua の組み込み）](sol2.md)（スクリプト言語を組み込む、似た考え方）
+    - [外部ライブラリの入れ方](../../vs/libraries.md)（vcpkg）
+    - [sol2（Lua の組み込み）](../sol2/index.md)（スクリプト言語を組み込む、似た考え方）
 
 ## 導入（Visual Studio） {#setup}
 
@@ -141,6 +141,6 @@ std::vector<int> Double(const std::vector<int>& v) {
 
 ## 関連ページ
 
-- [外部ライブラリ](index.md)
-- [sol2（Lua の組み込み）](sol2.md)
-- [よくあるエラー](../vs/errors.md)
+- [外部ライブラリ](../index.md)
+- [sol2（Lua の組み込み）](../sol2/index.md)
+- [よくあるエラー](../../vs/errors.md)
