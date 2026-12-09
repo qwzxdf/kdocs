@@ -45,7 +45,7 @@ tags:
 - vcpkg: `vcpkg install imgui[docking-experimental,dx12-binding,win32-binding]:x64-windows`。機能名は版で変わることがあるので、`vcpkg search imgui` で確かめる
 
 !!! note "vcpkg の機能名"
-    vcpkg の `imgui` ポートは、`docking-experimental`（ドッキング）、`multi-viewport`（マルチビューポート）、`dx11-binding`、`dx12-binding`、`win32-binding` などの機能（feature）を持ちます。
+    vcpkg の `imgui` ポートは、`docking-experimental`（ドッキングとマルチビューポート）、`dx11-binding`、`dx12-binding`、`win32-binding` などの機能（feature）を持ちます。
 
 ### なぜ master に入らないのか
 
