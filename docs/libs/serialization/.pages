@@ -9,5 +9,6 @@ nav:
   - cereal.md
   - cereal-advanced.md
   - zpp-bits.md
+  - zpp-bits-advanced.md
   - struct-pack.md
   - cista.md
