@@ -6,6 +6,7 @@ nav:
   - simdjson-advanced.md
   - rapidyaml.md
   - cereal.md
+  - cereal-advanced.md
   - zpp-bits.md
   - struct-pack.md
   - cista.md
