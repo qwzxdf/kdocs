@@ -242,6 +242,21 @@ for (int i = 0; i < dmesh.nmeshes; ++i) {
 | `RC_CONTOUR_REG_MASK` | 0xffff | 輪郭の頂点の `r` から領域の番号を取る |
 | `RC_SPAN_MAX_HEIGHT` | 8191 | スパンの高さの上限（13 ビット） |
 
+## DetourCommon.h の数学ヘルパー {#detour-common}
+
+Detour は、ベクトルの計算を自前で持っています（`Detour/Include/DetourCommon.h`）。ナビメッシュの座標は `float[3]` の素の配列で渡されるので、SimpleMath などに変換せず、そのまま計算できるように用意されたものです。Recast 側にも同じ名前の `rcV...`（`rcVadd`・`rcVsub`・`rcVdot`・`rcVcross`・`rcVmad` など）があります。ここに挙げるのは、`dt` 版です。ナビメッシュの座標は、ゲームの座標から変換して使うので（[導入と組み込み](integration.md)）、これらは「ナビメッシュ側の座標を、その場で少し調べる」ときに使います。
+
+- ベクトル: `dtVadd`・`dtVsub`・`dtVscale`・`dtVmad`（`v1 + v2 * s`）・`dtVlerp`・`dtVcross`・`dtVdot`・`dtVcopy`・`dtVset`・`dtVmin`・`dtVmax`（成分ごとの最小・最大を、引数の配列へ入れる）・`dtVnormalize` です。
+- 長さと距離: `dtVlen`・`dtVlenSqr`・`dtVdist`・`dtVdistSqr` は 3 次元です。`dtVdist2D`・`dtVdist2DSqr`・`dtVdot2D`・`dtVperp2D` は、Y（高さ）を無視した XZ 平面の計算です。平面の上で調べるものが多いのは、ナビメッシュが、高さのある平面の集まりだからです。2 乗のまま比べられる版（`...Sqr`）があるのは、平方根を避けて、距離の比較を軽くするためです。
+- 判定: `dtVequal` は、2 点の距離の 2 乗が小さな値（`1/16384` の 2 乗）より小さいかを見ます。`dtVisfinite`・`dtVisfinite2D` は、NaN や無限大が入っていないかを調べます。
+- 三角形と点: `dtTriArea2D(a, b, c)` は、XZ 平面の符号つきの面積の 2 倍で、`dtTriArea2D` の符号が点の左右（巻き方向）の判定になります。`dtClosestPtPointTriangle` は三角形上の最も近い点を、`dtClosestHeightPointTriangle` はその点の高さを返します。
+- 多角形と線分: `dtPointInPolygon`（点が凸ポリゴンの内側か）・`dtDistancePtPolyEdgesSqr`・`dtDistancePtSegSqr2D`（点と線分の 2 乗の距離と、線分上の位置 `t`）・`dtIntersectSegmentPoly2D`・`dtIntersectSegSeg2D`・`dtOverlapPolyPoly2D`・`dtCalcPolyCenter`（凸ポリゴンの重心）です。
+- 範囲: `dtOverlapBounds`（AABB が重なるか）と `dtOverlapQuantBounds`（BV ツリーの量子化した範囲の比較）です。
+- 乱数: `dtRandomPointInConvexPoly(pts, npts, areas, s, t, out)` は、凸ポリゴンの中の、一様な点を返します。`s` と `t` は 0 から 1 の乱数で、`areas` は作業用の領域です（ランダムな地点を選ぶ処理で使われると考えられますが、呼び元は確かめていません）。
+- 整数とエンディアン: `dtNextPow2`・`dtIlog2`・`dtAlign4`・`dtOppositeTile(side)`（タイルの隣の向きの反転。`(side + 4) & 7`）・`dtSwapEndian` です。`dtSwapEndian` は、ナビメッシュのデータを、別のエンディアンの機械で読むための関数です。
+
+テンプレートの `dtMin`・`dtMax`・`dtAbs`・`dtSqr`・`dtClamp`・`dtSwap` もあります。ゲーム側で `std::min` や `std::clamp` が使えるなら、自分のコードでは使う必要がありません。
+
 ## ゲームでの使いどころ
 
 これらのデータを直接読む場面は多くありません。たとえば、ナビメッシュを自前のデバッグ描画で表示するなら `rcPolyMesh` の `polys` を走査して、頂点を `cs` と `ch` でワールドに戻します。公式の `DebugUtils` が同じことをしています。ナビメッシュの生成途中のデータを書き換えて、独自の印付け（カバー ポイントなど）を行うときは、コンパクト高さフィールドの `areas` を直接書き換えます。
