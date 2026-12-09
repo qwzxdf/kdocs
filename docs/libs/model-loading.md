@@ -13,7 +13,7 @@ tags:
     - <strong>ゲームの実行時に読む形式は、glTF が第一候補</strong>（<strong>公開仕様・軽い・PBR 対応</strong>）。
     - 制作データ（ツールの出力）は、FBX が多い。ufbx で読むのが手軽（FBX SDK は、導入・ライセンスが重い）。
     - 本番はビルド時にゲーム専用のバイナリに変換（ベイク）。読み込みライブラリは変換ツールの中だけに置くのが理想。
-    - 学習・小規模なら tinygltf。大量・高速なら fastgltf。
+    - 学習・小規模なら tinygltf。大量・高速なら fastgltf。信頼できないファイルを読むなら検証の強さも見る。
     - 多くの形式を 1 つの API で読みたいなら Assimp（重い）。
 
 !!! info "このページを読む前に"
@@ -97,6 +97,52 @@ l o ob hit
 
 （[ベイク](../optimize/baking.md)、[メッシュとテクスチャ](../3d/mesh-textures.md)）
 
+## glTF ライブラリを詳しく比べる {#gltf-libs}
+
+glTF を読むライブラリは tinygltf と fastgltf のほかに、C の単一ヘッダーの cgltf があります。公式のドキュメントが比べている観点をそのまま並べます（fastgltf の概要ページと tinygltf の README に基づく）。
+
+| 観点 | tinygltf v2.9 | tinygltf v3 | fastgltf 1.0 | cgltf |
+| --- | --- | --- | --- | --- |
+| 言語 | C++11 | C11 | C++20 | C |
+| JSON | nlohmann（既定） | 自前（純 C） | simdjson | 自前 |
+| 画像のデコード | stb_image | 任意（stb_image） | しない | しない |
+| 書き出し | できる | できる | できる（`Exporter`） | 限定的 |
+| アクセサーの補助 | なし | 検証が強い | あり（スパース対応） | あり |
+| 型の安全 | `-1` と `int` | POD の C 構造体 | `optional`・`variant` | ポインター |
+
+（tinygltf v3 と cgltf の列は、公式の説明の範囲で埋めました。cgltf の中身は読んでいません）
+
+違いが効く場面を場面ごとに考えます。
+
+学習や小さなツールなら tinygltf の v2.9 系が、手軽です。ヘッダーを置いて `LoadASCIIFromFile` を呼べば、`Model` が得られ画像もデコードされます。[読み込み API](tinygltf/loading.md) と[データの取り出し方](tinygltf/reading.md)で、一通りの使い方が分かります。
+
+ロード時間が問題になるなら fastgltf です。公式の測定では base64 を多く含むファイルで tinygltf の約 24 倍、JSON が大きなシーンで 1.4 倍でした。画像のデコードは自分で行うので、`stb_image` などを使いデコードを別スレッドに回します。`Parser` はスレッドごとに 1 つ持ちます（[fastgltf](fastgltf/index.md)）。
+
+信頼できないファイル（ユーザーが持ち込む MOD、ネットから取得したモデル）を読むなら検証の強さが大事です。tinygltf v3 は範囲外のインデックスを既定で拒否し、ファズ テストを持ちます。fastgltf は `validate` と `validateAccessorBounds` で、追加の検証をかけられます。どちらでも読み込みを別プロセスや WASM のサンドボックスに隔離する方法があります（tinygltf の README は、WASI のビルドを勧めています）。
+
+## 読み込みの流れを設計する {#pipeline}
+
+どのライブラリでもゲームに組み込むときの流れは、同じ 4 段階です。
+
+1. ファイルを読み込みます。ライブラリの `Model` か `Asset` ができます。エラーは必ず確認します（tinygltf は `err` と `warn`、fastgltf は `Expected`）。
+2. 必須の拡張を確認します。対応していない圧縮拡張（Draco・meshopt・KTX2）が必須になっていたら、ここで止めます。
+3. ゲーム用の形に変換します。1 プリミティブを 1 回の描画の単位として、頂点配列・インデックス配列・マテリアルの値・テクスチャの参照を取り出します（[tinygltf](tinygltf/reading.md) と [fastgltf](fastgltf/reading.md) のページ）。このとき座標系の変換（左手系、巻き順、UV）を一括でかけます。
+4. ライブラリのデータを捨てます。`Model` や `Asset` は変換後にすぐ解放して、メモリを空けます。
+
+この流れを実行時ではなくビルド時のツールで行うのが、製品版の定番です。ツールが自前のバイナリ形式に変換して、ゲームはそれを読むだけにします。そうすれば実行ファイルに glTF のライブラリを入れる必要もなく、ロード時間も最短になります（[ベイク](../optimize/baking.md)）。
+
+## ロード時間を縮める方法 {#load-time}
+
+読み込みを速くする方法を効果の大きい順に考えます。まず、ビルド時に独自形式へ変換して、解析そのものをなくすのが最も効きます。次に、画像のデコードを並列にします。大きなモデルのロード時間は JSON の解析より画像のデコードとバッファの読み込みが支配的なことが多いからです。fastgltf の `LoadExternalImages` を使わず `sources::URI` のまま受け取って、自分のスレッド プールで読む方法が使えます。
+
+テクスチャは PNG や JPEG のままではなく、GPU が直接使える圧縮形式（BC7 など）にビルド時に変換しておくとデコードが不要になります。glTF の `KHR_texture_basisu`（KTX2）はこの用途の拡張ですが、展開には別のライブラリが必要です。
+
+最後に、必要な範囲だけ読む方法があります。fastgltf は `Category` で読み込むカテゴリを絞れます（[オプションと拡張](fastgltf/options.md#category)）。
+
+## 読み込みの失敗を扱う {#failure}
+
+アセットの読み込みはゲームの中でも失敗しやすい処理です。失敗したときにゲームを落とさず代わりのモデル（目立つ色の立方体など）を表示して、ログに理由を残すのが実用的です。tinygltf は `err` の文字列に fastgltf は、`Error` の値に理由が入ります（[fastgltf のエラー処理](fastgltf/errors.md)）。どちらでも「どのファイルがなぜ失敗したか」をログに出します。
+
 ## 共通の注意
 
 - **座標系・単位**: 形式ごとに違う。読み込み時に右手系・Y 上・メートルにそろえルートに X 反転の行列を掛けて左手系にする（[座標系](../gamemath/coordinate-systems.md)）
@@ -112,6 +158,8 @@ l o ob hit
 - [外部ライブラリ（目次）](index.md)
 - [tinygltf](tinygltf/index.md)
 - [fastgltf](fastgltf/index.md)
+- [tinygltf の読み込み API](tinygltf/loading.md)
+- [fastgltf のオプションと拡張](fastgltf/options.md)
 - [ufbx](ufbx/index.md)
 - [FBX SDK](fbxsdk/index.md)
 - [ベイク（事前計算）](../optimize/baking.md)
