@@ -11,4 +11,5 @@ nav:
   - zpp-bits.md
   - zpp-bits-advanced.md
   - struct-pack.md
+  - struct-pack-advanced.md
   - cista.md
