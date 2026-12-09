@@ -116,7 +116,14 @@ tinygltf のデータ構造から読み取れる範囲で、専用のフィー�
 
 `Material` には古い仕様の名残で `values` と `additionalValues`（`ParameterMap`）もあります。通常の PBR のデータは `pbrMetallicRoughness` にあります。
 
-なお、`Node` には `emitter` と `lods`、`Scene` には `audioEmitters` など glTF の標準にない拡張の名残のフィールドもあります。ゲームではまず使いません。
+`tiny_gltf.h`（v2 系）の実装を読むと、`extensions` の中から自動で専用のフィールドに取り出す拡張は、次の 4 つです。
+
+- `KHR_lights_punctual`: `Model::lights` と `Node::light` に入ります。
+- `KHR_draco_mesh_compression`: 読み込み時に展開します。ただし `TINYGLTF_ENABLE_DRACO` を定義して Draco をリンクしたときだけです（[Draco 圧縮](#draco)）。
+- `KHR_audio`: シーン全体の音源は `Scene::audioEmitters`（エミッターの番号の配列）、ノードに付く音源は `Node::emitter`（番号）に入ります。エミッターは `AudioEmitter`（`gain`・`loop`・`playing`、`type` が `positional` か `global`（既定）、`distanceModel` が `linear`・`inverse`（既定）・`exponential`、`positional` は円錐の角度と距離の減衰の設定）で、音源のファイルは `AudioSource`（`uri` か `bufferView`+`mimeType`）です。
+- `MSFT_lod`: ノードの `extensions["MSFT_lod"]` の `ids` が `Node::lods` に入ります（マテリアルの `lods` も同様です）。LOD の番号の配列で、解釈と切り替えは自分で行います。
+
+これ以外の拡張は、`extensions` の `Value` として残るだけで、tinygltf は中身を解釈しません。ゲームでよく使う `KHR_texture_transform` や `KHR_materials_*` も、ここに入ります。
 
 ## Draco 圧縮 {#draco}
 
@@ -154,5 +161,6 @@ README の制限はエンコード（Draco 圧縮での書き出し）は、で�
 ## 参考資料
 
 - tinygltf の README（Note on Extension Properties、Features、Status）と `tiny_gltf.h`（v2.9.7、`Value`・`ExtensionMap`・各構造体）: <https://github.com/syoyo/tinygltf>
-- 読んでいない範囲: 実装部。どの拡張をどのフィールドが自動で解釈するかの完全な一覧は、未確認（上の「解釈する拡張」はデータ構造から読み取れた範囲）
+- 実装部（`attic/tiny_gltf.h`）で、`"KHR_lights_punctual"`・`"KHR_draco_mesh_compression"`・`"KHR_audio"`・`MSFT_lod` を探して、自動で解釈する拡張の一覧を確かめた
+- 読んでいない範囲: `KHR_audio` の読み取りの細部（エラーの条件）
 - コードはコンパイルしていない

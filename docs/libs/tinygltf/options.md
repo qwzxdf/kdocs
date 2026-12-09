@@ -97,6 +97,17 @@ loader.SetImageLoader(PassThroughLoader, nullptr);
 
 `nullptr` を渡すと `RemoveImageLoader()` と同じでローダーが外れます。書き出し側にも同じ形の `SetImageWriter(WriteImageDataFunction, void*)` があります。関数の型は `bool(const std::string* basepath, const std::string* filename, const Image* image, bool embedImages, const FsCallbacks* fs_cb, const URICallbacks* uri_cb, std::string* out_uri, void* user_pointer)` で `out_uri` にファイルのパスかデータ URI を書きます。
 
+### 既定のローダーの動き {#default-loader}
+
+差し替えないときに使われる既定のローダー（`tinygltf::LoadImageData`）は、`stb_image` を呼びます。実装を読んで確かめた動きは次のとおりです。
+
+1. まず `stbi_info_from_memory` で画像のヘッダーだけを調べます。形式を判別できないと「Unknown image format. STB cannot decode image header」になります。通常は `err` に入って `false` で失敗します。ただし `as_is`（デコードせず元のバイト列を持つ設定）のときは `warn` に入るだけで、バイト列を `image` にコピーし、`width`・`height`・`component`・`bits`・`pixel_type` を `-1` にして成功扱いになります。サイズが `-1` の画像が出てくる場合は、これが原因です。
+2. 16 ビットの画像（`stbi_is_16_bit_from_memory`）は、`bits = 16`、`pixel_type = UNSIGNED_SHORT` として、まず 16 ビットで読みます。失敗したら 8 ビットで読み直します。
+3. チャンネル数は、`preserve_channels` が `true`（または `as_is`）ならファイルのまま、`false`（既定）なら**常に 4（RGBA）**にそろえます。コメントには、Vulkan の一部のドライバーが 24 ビット（RGB）の画像を扱えないため、とあります。つまり、既定では `Image::component` は 3 にならず、`image` のサイズは `width * height * 4`（8 ビットのとき）です。RGB のまま使いたければ、`SetPreserveImageChannels(true)` を呼びます。
+4. `req_width` と `req_height` が 1 以上のとき、実際の画像の大きさと違えば「Image width mismatch」「Image height mismatch」で失敗します。これは、画像が `bufferView` から来る場合に、glTF 側で宣言された大きさとの照合に使われます。
+
+DirectX 11 のテクスチャにするときは、既定の RGBA・8 ビット（`DXGI_FORMAT_R8G8B8A8_UNORM`）が、そのまま使える形です。sRGB のベースカラーなら `_UNORM_SRGB` にします。
+
 README はカスタム ローダーの使用例として、OpenEXR のデコーダーを挙げています。
 
 ## ファイル システムのコールバック {#fs-callbacks}
@@ -189,5 +200,6 @@ README は tinygltf を標準ライブラリだけで書かれた C++11 の移�
 ## 参考資料
 
 - tinygltf の README（Compile Options、CMake Options、Features）と `tiny_gltf.h`（v2.9.7、`FsCallbacks`・`URICallbacks`・`LoadImageDataFunction`）: <https://github.com/syoyo/tinygltf>
-- 読んでいない範囲: `tiny_gltf.h` の実装部。各コールバックの呼ばれる順番と失敗時の `err` の内容
+- `tiny_gltf.h`（v2 系。`attic/tiny_gltf.h`）の既定の `LoadImageData` と `UpdateImageObject` を読んだ
+- 読んでいない範囲: ファイル システムと URI のコールバックの、呼ばれる順番の細部
 - コードはコンパイルしていない
