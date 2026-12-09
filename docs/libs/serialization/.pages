@@ -5,6 +5,7 @@ nav:
   - simdjson.md
   - simdjson-advanced.md
   - rapidyaml.md
+  - rapidyaml-advanced.md
   - cereal.md
   - cereal-advanced.md
   - zpp-bits.md
