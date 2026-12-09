@@ -34,18 +34,20 @@ tags:
 
 | 関数 | 描くもの | 主な引数 |
 | --- | --- | --- |
-| `dl->AddLine(p1, p2, col, thickness)` | 線 | 太さ（既定 1） |
-| `dl->AddRect(min, max, col, rounding, flags, thickness)` | 四角の枠 | 角の丸み |
+| `dl->AddLine(p1, p2, col, thickness)` | 線（1.93 で 0.5 ピクセルのずらしがなくなった） | 太さ（既定 1） |
+| `dl->AddLineH(min_x, max_x, y, col, thickness)` | 水平線（1.93 以降。既定は内側に太る） | 太さ |
+| `dl->AddLineV(x, min_y, max_y, col, thickness)` | 垂直線（1.93 以降） | 太さ |
+| `dl->AddRect(min, max, col, rounding, thickness, flags)` | 四角の枠（1.92.8 で `thickness` と `flags` の順が入れ替わった） | 角の丸み |
 | `dl->AddRectFilled(min, max, col, rounding, flags)` | 塗りつぶした四角 | 角の丸み |
 | `dl->AddRectFilledMultiColor(min, max, c_ul, c_ur, c_br, c_bl)` | 四隅の色が違う四角（グラデーション） | 4 色 |
 | `dl->AddCircle(center, radius, col, segments, thickness)` | 円の枠 | 分割数（0 で自動） |
 | `dl->AddCircleFilled(center, radius, col, segments)` | 塗りつぶした円 | |
-| `dl->AddEllipse(center, radius, col, rot, segments, thickness)` | 楕円の枠 | 1.89 以降 |
+| `dl->AddEllipse(center, radius, col, rot, segments, thickness)` | 楕円の枠（`radius` は `ImVec2`） | 1.90 以降 |
 | `dl->AddTriangle(p1, p2, p3, col, thickness)` | 三角形の枠 | |
 | `dl->AddTriangleFilled(p1, p2, p3, col)` | 塗りつぶした三角形 | |
 | `dl->AddQuad(p1, p2, p3, p4, col, thickness)` | 四角形（自由な 4 点） | |
 | `dl->AddNgon(center, radius, col, num_segments, thickness)` | 正多角形 | 辺の数 |
-| `dl->AddPolyline(points, n, col, flags, thickness)` | 折れ線 | `ImDrawFlags_Closed` で閉じる |
+| `dl->AddPolyline(points, n, col, thickness, flags)` | 折れ線（1.92.8 で `thickness` と `flags` の順が入れ替わった） | `ImDrawFlags_Closed` で閉じる |
 | `dl->AddConvexPolyFilled(points, n, col)` | 凸多角形の塗りつぶし | |
 | `dl->AddBezierCubic(p1, p2, p3, p4, col, thickness)` | 3 次ベジェ曲線 | ノード エディタの配線 |
 | `dl->AddBezierQuadratic(p1, p2, p3, col, thickness)` | 2 次ベジェ曲線 | |
@@ -68,13 +70,16 @@ ImGui::Dummy(ImVec2(100, 20));
 
 ## 角の丸み（ImDrawFlags）
 
-- `ImDrawFlags_RoundCornersAll`: **全部**（`rounding > 0` の既定）
-- `ImDrawFlags_RoundCornersTop`: 上の 2 つ
-- `ImDrawFlags_RoundCornersBottom`: 下の 2 つ
-- `ImDrawFlags_RoundCornersLeft` / `Right`: 左 / 右の 2 つ
-- `ImDrawFlags_RoundCornersTopLeft` ほか: 1 つの角だけ
-- `ImDrawFlags_RoundCornersNone`: 丸めない
+- `ImDrawFlags_RoundAll`: **全部**（`rounding > 0` の既定）
+- `ImDrawFlags_RoundTop`: 上の 2 つ
+- `ImDrawFlags_RoundBottom`: 下の 2 つ
+- `ImDrawFlags_RoundLeft` / `RoundRight`: 左 / 右の 2 つ
+- `ImDrawFlags_RoundTopLeft` ほか: 1 つの角だけ
+- `ImDrawFlags_RoundNone`: 丸めない（値は 0 ではない）
 - `ImDrawFlags_Closed`: 折れ線を閉じる
+- `ImDrawFlags_StrokeInside` / `StrokeCenter` / `StrokeCenterBiased` / `StrokeOutside`: 線をどちら側に太らせるか（1.93 以降）
+
+名前は 1.93.0 で `RoundCornersXxx` から `RoundXxx` に変わりました。全フラグの意味と、線の位置の考え方は [ImDrawList と ImDrawData](../drawlist.md) に書いています。
 
 ## 色
 
@@ -149,6 +154,7 @@ bool Knob(const char* label, float* value, float min, float max) {
 
 ## 関連ページ
 
+- [ImDrawList と ImDrawData（独自の描画）](../drawlist.md)（全関数と全フラグの解説）
 - [関数早見表](index.md)
 - [状態と入力](state-io.md)
 - [フラグ](flags.md)

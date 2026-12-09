@@ -224,7 +224,7 @@ void MyRenderDrawData(ImDrawData* drawData) {
         for (const ImDrawCmd& cmd : cmdList->CmdBuffer) {
             if (cmd.UserCallback != nullptr) {
                 // 4. ユーザー コールバック。描画状態を壊すことがある
-                if (cmd.UserCallback == ImDrawCallback_ResetRenderState) {
+                if (cmd.UserCallback == ImGui::GetPlatformIO().DrawCallback_ResetRenderState) {   // 1.92.8 以降の書き方（旧 ImDrawCallback_ResetRenderState は廃止予定）
                     MySetRenderState(drawData);       // 状態を元に戻す、という印
                 } else {
                     cmd.UserCallback(cmdList, &cmd);  // ユーザーが仕込んだ関数を呼ぶ
