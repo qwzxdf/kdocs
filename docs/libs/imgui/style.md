@@ -249,7 +249,9 @@ ImGui::EndDisabled();                // Begin と必ず対にする
 
 ### 共通の項目フラグ：PushItemFlag {#itemflag}
 
-スタイルとは別に `PushItemFlag(ImGuiItemFlags, bool)` で囲んだ部品の振る舞いを変えられます。`ImGuiItemFlags_NoTabStop` は Tab キーで止まらないようにし、`NoNav` はキーボードとゲームパッドの操作の対象から外します。`ButtonRepeat` はボタンを押し続けている間、連続して `true` を返します。`AutoClosePopups` はメニュー項目などが押されたとき親のポップアップを自動で閉じるかを決めます。`AllowDuplicateId` は ID が重なっても警告しません。`Disabled` は `BeginDisabled` と同じ効果です。`MixedValue` は複数の選択で値が一致していない状態を表示します。
+スタイルとは別に `PushItemFlag(ImGuiItemFlags, bool)` で囲んだ部品の振る舞いを変えられます。`ImGuiItemFlags_NoTabStop` は Tab キーで止まらないようにし、`NoNav` はキーボードとゲームパッドの操作の対象から外します。`ButtonRepeat` はボタンを押し続けている間、連続して `true` を返します。`AutoClosePopups` はメニュー項目などが押されたとき親のポップアップを自動で閉じるかを決めます。`AllowDuplicateId` は ID が重なっても警告しません。`NoNavDefaultFocus` は、その部品を「最初にフォーカスされる部品」の候補から外します（タイトルバーの部品に使われています）。`Disabled` は `BeginDisabled` と同じ効果ですが内部用で、`GetItemFlags()` で読み戻すためにだけ公開されています。`MixedValue`（beta）は、複数の選択で値が一致していない「混在」の状態を表します。値の表示が `-` になり、Enter で確定すると、値が同じでも `true` を返して、全部の対象に適用できます。チェックボックス・ラジオボタン・スライダー・ドラッグ・入力・コンボが対応しています。
+
+`LiveEditOnInputText`（既定 `true`）と `LiveEditOnInputScalar`（既定 `false`）は、キーボードで値を打っている**途中**を、元の変数へ反映するかを決めます（`LiveEditOnInput` は両方）。`InputText` は、「123」と打つと 1、12、123 と順に変数が変わります。`DragFloat`・`SliderInt`・`InputScalar` などは、1.92.9（2026 年 7 月）から、確定したとき（Enter、Tab、フォーカスが外れたとき）にだけ反映されます。それ以前は、すべて即時反映でした。
 
 ## 自作のテーマを作る {#theme}
 

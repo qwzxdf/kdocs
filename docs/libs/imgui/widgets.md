@@ -208,7 +208,125 @@ ImGui::InputTextWithHint("##search", "検索...", &query);            // 空の�
 
 `ParseEmptyRefVal` と `DisplayEmptyRefVal` は `InputFloat`・`InputInt`・`InputScalar` 用です。前者は空の入力を 0 として扱い後者は、0 の値を表示しません。
 
-コールバックのフラグは `CallbackCompletion`（Tab）、`CallbackHistory`（上下の矢印キー）、`CallbackAlways`（毎回）、`CallbackCharFilter`（入力する文字の検査と置換）、`CallbackResize`（バッファの拡張の要求）、`CallbackEdit`（編集された）の 6 つです。コールバック関数は `ImGuiInputTextCallbackData*` を受け取り `EventFlag`・`EventChar`・`EventKey`・`Buf`・`BufTextLen`・`BufSize`・`CursorPos`・`SelectionStart`・`SelectionEnd`、`DeleteChars()`・`InsertChars()` などで中身を操作します。入力できる文字を制限するフィルターは、`CallbackCharFilter` の `EventChar` を書き換える（または 1 を返して拒否する）ことで作ります。
+### InputText のコールバック（ImGuiInputTextCallbackData） {#inputtext-callback}
+
+`InputText` の第 5 引数にコールバック関数を渡すと入力の途中に自分のコードを割り込ませられます。使いどころは入力できる文字の制限、Tab による補完、上下キーによる履歴、そして `std::string` のようにバッファが伸びる型のサポートです。割り込む場面は `flags` に立てた `ImGuiInputTextFlags_Callback...` のフラグで選びます。関数の型は `int (*)(ImGuiInputTextCallbackData* data)` で**普通は 0 を返します**。第 6 引数 `user_data` に渡したポインターは、コールバックの中の `data->UserData` で受け取れます。
+
+場面は 6 つあります。
+
+- `CallbackCompletion`: Tab キーが押されたとき。補完の候補を出す用です。
+- `CallbackHistory`: 上矢印か下矢印が押されたとき。コマンドラインの履歴をたどる用です。
+- `CallbackAlways`: 入力欄が処理される**たびに**（毎フレーム）。カーソル位置を調べるテキストを書き換えるといった用途です。
+- `CallbackCharFilter`: 文字が 1 つ入力されるたび。文字を置き換えるか捨てるかを決められます。
+- `CallbackResize`: 文字列の容量が足りなくなったとき。文字列が伸びる型で使います。
+- `CallbackEdit`: 文字が編集されたとき。`InputText` は編集されると `true` を返し、`IsItemEdited()` でも分かりますがこのコールバックは、**入力欄が操作されている最中**にバッファを書き換えたいときに役立ちます。
+
+コールバックの中で使う `ImGuiInputTextCallbackData` のメンバーは次のとおりです。読み取り専用のもの読み書きできるものどの場面で意味を持つかが、メンバーごとに決まっています。
+
+- `EventFlag`（読み取り）: いま呼ばれた理由。`ImGuiInputTextFlags_Callback...` のどれか 1 つです。複数のフラグを立てたときはこれで分岐します。
+- `Flags`（読み取り）: `InputText` に渡した `flags`。
+- `UserData`（読み取り）: `InputText` に渡した `user_data`。
+- `ID`（読み取り）: この入力欄の ID。
+- `EventKey`（読み取り。Completion と History）: 押されたキー。`ImGuiKey_Tab`・`ImGuiKey_UpArrow`・`ImGuiKey_DownArrow` のどれかです。
+- `EventChar`（読み書き。CharFilter）: 入力された文字。**別の文字に書き換えると置き換わり 0 にすると捨てられます**。コールバックから 1 を返すことも 0 を入れるのと同じ効果です。
+- `EventActivated`（読み取り。Always）: 入力欄がちょうど有効になった（クリックされた）フレームだけ `true`。
+- `BufDirty`（書き込み。Completion・History・Always）: `Buf` か `BufTextLen` を**直接書き換えたら `true` にします**。ImGui はこの印で内部の状態を更新します。
+- `Buf`（読み書き）: テキストのバッファ。Resize のときだけは渡したバッファと同じものを指し、ポインターを入れ替えられます。Completion・History・Always のときは、**ImGui 内部のバッファ**を指し（渡したバッファそのものではありません）、ポインターの入れ替えは禁止で、指す先の中身だけを書きます。書いた内容はコールバックのあとすぐに渡したバッファへ反映されます。
+- `BufTextLen`（読み書き）: テキストのバイト数。終端の `\0` を含みません。C++ の `string::length()` に当たります。
+- `BufSize`（読み取り）: バッファの大きさ（バイト数）で、終端の `\0` を含みます。`string::capacity() + 1` に当たります。
+- `CursorPos`・`SelectionStart`・`SelectionEnd`（読み書き）: カーソル位置と選択範囲（バイトの位置）。選択がないときは `SelectionStart` と `SelectionEnd` が等しくなります。CharFilter でも読み書きできます。
+
+文字列の編集にはメンバーを直接書き換えるより**ヘルパー関数**を使うほうが安全です。
+
+- `DeleteChars(int pos, int bytes_count)`: `pos` から `bytes_count` バイトを消します。
+- `InsertChars(int pos, const char* text, const char* text_end = nullptr)`: `pos` に文字列を挿入します。容量が足りなければ**Resize のコールバックを呼んで**バッファを伸ばします。
+- `SelectAll()`: 全部を選択します。
+- `SetSelection(int s, int e)`: 選択範囲を設定します（カーソルは `e` に置かれます）。
+- `ClearSelection()`: 選択を解除します。
+- `HasSelection()`: 選択があるか調べます。
+
+これらを呼ぶと選択が解除される点に注意します（ヘッダーのコメント）。`Buf` を直接書き換えてよいのは、容量が変わらない編集のときだけで、その場合は `BufTextLen`（0 以上で `BufSize` 未満）を更新して、`BufDirty` を `true` にします。
+
+#### 文字の制限（CharFilter）
+
+```cpp
+// 英数字だけを受け付けるフィルター。それ以外の文字は捨てる
+static int FilterAlnum(ImGuiInputTextCallbackData* data) {
+  ImWchar c = data->EventChar;                       // いま入力された文字（Unicode のコードポイント）
+  if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
+    return 0;                                        // 0 を返すと受け付ける
+  }
+  return 1;                                          // 1 を返すと捨てる（data->EventChar = 0 と同じ）
+}
+
+static char id[32] = "";
+ImGui::InputText("ID", id, sizeof(id), ImGuiInputTextFlags_CallbackCharFilter, FilterAlnum);
+```
+
+`ImWchar` は既定で 16 ビットです。1 文字が 16 ビットを超える文字（絵文字など）を扱うときは、`imconfig.h` で `IMGUI_USE_WCHAR32` を定義します。`Chars...` のフラグ（数字だけなど）で足りる制限は、フラグのほうが簡単です。
+
+#### 補完と履歴（Completion・History）
+
+```cpp
+// コンソールの履歴。上下キーで過去のコマンドをたどる
+struct Console {
+  std::vector<std::string> history;                  // 入力済みのコマンド
+  int pos = -1;                                      // -1 は新しい入力。0 以上は history の添字
+};
+
+static int ConsoleCallback(ImGuiInputTextCallbackData* data) {
+  Console* con = static_cast<Console*>(data->UserData);   // InputText の最後の引数で渡したもの
+  if (data->EventFlag == ImGuiInputTextFlags_CallbackHistory) {
+    int prev = con->pos;
+    if (data->EventKey == ImGuiKey_UpArrow) {              // 上キー：より古い履歴へ
+      if (con->pos == -1) con->pos = static_cast<int>(con->history.size()) - 1;
+      else if (con->pos > 0) --con->pos;
+    } else if (data->EventKey == ImGuiKey_DownArrow) {     // 下キー：より新しい履歴へ（end で空に戻る）
+      if (con->pos != -1 && ++con->pos >= static_cast<int>(con->history.size())) con->pos = -1;
+    }
+    if (prev != con->pos) {                                // 位置が変わったときだけ、欄の中身を入れ替える
+      const char* text = (con->pos >= 0) ? con->history[con->pos].c_str() : "";
+      data->DeleteChars(0, data->BufTextLen);              // 全部消して
+      data->InsertChars(0, text);                          // 履歴の文字列を入れる（容量不足なら自動で伸びる）
+    }
+  }
+  return 0;
+}
+
+static Console con;
+static char line[256] = "";
+ImGui::InputText("##cmd", line, sizeof(line),
+                 ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackHistory,
+                 ConsoleCallback, &con);
+```
+
+補完は同じ作りで `ImGuiInputTextFlags_CallbackCompletion` を立て `EventFlag` が `CallbackCompletion` のときにカーソルの位置（`CursorPos`）の手前の単語を取り出して、候補を `InsertChars` で挿入します。`imgui_demo.cpp` の「Console」の例が、補完・履歴・色付きのログまでそろえた実装で、同じ構造です。
+
+#### 文字列が伸びる型を渡す（Resize）
+
+`CallbackResize` は文字列の容量が足りなくなったとき呼ばれ新しい `BufSize` を渡してきます。コールバックは**その大きさを実現しなければなりません**（`std::string` なら `resize` を呼んで、`Buf` を新しいポインターに差し替えます）。`misc/cpp/imgui_stdlib.cpp` の `InputText(label, std::string*)` がこの形の標準的な実装です。
+
+```cpp
+// imgui_stdlib.cpp と同じ形の最小の実装（公式の実装を読んで、同じ構造で書いたもの）
+static int ResizeCallback(ImGuiInputTextCallbackData* data) {
+  if (data->EventFlag == ImGuiInputTextFlags_CallbackResize) {
+    auto* str = static_cast<std::string*>(data->UserData);
+    str->resize(data->BufTextLen);                       // 新しい長さに合わせて伸ばす（終端の \0 は string が持つ）
+    data->Buf = const_cast<char*>(str->c_str());         // バッファのポインターが変わったことを伝える
+  }
+  return 0;
+}
+
+std::string text;
+ImGui::InputText("メモ", const_cast<char*>(text.c_str()), text.capacity() + 1,
+                 ImGuiInputTextFlags_CallbackResize, ResizeCallback, &text);
+```
+
+実際は、`imgui_stdlib.h` を取り込めば `InputText(label, &str)` の 1 行で済みます。公式の実装は `CallbackResize` のほか利用者が渡した別のコールバックも**連鎖して**呼ぶ作りで、自分でも使える形です。上のコードは仕組みを見せるための最小形で、`string::capacity()` が 0 のとき（空の文字列）の扱いまでは確かめていません（コンパイルしていません）。
+
+#### 入力の確定のタイミングと LiveEdit
+
+`InputText` は既定では**打った文字が 1 文字ずつ**、すぐに元の変数へ反映されます（`ImGuiItemFlags_LiveEditOnInputText` が既定で有効）。1.92.9（2026 年 7 月）から、`DragFloat`・`SliderInt`・`InputScalar` などの数値の部品は逆になりキーボードで数値を打つとき**確定したとき（Enter、Tab、フォーカスが外れたとき）にだけ**反映されます（`ImGuiItemFlags_LiveEditOnInputScalar` が既定で無効）。たとえば「123」と打つとき LiveEdit が有効なら 1、12、123 と順に値が変わり無効なら確定後に 123 になるだけです。変更中の値が途中の状態でゲームに影響してはいけない設定の値には、無効のほうが安全です。切り替えは `PushItemFlag(ImGuiItemFlags_LiveEditOnInput, true)` のように行います（[スタイルとテーマ](style.md#itemflag)）。`EnterReturnsTrue` を使う代わりに `IsItemDeactivatedAfterEdit()` で確定を検出する方法もヘッダーは勧めています。
 
 ### 数値の入力：InputFloat・InputInt・InputDouble
 
@@ -601,7 +719,8 @@ ImGui::EndDisabled();
 ## 参考資料
 
 - Dear ImGui `imgui.h`（Widgets の各節、`ImGuiTreeNodeFlags_`・`ImGuiSelectableFlags_`・`ImGuiComboFlags_`・`ImGuiInputTextFlags_`・`ImGuiColorEditFlags_`・`ImGuiSliderFlags_`・`ImGuiPopupFlags_`・`ImGuiTableFlags_`・`ImGuiTableColumnFlags_`・`ImGuiMultiSelectFlags_`・`ImGuiDragDropFlags_`）。版は 1.93.2 WIP でした。
-- 読んでいないもの: `imgui_demo.cpp` の全文、`ImGuiInputTextCallbackData` の宣言の全文、`ImGuiSelectionBasicStorage` の宣言、`ImGuiListClipper` の宣言の詳細。そのため、コールバックのメンバーの一覧、複数選択のコード、ソート指定のメンバー名は私の知識に基づいた書き方で、ヘッダーの原文では確かめていません。`ImPlot` は解説していません。
+- `ImGuiInputTextCallbackData` の宣言は `imgui.h` の全文を読みました。`misc/cpp/imgui_stdlib.cpp` の `InputText(std::string*)` の実装も読みました。
+- 読んでいないもの: `imgui_demo.cpp` の全文、`ImGuiSelectionBasicStorage` の宣言、`ImGuiListClipper` の宣言の詳細。そのため、複数選択のコードとソート指定のメンバー名は私の知識に基づいた書き方で、ヘッダーの原文では確かめていません。`ImPlot` は解説していません。
 - 表示のコードは**コンパイルして確かめていません**。
 
 ## よくあるミス
