@@ -6,6 +6,7 @@ nav:
   - dx12.md
   - widgets.md
   - layout.md
+  - input.md
   - docking.md
   - fonts.md
   - style.md

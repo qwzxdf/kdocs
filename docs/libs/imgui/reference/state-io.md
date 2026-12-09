@@ -173,5 +173,6 @@ io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
 
 - [関数早見表](index.md)
 - [レイアウトとウィンドウ](layout.md)
+- [キー・マウス・ショートカットの入力](../input.md)（`ImGuiKey` の全一覧、`Shortcut` のフラグ）
 - [描画（ImDrawList）](draw.md)
 - [ゲームでのデバッグ画面](../debug-ui.md)
