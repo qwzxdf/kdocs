@@ -13,10 +13,10 @@ tags:
 `#include "ImSequencer.h"`
 </div>
 
-**ImSequencer**（イムシーケンサー）は、[ImGuizmo](imguizmo.md) と同じ作者のリポジトリに入っている、タイムライン（シーケンサー）を出す ImGui の部品です。動画編集ソフトや Unity の Timeline のような横軸が時間（フレーム）で、縦に項目が並びそれぞれの項目が「いつからいつまで」を帯で表す画面を作れます。アニメーションのクリップ、エフェクトの発生タイミング、カットシーンのイベントなどをマウスで編集できます。使い方は自分のデータを `SequencerInterface` という決まった窓口（インターフェース）でライブラリに見せる形です。
+**ImSequencer**（イムシーケンサー）は、[ImGuizmo](imguizmo.md) と同じ作者のリポジトリに入っている、タイムライン（シーケンサー）を出す ImGui の部品です。動画編集ソフトや Unity の Timeline のような横軸が時間（フレーム）で、縦に項目が並びそれぞれの項目が「いつからいつまで」を帯で表す画面を作れます。アニメーションのクリップ、エフェクトの発生タイミング、カットシーンのイベントなどをマウスで編集できます。使い方は自分のデータを `SequenceInterface` という決まった窓口（インターフェース）でライブラリに見せる形です。
 
 !!! tip "ポイント"
-    - 自分の **データ（項目の一覧）を持つクラス**を作り**`ImSequencer::SequencerInterface` を継承**して、決まった関数を実装する。
+    - 自分の **データ（項目の一覧）を持つクラス**を作り**`ImSequencer::SequenceInterface` を継承**して、決まった関数を実装する。
     - 毎フレーム、<strong>`ImSequencer::Sequencer(...)` を呼ぶ</strong>。現在のフレーム・開閉・選択・表示の先頭フレームは、自分の変数を渡してライブラリに更新してもらう。
     - 項目の「開始・終了フレーム」は、<strong>ポインタ（`int*`）を渡す</strong>ので、ライブラリがマウス操作で書き換える。
     - オプションのフラグで、追加・削除・フレームの移動・コピペのどれを許すかを決める。
@@ -87,7 +87,7 @@ struct Clip {
 };
 
 // ライブラリに自分のデータを見せる窓口
-class MySequence : public ImSequencer::SequencerInterface {
+class MySequence : public ImSequencer::SequenceInterface {
  public:
   int GetFrameMin() const override { return frame_min_; }
   int GetFrameMax() const override { return frame_max_; }
@@ -156,7 +156,7 @@ void DrawTimeline(MySequence& sequence) {
 
 ### 流れ
 
-<svg class="fig flow" viewBox="0 0 570 172" role="img" aria-label="ImSequencer のデータの流れ"><defs><marker id="fl57298" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker></defs><text x="14" y="22" class="fig-title">ImSequencer のデータの流れ</text><line x1="141.0" y1="124.0" x2="199.0" y2="124.0" stroke="currentColor" stroke-width="2" marker-end="url(#fl57298)"/><text x="170.0" y="118.0" text-anchor="middle" style="font-size:12px">Get で見せる</text><line x1="370.0" y1="124.0" x2="428.0" y2="124.0" stroke="currentColor" stroke-width="2" marker-end="url(#fl57298)"/><text x="399.0" y="118.0" text-anchor="middle" style="font-size:12px">毎フレーム</text><path d="M486.5,102.0 Q284.8,50.0 83.0,102.0" fill="none" stroke="currentColor" stroke-width="2" marker-end="url(#fl57298)"/><text x="284.8" y="64.0" text-anchor="middle" style="font-size:12px">直接書き換え</text><rect x="28.0" y="104.0" width="110" height="40" rx="9" fill="rgba(76,139,245,0.22)" stroke="#4c8bf5" stroke-width="2"/><text x="83.0" y="124.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">自分のデータ</text><rect x="202.0" y="104.0" width="165" height="40" rx="9" fill="rgba(76,139,245,0.22)" stroke="#4c8bf5" stroke-width="2"/><text x="284.5" y="124.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">SequencerInterface</text><rect x="431.0" y="104.0" width="111" height="40" rx="9" fill="rgba(76,139,245,0.22)" stroke="#4c8bf5" stroke-width="2"/><text x="486.5" y="124.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">Sequencer()</text></svg>
+<svg class="fig flow" viewBox="0 0 570 172" role="img" aria-label="ImSequencer のデータの流れ"><defs><marker id="fl57298" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker></defs><text x="14" y="22" class="fig-title">ImSequencer のデータの流れ</text><line x1="141.0" y1="124.0" x2="199.0" y2="124.0" stroke="currentColor" stroke-width="2" marker-end="url(#fl57298)"/><text x="170.0" y="118.0" text-anchor="middle" style="font-size:12px">Get で見せる</text><line x1="370.0" y1="124.0" x2="428.0" y2="124.0" stroke="currentColor" stroke-width="2" marker-end="url(#fl57298)"/><text x="399.0" y="118.0" text-anchor="middle" style="font-size:12px">毎フレーム</text><path d="M486.5,102.0 Q284.8,50.0 83.0,102.0" fill="none" stroke="currentColor" stroke-width="2" marker-end="url(#fl57298)"/><text x="284.8" y="64.0" text-anchor="middle" style="font-size:12px">直接書き換え</text><rect x="28.0" y="104.0" width="110" height="40" rx="9" fill="rgba(76,139,245,0.22)" stroke="#4c8bf5" stroke-width="2"/><text x="83.0" y="124.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">自分のデータ</text><rect x="202.0" y="104.0" width="165" height="40" rx="9" fill="rgba(76,139,245,0.22)" stroke="#4c8bf5" stroke-width="2"/><text x="284.5" y="124.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">SequenceInterface</text><rect x="431.0" y="104.0" width="111" height="40" rx="9" fill="rgba(76,139,245,0.22)" stroke="#4c8bf5" stroke-width="2"/><text x="486.5" y="124.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">Sequencer()</text></svg>
 
 
 ## 関数・型の詳しい説明
@@ -165,14 +165,14 @@ void DrawTimeline(MySequence& sequence) {
 
 ```cpp
 namespace ImSequencer {
-bool Sequencer(SequencerInterface* sequencer, int* currentFrame, bool* expanded,
+bool Sequencer(SequenceInterface* sequencer, int* currentFrame, bool* expanded,
                int* selectedEntry, int* firstFrame, int sequenceOptions);
 }
 ```
 
 | 引数 | 型 | 意味 |
 | --- | --- | --- |
-| `sequencer` | `SequencerInterface*` | 自分のデータを見せる `SequencerInterface` |
+| `sequencer` | `SequenceInterface*` | 自分のデータを見せる `SequenceInterface` |
 | `currentFrame` | `int*` | **現在のフレーム**の変数へのポインタ。マウスで動かすと書き換わる |
 | `expanded` | `bool*` | タイムライン全体が開いているかの変数へのポインタ（折りたたみ用） |
 | `selectedEntry` | `int*` | 選択中の項目の番号へのポインタ（選択がなければ `-1`） |
@@ -182,11 +182,27 @@ bool Sequencer(SequencerInterface* sequencer, int* currentFrame, bool* expanded,
 - 戻り値: 今のフレームにユーザーが何かを操作したとき `true`
 - `currentFrame`、`expanded`、`selectedEntry`、`firstFrame` は自分で持っている変数（`static` やメンバ）を渡します。毎フレーム新しく作ると状態が保持されません
 - `ImGui::Begin` と `End` の間で呼びます
+- ヘッダーのコメントは戻り値を「選択が行われたら `true`」と書いています。実際の更新は、引数のポインターから受け取ります
+- `expanded` を `nullptr` にすると折りたたみのボタンは出ず常に開いた状態になります。`currentFrame` と `firstFrame` もソースが `nullptr` を確かめる箇所があり省けます
 
-### SequencerInterface {#interface}
+#### 内部のしくみ（ソースから）
+
+ソースを読むと次のことが分かります。ここに挙げるものはすべて `ImSequencer.cpp` の挙動です。
+
+- **ズームの状態は関数内の `static` 変数に入っています。** 1 フレームの幅（ピクセル）は、初期値が 10 で 0.1 から 50 の範囲に収められ目標値へ向けて毎フレーム 0.33 ずつ近づきます。つまり、ウィンドウ 1 つにシーケンサーを 2 つ出すとズームが共有されます
+- **目盛りの間隔はズームに合わせて自動で変わります。** ラベルの間が約 150 ピクセル以上になるまで、間隔を広げます
+- **帯の描画は `Get` が返した開始と終了のフレームを含みます。** 右端は終了フレームの次の境（`終了 × 幅 + 幅`）までです。1 フレームだけの項目は幅が 1 フレーム分になります
+- **Alt を押しながら、マウスの中ボタンをドラッグすると、表示範囲がスクロールします。** ウィンドウにフォーカスがあるときだけ動きます
+- **画面下のスクロール バーはズーム バーを兼ねています。** バーの両端のつまみをドラッグすると、ズームします。マウス ホイールでのズームはソースでは `#if 0` の中にあり無効です
+- **項目の追加はヘッダーの「＋」ボタンで開く `addEntry` のポップアップから行います。** `GetItemTypeCount()` 個の種類を選択肢に並べ選ぶと `Add(type)` を呼んで、新しい項目を選択状態にします
+- **「−」ボタンは各項目の左にあります。** 押すとそのフレームの描画の後で `Del(index)` が呼ばれ選択中の項目なら選択が外れます。複製も同じように描画の後で `Duplicate(index)` が呼ばれます
+- **`BeginEdit(index)` は帯をつかんだ瞬間に `EndEdit()` は、離したときに呼ばれます。** 端をつかむか中をつかむかで、動かす対象（開始、終了、両方）が変わります
+
+
+### SequenceInterface {#interface}
 
 ```cpp
-struct SequencerInterface {
+struct SequenceInterface {
   virtual int GetFrameMin() const = 0;
   virtual int GetFrameMax() const = 0;
   virtual int GetItemCount() const = 0;
@@ -235,6 +251,12 @@ struct SequencerInterface {
 | `CustomDrawCompact(...)` | 閉じているときの帯の上に小さな絵を描く（キーフレームの印など） |
 | `GetCollapseFmt()` | タイムラインを折りたたんだときの表示の書式 |
 
+`SequenceInterface` には仮想関数のほかにメンバー変数 `bool focused` が 1 つあります（初期値は `false`）。ソースでは `Sequencer` が描く子ウィンドウにフォーカスがあるかを毎フレームここへ書き込みます。キーボードの操作（コピー、貼り付け再生のキー）をシーケンサーにフォーカスがあるときだけ受け付けたいときに読みます。
+
+仮想デストラクターはヘッダーで `= default` として定義されているので、派生クラスを基底のポインターで消しても問題ありません。
+
+`GetCollapseFmt` の既定値は `"%d Frames / %d entries"` でタイムライン全体を折りたたんだときの 1 行にフレーム数（最大 − 最小）と項目の数を、この順に入れます。書式に `%d` を 2 つこの順で入れます。日本語にするなら `"%d フレーム / %d 件"` のように返します。
+
 !!! warning "Get の `color` の並び"
     色は `0xAABBGGRR`（赤と青が逆の ABGR）です。`0xFF0000FF` は赤になります。
 
@@ -259,6 +281,8 @@ enum SEQUENCER_OPTIONS {
 - `SEQUENCER_DEL`: 「−」ボタンで項目を削除できる（選択中の項目）
 - `SEQUENCER_COPYPASTE`: 「Copy」「Paste」のボタンを出す
 - `SEQUENCER_EDIT_ALL`: `EDIT_STARTEND` と `CHANGE_FRAME`
+
+`SEQUENCER_EDIT_ALL` に追加・削除・コピーが含まれない点に注意します。値は `1 << 2` と `1 << 0` が欠番で `EDIT_STARTEND` が 2、`CHANGE_FRAME` が 8、`ADD` が 16、`DEL` が 32、`COPYPASTE` が 64 です。メニューで「追加と削除も許す」ときは、`SEQUENCER_EDIT_ALL | SEQUENCER_ADD | SEQUENCER_DEL` と書きます。
 
 `|` で組み合わせます。再生中は `SEQUENCER_EDIT_NONE`（または `CHANGE_FRAME` だけ）にして、編集を止めるといった切り替えができます。
 
@@ -327,24 +351,91 @@ virtual void CustomDraw(int index, ImDrawList* draw_list, const ImRect& rc,
 
 ### ImCurveEdit（カーブの編集） {#curveedit data-toc-label="ImCurveEdit"}
 
+ImCurveEdit はカーブ（折れ線やベジェ）を描いて、点をマウスで動かす部品です。`ImCurveEdit.h` に `Delegate`、`CurveType`、`EditPoint`、`Edit` の 4 つがあります。`#include "ImCurveEdit.h"` で使います。
+
 ```cpp
 namespace ImCurveEdit {
+enum CurveType { CurveNone, CurveDiscrete, CurveLinear, CurveSmooth, CurveBezier };
+
+struct EditPoint { int curveIndex; int pointIndex; };   // 選択中の点（カーブの番号と点の番号）
+
 struct Delegate {
-  virtual size_t GetCurveCount() = 0;
-  virtual ImVec2* GetPoints(size_t curveIndex) = 0;
+  bool focused = false;                                  // Edit が、フォーカスの有無を書き込む
+  virtual size_t GetCurveCount() = 0;                    // カーブの本数
+  virtual bool IsVisible(size_t curveIndex) { return true; }
+  virtual CurveType GetCurveType(size_t curveIndex) const { return CurveLinear; }
+  virtual ImVec2& GetMin() = 0;                          // 表示範囲の左下（値の空間）
+  virtual ImVec2& GetMax() = 0;                          // 表示範囲の右上
   virtual size_t GetPointCount(size_t curveIndex) = 0;
-  virtual uint32_t GetCurveColor(size_t curveIndex) = 0;
+  virtual uint32_t GetCurveColor(size_t curveIndex) = 0; // 0xAABBGGRR
+  virtual ImVec2* GetPoints(size_t curveIndex) = 0;      // x が時間、y が値の点の配列
   virtual int EditPoint(size_t curveIndex, int pointIndex, ImVec2 value) = 0;
   virtual void AddPoint(size_t curveIndex, ImVec2 value) = 0;
-  /* ... */
+  virtual unsigned int GetBackgroundColor() { return 0xFF202020; }
+  virtual void BeginEdit(int index) {}                   // アンドゥ用
+  virtual void EndEdit() {}
 };
+
 int Edit(Delegate& delegate, const ImVec2& size, unsigned int id,
-         const ImRect* clippingRect = nullptr, ImVector<ImRect>* selectedPoints = nullptr);
+         const ImRect* clippingRect = nullptr, ImVector<EditPoint>* selectedPoints = nullptr);
 }
 ```
 
-- カーブを描いてマウスで点を動かして編集する部品です。`Delegate` を実装して自分のカーブのデータ（点の配列）を見せます。`CustomDraw` の中で `ImCurveEdit::Edit(...)` を呼ぶと項目の中にカーブ エディタが出ます
-- 細かい使い方は ImGuizmo のリポジトリの `example/main.cpp` の `RampEdit` が参考になります
+必ず実装するのは `GetCurveCount`、`GetMin`、`GetMax`、`GetPointCount`、`GetCurveColor`、`GetPoints`、`EditPoint`、`AddPoint` の 8 つです。
+
+`GetMin` と `GetMax` が参照（`ImVec2&`）を返すのは `Edit` が、ズームやスクロールのたびにこの値を直接書き換えるためだと考えられます（ソースでは、`Edit` が `GetMin()` と `GetMax()` の参照を取り、ホイールのズームで `min.y` と `max.y` を書き換えています）。表示範囲を保持する変数をデリゲートのメンバーに持たせて、そのまま返します。
+
+`CurveType` は点の間のつなぎ方です。`CurveNone` は線を描かず `CurveDiscrete` は階段状に `CurveLinear` は直線で、`CurveSmooth` はなめらかな補間で `CurveBezier` はベジェ曲線で、つなぎます。`GetCurveType` を上書きしなければ `CurveLinear` です。
+
+`EditPoint` の戻り値は点を動かしたあとのその点の新しい番号です。点が x 方向に動いて隣の点を追い越すと並びが変わるので、`Edit` は、返された番号で、選択を付け替えます（デリゲート側で、x の昇順に並べ直すのが定番です）。`AddPoint` はカーブ上の空いた所をダブルクリックしたときに新しい点を足します。
+
+`Edit` の戻り値は `int` です。戻り値の意味はヘッダーに書かれていません。`selectedPoints` を渡すと選択中の点（`EditPoint`）の配列が、この引数へ書き込まれます。`id` は ImGui の ID スタックと同じ役割で、1 つの画面に複数のカーブ エディタを置くときに別々の値にします。
+
+```cpp
+struct RampEdit : ImCurveEdit::Delegate {
+  RampEdit() {
+    points_[0] = {ImVec2(0.0f, 0.0f), ImVec2(0.5f, 0.8f), ImVec2(1.0f, 1.0f)};   // 3 点のカーブ
+    min_ = ImVec2(0.0f, 0.0f);
+    max_ = ImVec2(1.0f, 1.0f);
+  }
+  size_t GetCurveCount() override { return 1; }
+  size_t GetPointCount(size_t) override { return points_[0].size(); }
+  ImVec2* GetPoints(size_t i) override { return points_[i].data(); }
+  uint32_t GetCurveColor(size_t) override { return 0xFF0080FF; }      // オレンジ（ABGR）
+  ImVec2& GetMin() override { return min_; }
+  ImVec2& GetMax() override { return max_; }
+  int EditPoint(size_t curve, int point, ImVec2 v) override {
+    points_[curve][point] = v;
+    std::sort(points_[curve].begin(), points_[curve].end(),
+              [](const ImVec2& a, const ImVec2& b) { return a.x < b.x; });   // x の昇順に保つ
+    return point;   // 並べ直しで番号が変わるなら、探し直して返す（この例は省略）
+  }
+  void AddPoint(size_t curve, ImVec2 v) override { points_[curve].push_back(v); }
+
+  std::vector<ImVec2> points_[1];
+  ImVec2 min_, max_;
+};
+
+// 毎フレーム（ImGui のウィンドウの中で）
+static RampEdit ramp;
+ImCurveEdit::Edit(ramp, ImVec2(400.0f, 200.0f), 137);   // 137 は、このエディタの ID
+```
+
+このコードはコンパイルしていません。`Edit` の引数の意味とデリゲートの形はヘッダーから書いたものです。細かい使い方は ImGuizmo のリポジトリの `example/main.cpp` の `RampEdit` が参考になります。
+
+### ImZoomSlider（表示範囲のスライダー） {#zoomslider data-toc-label="ImZoomSlider"}
+
+リポジトリには `ImZoomSlider.h` もあります。横（または縦）のバーの両端のつまみをドラッグして、表示する範囲を決める部品でタイムラインやカーブの下に置いて、ズームを操作するために使います。ヘッダーだけのテンプレート関数です。
+
+```cpp
+template<typename T>
+bool ImZoomSlider::ImZoomSlider(const T lower, const T higher, T& viewLower, T& viewHigher,
+                                float wheelRatio = 0.01f, ImGuiZoomSliderFlags flags = 0);
+```
+
+`lower` と `higher` は全体の範囲、`viewLower` と `viewHigher` はいま表示している範囲です（参照で受け取り書き換えます）。`wheelRatio` はマウス ホイール 1 目盛りで動かす量を表示範囲の幅に対する割合で表した値です（ソースでは `ホイール量 × wheelRatio × 表示範囲の幅`）。
+
+`flags` は 4 つです。`ImGuiZoomSliderFlags_Vertical`（1）で縦向きにします。`ImGuiZoomSliderFlags_NoAnchors`（2）は両端のつまみ（アンカー）を出さず `ImGuiZoomSliderFlags_NoMiddleCarets`（4）は、バーの中央の印を出さず `ImGuiZoomSliderFlags_NoWheel`（8）はホイールでの操作を止めます。
 
 ## タイムラインとゲームをつなぐ
 
@@ -403,7 +494,7 @@ void ApplyTimeline(const MySequence& sequence, int current_frame) {
 ## これだけ覚える
 
 !!! abstract "まとめ"
-    - [x] `SequencerInterface` を継承して、自分のデータを見せる（`Get` で開始・終了のアドレスを渡す）
+    - [x] `SequenceInterface` を継承して、自分のデータを見せる（`Get` で開始・終了のアドレスを渡す）
     - [x] 毎フレーム `ImSequencer::Sequencer(...)` を呼び現在のフレームなどは**自分の変数**で持つ
     - [x] オプションのフラグで、編集できる範囲を決める
     - [x] アンドゥは `BeginEdit` / `EndEdit`、項目の中の絵は `CustomDraw`
