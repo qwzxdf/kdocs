@@ -404,6 +404,74 @@ for (ryml::ConstNodeRef child : node.children()) {
 - メモリ: ノードを 1 つの配列で持つので、確保の回数がとても少ない
 - 一番速い使い方: `parse_in_place` で入力を直接使う。`Tree` を使い回す（`clear()` して再利用）
 
+## 公式 README と標準への適合 {#readme}
+
+公式の README・YAML standard のページ・CMake build settings のページ・Using のページを読んで、上の節に足りなかった所を書きます。Python 版と、readthedocs のうちクイックスタートの本体は、取得できなかったか、途中までしか読めていません。末尾の「読めなかった範囲」に書きます。
+
+### 速さの数字 {#readme_speed}
+
+README の数字は、YAML の読み込みが毎秒約 200 MB で、yaml-cpp より普通は 30 倍速く、どんなときでも 10 倍を下回りません。書き出しは毎秒約 600 MB で、yaml-cpp の約 150 倍（下限でも 50 倍）です。JSON の読み込みは、`ryml_json` で毎秒約 908 MB で、RapidJSON の in-place モード（約 1742 MB/s）に次ぐ速さです。JSON の書き出しは `ryml_json_str` で毎秒約 1035 MB で、比べたライブラリの中で最速とあります。比較相手は、yaml-cpp・libyaml・libfyaml・RapidJSON・sajson・jsoncpp・nlohmann/json です。
+
+これらは公式の測定環境での値です。自分のゲームのデータで同じ倍率になるとは限りません。数字の根拠になる設計は、README によると、パーサーが再帰を使わない状態機械で、木が平らな配列（索引でノードをたどる）で、ノードの文字列が元のバッファーへのビューだから、コピーが起きない、ということです。数値の変換には、c4core の変換機能が使われています。
+
+### 適合性と、意図的な違い {#deviations}
+
+ryml は YAML 1.2 に完全に準拠し、YAML test suite（約 400 件の基準ケース）の全件に通るとされています。公式の CI は、各ケースを、パース → 出力 → 再パースと、4 回続けて往復させて、基準のイベントと照らします。改行を Unix と Windows の両方にしたり、出力先を文字列・ファイル・ストリームにしたりして、全体で数十万件のテストになります。そのうえで、README は「既定の挙動に、小さな意図的な違いがある」と書いており、次の 6 つが挙がっています。自分が書く YAML が、これに触れていないかを確かめてください。
+
+1 つ目は、**マップのキーはスカラーだけ**という制限です。パーサーは YAML の全機能を読めますが、できあがる木が、スカラー以外のキーを持てません。複雑なキーの YAML を読ませると、エラーになります。
+
+2 つ目は、`:` と `-` の後ろのタブです。既定ではエラーにします。許したいときは、`RYML_WITH_TAB_TOKENS` を付けてビルドしますが、パーサーの最も熱い所に分岐が増えるので、読み込みが最大 10% 遅くなります。YAML ファイルの字下げにタブを入れるエディターの設定は、直すのが正解です。
+
+3 つ目は、ディレクティブです。`%YAML` は無視され、効果がありません。`%TAG` は、木 1 つにつき 4 個までで、増やすには `RYML_MAX_TAG_DIRECTIVES` を定義します。公式は、`%TAG` が YAML 1.3 でなくなるかもしれない、と書いています。
+
+4 つ目は、文字コードです。UTF-16 と UTF-32 のファイルは読めません。UTF-8 で保存してください。BOM は、ストリームや文書の先頭にあるものは正しく扱われ、スカラーの中の BOM は無視されます。標準は、書き出すときに BOM を引用符で囲むよう求めますが、ryml はそれをしません。
+
+5 つ目は、**キーの重複を許す**ことです。同じキーが 2 回出ても、エラーになりません。一意性を調べると、平らな木で、読み込みに対数線形の費用が足され、コードも複雑になるためです。必要なら、読み込んだあとに木を歩いて、自分で調べます。
+
+6 つ目は、公式が最初に書いている注意で、YAML の問題を調べるなら、オンラインの lint ツールより、play.yaml.com を使うことです。lint ツールには、完全に準拠していないものが多いからです。
+
+### CMake のビルド設定 {#cmake_settings}
+
+CMake の変数を、非既定の値にすると、同じ名前のマクロがコンパイル コマンドに付きます。主な変数は次のとおりです。
+
+`RYML_WITH_TAB_TOKENS`（既定 OFF）は、上のタブの許可です。`RYML_WITH_LEGACY_OPERATORS`（既定 OFF）は、古い演算子の `=`・`|=`・`<<`・`>>` を有効にするかどうかです。OFF のままだと、これらに非推奨の注釈が付きます。`RYML_DEFAULT_CALLBACKS`（既定 ON）は、ryml の既定のエラー処理とメモリ確保のコールバックを入れるかどうかで、OFF にするなら、自分で全部を用意します。`RYML_DEFAULT_CALLBACK_USES_EXCEPTIONS`（既定 OFF）は、既定のエラー処理を、`abort` ではなく例外にします。ゲームでエラーを受けて続けたいなら、これを ON にします。
+
+`RYML_USE_ASSERT`（既定 OFF）は、OFF のとき `NDEBUG` が無い構成でだけ assert を有効にし、ON なら全構成で有効にします。失敗した assert は、エラー コールバックを呼びます。`RYML_SHORT_CHECK_MSG`（既定 OFF）は、チェックの失敗メッセージから、条件の文字列を省いて短くします。`RYML_STANDALONE`（既定 ON）は、c4core のコードを、ryml のライブラリの中に取り込みます。OFF にすると、別に用意した c4core を使います。`RYML_INSTALL`（既定 ON）は、install ターゲットの有無です。`RYML_DEV` と `RYML_DBG`（どちらも既定 OFF）は、開発用で、テストとベンチマークのターゲットを作ったり、パーサーが詳しく状況を出力したりします。
+
+1 ファイルにまとめた版を、共有ライブラリにするときは、`RYML_SHARED` を、ライブラリのコンパイルとリンクの両方で定義し、ライブラリ自身のコンパイルでだけ `RYML_EXPORTS` も定義します。
+
+### ソースの取り込み方 {#amalgamate}
+
+README と Using のページが挙げる方法は、4 つです。1 つ目は、CMake のライブラリとして取り込む方法で、`add_subdirectory`・`FetchContent`・`find_package` のどれでも、ターゲット名は `ryml::ryml` です。CMake 3.13 以上が推奨で、公式は、ビルド時間がいちばん良い方法だと書いています。`FetchContent` の例は、`GIT_TAG` に `v0.16.0` のようにタグを固定します。
+
+2 つ目は、1 ファイルのヘッダー（`ryml_all.hpp`）です。どこからでも include できますが、**ちょうど 1 つの `.cpp` で**、include の前に `RYML_SINGLE_HDR_DEFINE_NOW` を定義して、関数の本体を作らせます。
+
+```cpp
+// foo.h
+#include <ryml_all.hpp>
+
+// foo.cpp
+// foo.h を、この define より前に include してはいけない（関数の本体が作られなくなる）
+#define RYML_SINGLE_HDR_DEFINE_NOW
+#include <foo.h>
+```
+
+3 つ目は、1 つの `.hpp` と 1 つの `.cpp` の組（single source）です。ヘッダーが小さいので、1 ファイルのヘッダーよりコンパイルが速く、`RYML_SINGLE_HDR_DEFINE_NOW` も要りません。
+
+4 つ目は、パッケージ マネージャーです。公式は、CPM・Conan・vcpkg（`vcpkg install ryml`）・PyPI を挙げ、Fedora・Arch・Gentoo などのパッケージもあります。これらは、リポジトリの外の人が保守しているので、パッケージの不具合は、それぞれの保守者に報告します。
+
+1 ファイルにまとめる道具は、`tools/amalgamate.py` です。出力の種類（`single_hdr` か `single_src`）と、c4core・fast-float・STL 連携を含めるかどうか、どのイベント ハンドラーを入れるか（`-e`）を選べます。イベント ハンドラーは、`tree`（既定）・`ints`・`ints_utils`・`ints_to_testsuite`・`all`・`none` です。木・ノード・パーサー・エミッターを使わず、整数のイベント ハンドラーだけを入れる使い方は、他の言語から使う場合や、特殊な用途向けです。この整数のイベント列のハンドラーは、木が持てない、コンテナ（マップやシーケンス）をキーにした YAML も扱えます。
+
+### 対応環境・他の言語・利用者 {#readme_others}
+
+README が挙げる対応コンパイラは、Visual Studio 2015 以降・clang++ 3.9 以降・g++ 4.8 以降・Intel の各コンパイラです。言語は C++11 で、STL に依存しません（STL 連携は別に有効にします）。CI は、Linux・Windows・macOS で、valgrind・clang-tidy・サニタイザーを使い、wasm や ARM・MIPS・PowerPC・RISC-V・SPARC など、多くのアーキテクチャーを対象にします。ライセンスは MIT です。メモリ確保とエラー処理は、グローバルでも木ごとでも、自分のコールバックに差し替えられます。既定のハンドラーは、例外・`longjmp()`・`std::abort()` のどれかを使います。
+
+他の言語には、JavaScript と WebAssembly の版（emscripten でコンパイル）があり、Python のパッケージは PyPI の `rapidyaml` で、別リポジトリの `rapidyaml-python` で開発されています。README は、Python 版を、低レベルの API だけを使った簡素な実装とだけ書いており、使い方の例は載せていません。このページは C++ の読者向けなので、Python の API は解説しません。利用者として、Google（jsonnet）・Nvidia・CERN（ROOT と LHCb）・opentelemetry-cpp などが挙がっています。
+
+### 読めなかった範囲 {#readme_unread}
+
+readthedocs のクイックスタートのページ（`doxygen/group__doc__quickstart.html`）は取得できませんでした。代わりに、リポジトリの `samples/quickstart.cpp` の、先頭に近い部分（`sample_lightning_overview`・`sample_quick_overview`・`sample_parse_in_place`・`sample_parse_in_arena`・`sample_parse_reuse_tree` など）だけを読みました。アンカーとエイリアス・タグ・複数ドキュメント・エラー ハンドラー・スタイル・静的な木の関数の本体は、サンプルの後半にあり、今回は読めていません。それらは、[rapidyaml の詳細](rapidyaml-advanced.md) に書かれた内容を、公式で照らし直す必要があります。`parse_reuse_tree` の要点だけ、公式の注記を書いておきます。`ryml::parse` を既存の木に対して呼ぶと、木は置き換わらず**追記されます**。完全に入れ替えたいなら、`tree.clear(); tree.clear_arena();` を先に呼びます。
+
 ## 関数の詳しい説明
 
 ### parse_in_arena {#parse_in_arena}
