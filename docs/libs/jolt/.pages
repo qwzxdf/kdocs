@@ -15,5 +15,6 @@ nav:
   - character.md
   - debug-renderer.md
   - integration.md
+  - determinism.md
   - softbody.md
   - vehicles.md

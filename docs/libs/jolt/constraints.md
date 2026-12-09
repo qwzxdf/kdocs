@@ -173,24 +173,76 @@ settings.mTwistMaxAngle = Degrees(30);
 
 ラグドールの関節の基本です。
 
+## 制約の一覧（公式の資料から）
+
+ここまでで説明した以外にも、Jolt には次の制約があります。
+
+- `FixedConstraint`: 2 つの物体の自由度をすべて奪い、一体にします
+- `DistanceConstraint`: 棒でつなぐ。1 自由度を奪います
+- `PointConstraint`: 1 点で結ぶ。3 自由度（位置）を奪います
+- `HingeConstraint`: 蝶番
+- `ConeConstraint`: 点で結んで、回転を円錐の範囲に制限します
+- `SliderConstraint`: 1 つの軸方向だけの平行移動（プリズム関節）
+- `SwingTwistConstraint`: 点で結んで、スイングとツイストで制限します。人間の肩の近似です
+- `SixDOFConstraint`: 6 つの軸ごとに、移動と回転の制限を設定します
+- `PathConstraint`: エルミート スプラインの経路に沿わせます
+- `GearConstraint`: 2 つのヒンジを、歯車のようにつなぎます
+- `RackAndPinionConstraint`: ヒンジとスライダーを、ラックとピニオンのようにつなぎます
+- `PulleyConstraint`: 2 つの固定点と、ロープのような拘束です
+- `VehicleConstraint`: 車輪や履帯を持つ車両（[車両](vehicles.md)）
+
+物体を、静的な物体を用意せずに世界へ固定するには、`Body::sFixedToWorld` を使います。
+
+物体は、自分に付いている制約を覚えていません。物体を `PhysicsSystem` から外す前に、その物体に付いた制約を、自分で外します。制約の追加と削除は、複数のスレッドから呼べますが、制約自身には保護がありません。ラグドール（`Ragdoll`）のように、持ち主が制約を管理して、同期も持ち主に任せます。制約の設定は、シミュレーションのステップの最中以外なら、いつでも変えられます。
+
 ## モーター
 
-**制約にモーター**を付けると能動的に動かせます（ドアを開ける・車輪を回す・ロボットの関節）。
+**モーター**は、制約に付けて、能動的に動かす仕組みです。ドアを開ける、車輪を回す、ロボットの関節を動かすといった用途です。直線の動きを駆動するものを線形モーター（スライダーなど）、回転を駆動するものを角度モーター（ヒンジの軸など）と呼びます。
+
+モーターが出す力は、次の式で決まります。
+
+```text
+力 = stiffness × (目標の位置 - 現在の位置) + damping × (目標の速度 - 現在の速度)
+```
+
+stiffness（剛性）は、目標の位置へ引き戻す強さ、damping（減衰）は、目標の速度に近づける強さです。モーターの状態（`EMotorState`）で、この 2 つの使い方を切り替えます。
+
+- `Off`: モーターなし。stiffness も damping も 0 です
+- `Velocity`: 目標の速度で動かす。stiffness は 0 で、damping が無限大です。目標は `SliderConstraint::SetTargetVelocity`、`HingeConstraint::SetTargetAngularVelocity`（rad/s）で与えます
+- `Position`: 目標の位置へ向かわせる。目標の速度は 0 です。目標は `SliderConstraint::SetTargetPosition`、`HingeConstraint::SetTargetAngle`（rad）で与えます
+- `PositionAndVelocity`: 式のすべてを使う
 
 ```cpp
 HingeConstraint* hinge = static_cast<HingeConstraint*>(constraint);
 hinge->SetMotorState(EMotorState::Velocity);
-hinge->SetTargetAngularVelocity(JPH_PI);
+hinge->SetTargetAngularVelocity(JPH_PI);     // 半回転 / 秒
 ```
 
-- `EMotorState::Off`: モーターなし（自由に動く）
-- `EMotorState::Velocity`: 目標の速度で回す
-- `EMotorState::Position`: 目標の位置（角度）に向かう（バネのように）
+### 力の上限
 
-- `SetTargetAngularVelocity` / `SetTargetAngle`: 目標の角速度・角度
-- `GetMotorSettings()`: モーターの強さ（`mMaxTorqueLimit` ＝ 出せる力の上限）、バネの固さ
+モーターが出せる力は、`MotorSettings` の `mMinForceLimit` と `mMaxForceLimit`（線形、単位は N）、`mMinTorqueLimit` と `mMaxTorqueLimit`（角度、単位は N·m）で制限します。位置を目標にするときは、トルクの制限は使われず、角度を目標にするときは、力の制限は使われません。
 
-`Position` モードにバネを使うと「目標の姿勢に引き戻される」関節になります（アニメーションに物理的に追従する、キャラクター）。
+制限は、普通は対称にします。`[0, FLT_MAX]` なら、押す向きにしか力を出せません。`[-FLT_MAX, FLT_MAX]` なら、制限がなく、モーターは、できるだけ速く目標に着きます。
+
+モーターを付けたのに動かないときは、上限が低すぎる疑いが強いです。力は質量 × 加速度、トルクは慣性 × 角加速度です。中身の詰まった球の慣性は、2/5 × 質量 × 半径²です。速度モーターで、力の上限を無制限にして、ほかに力が働かなければ、1 ステップで、目標の相対速度に達します。
+
+### バネの種類
+
+`Position` と `PositionAndVelocity` のモーターは、バネとして働きます。`MotorSettings::mSpringSettings.mMode`（`ESpringMode`）で、バネの表し方を選びます。
+
+1 つ目は、剛性と減衰（Stiffness and Damping）です。上の式のとおりで、剛性の単位は N/m（角度は N·m/rad）、減衰の単位は N·s/m（角度は N·s·m/rad）です。値は、大きくなります。目安は、「質量 × 重力加速度 ÷ バネの縮み」です。公式の例では、1500 kg の物体を 2 m の縮みで支えるには、約 7500 N/m が要ります。
+
+2 つ目は、質量で正規化した剛性と減衰（Mass Normalized）です。力を、有効質量（または慣性）で掛けた形で、質量に依存しない値で指定できます。単位は、剛性が 1/s²、減衰が 1/s です。
+
+3 つ目は、周波数と減衰比（Frequency and Damping）です。固有振動数を Hz で、減衰比を単位なしで指定します。Erin Catto の GDC 2011 の「柔らかい拘束」にもとづいています。周波数は、0 より大きく、シミュレーション周波数の半分以下でなければなりません。0 では力が出ず、半分を超えると不安定になります。60 Hz のシミュレーションなら、20 Hz は硬く（目標に 1/(4×20) = 0.0125 秒で着く）、2 Hz は柔らかい（0.125 秒）、というのが公式の例です。減衰比は 0〜1 が実用的で、1 未満は振動しながら収まり、1 は振動せずに収まる臨界減衰、1 より大きいと過減衰で、ゆっくり着きます。Jolt は、シンプレクティック オイラー法を使っているので、減衰 0 でも、わずかに減衰します。永久に振動することはありません。
+
+### 壊れる制約
+
+制約は、`Constraint::SetEnabled` で、有効と無効を切り替えられます。これを使って、一定の力を超えたら壊れる制約が作れます。毎ステップの終わりに、総ラムダ（その制約が、1 ステップで、物体をつなぎとめるために加えた直線または回転の衝撃）を読み、しきい値を超えたら、制約を無効にします。`SliderConstraint::GetTotalLambdaPosition` や `HingeConstraint::GetTotalLambdaRotation` を使います。
+
+### 制約の順序と決定性
+
+制約を追加する順序を問わず、同じ結果にしたいときは、すべての制約に、`ConstraintSettings::mConstraintPriority` を、重ならない値で設定します（[決定性](determinism.md)）。
 
 ## ラグドール
 
@@ -310,6 +362,12 @@ bodies.DestroyBody(id);
     - [x] モーター（`Velocity`・`Position`）で、能動的に駆動
     - [x] ラグドール ＝ 部位（剛体）＋ 関節（スイング ツイスト）。隣り合う部位の衝突は、無効に
     - [x] 削除は、制約が先、次に物体。`Update` の外で
+
+## 参考資料
+
+追記した節は、公式ドキュメント「Architecture of Jolt Physics」の Constraints（Constraint Motors、Breakable Constraints）と Being Sloppy While Still Being Deterministic の節を元に書いています。API リファレンスは読んでいません。
+
+- Jorrit Rouwé. *Architecture of Jolt Physics*. <https://jrouwe.github.io/JoltPhysics/>
 
 ## 関連ページ
 
