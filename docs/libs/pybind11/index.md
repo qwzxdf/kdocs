@@ -6,20 +6,37 @@ tags:
 
 # pybind11（C++ と Python の連携）
 
-ゲームを作っていると周辺のツール（アセットの変換、データの集計、バランス調整のグラフ）は Python で書くほうが圧倒的に楽です。ところが、ゲーム本体は C++ なので、「Python のツールから、ゲームのクラスや関数を呼びたい」「C++ のゲームの中から、Python のスクリプトを呼びたい」という場面が出てきます。
+ゲームを作っていると、周辺のツール（アセットの変換、データの集計、バランス調整のグラフ）は Python で書くほうが圧倒的に楽です。ところが、ゲーム本体は C++ なので、「Python のツールから、ゲームのクラスや関数を呼びたい」「C++ のゲームの中から、Python のスクリプトを呼びたい」という場面が出てきます。Python の C API を直接使うと、参照カウントの手作業と、型変換の定型文の山になります。
 
-pybind11 は <strong>C++ の関数やクラスを Python から使える形にし、逆に C++ から Python を呼ぶ</strong>ためのヘッダーのみのライブラリです。
+**pybind11** は、C++ の関数やクラスを Python から使える形にし、逆に C++ から Python を呼ぶためのヘッダーのみのライブラリです。Boost.Python に似た書き方で、テンプレートのメタプログラミングによって、関数の引数と戻り値の型を自動で読み取ります。手で書くのは、「どの名前で見せるか」だけです。
+
+このシリーズは、公式ドキュメント（pybind11.readthedocs.io、stable 版）の各章を日本語で順に解説します。サンプルコードは公式の例の趣旨に沿って書き直したもので、**コンパイルして確かめてはいません**。公式は v3 で `py::smart_holder` と `py::native_enum` を推奨しています。このシリーズも、その方向で書きます。
 
 !!! tip "ポイント"
-    - 方向は 2 つある。C++ を Python のモジュールにする（拡張モジュール）と C++ の中で Python を動かす（埋め込み）
-    - 拡張モジュールは DLL（拡張子 `.pyd`）として作る。Python から `import` で使える
-    - `PYBIND11_MODULE` マクロの中に見せたい関数やクラスを並べる
-    - 型変換は自動。`std::vector` や `std::string` は Python のリストや文字列になる
-    - Python のバージョンとビルドの設定（x64、Debug/Release）をそろえる
+    方向は 2 つあります。C++ を Python のモジュールにする拡張モジュールと、C++ の中で Python を動かす埋め込みです。拡張モジュールは DLL（拡張子 `.pyd`）として作り、`PYBIND11_MODULE` マクロの中に、見せたい関数とクラスを並べます。型変換は自動ですが、STL のコンテナの変換は**コピー**を伴います。Python のバージョンとビルドの設定（x64、Debug と Release）をそろえます。
 
 !!! info "このページを読む前に"
     - [外部ライブラリの入れ方](../../vs/libraries.md)（vcpkg）
     - [sol2（Lua の組み込み）](../sol2/index.md)（スクリプト言語を組み込む、似た考え方）
+
+## ページ一覧
+
+公式ドキュメントの章立てに沿って、次のページに分けています。上から順に読むと、The Basics から Advanced Topics へ進みます。
+
+| ページ | 内容 |
+| --- | --- |
+| [ビルドと導入](build.md) | 導入の方法、CMake・setuptools・手動ビルド、よくあるビルドの問題 |
+| [最初の一歩](basics.md) | `PYBIND11_MODULE`、`def`、キーワード引数、既定の引数、変数の公開 |
+| [関数の詳細](functions.md) | 戻り値のポリシー、`keep_alive`、`*args`、`kw_only`、`noconvert`、オーバーロード |
+| [クラス](classes.md) | `py::class_`、フィールド、継承、オーバーロード、列挙型、演算子、pickle、多重継承 |
+| [仮想関数とコンストラクター](virtual.md) | トランポリン、独自のコンストラクター、デストラクター |
+| [スマートポインター](smart-pointers.md) | `py::smart_holder`、`unique_ptr`、`shared_ptr`、独自のスマートポインター |
+| [型変換](type-conversion.md) | 文字列、STL、opaque 型、`std::function`、chrono、カスタムキャスター |
+| [NumPy と Eigen](numpy-eigen.md) | バッファープロトコル、`array_t`、ベクトル化、Eigen の受け渡し |
+| [Python のオブジェクトと便利機能](python-objects.md) | `py::object` 系、Python の関数を呼ぶ、`print`、出力のリダイレクト、`eval` |
+| [例外](exceptions.md) | 例外の対応表、独自の翻訳、`error_already_set`、警告、`raise_from` |
+| [インタープリターの埋め込み](embedding.md) | `scoped_interpreter`、埋め込みモジュール、サブインタープリター |
+| [GIL・スレッド・その他](gil-misc.md) | GIL、free-threading、複数のモジュール、FAQ、制限 |
 
 ## 導入（Visual Studio） {#setup}
 
@@ -31,33 +48,21 @@ vcpkg で入れます。
 }
 ```
 
-Python の開発用ファイル（ヘッダーと `.lib`）も必要です。Python のインストーラーで「Download debug binaries」などを含めておくか、vcpkg の `python3` を使います。インクルードとライブラリのパスはプロジェクトの設定に追加します。
+Python の開発用ファイル（ヘッダーと `.lib`）も必要です。Python のインストーラーで、開発用のファイルとデバッグ用のバイナリーを含めておくか、vcpkg の `python3` を使います。インクルードとライブラリのパスは、プロジェクトの設定に追加します。そのほかの方法は[ビルドと導入](build.md)で扱います。
 
-そのほかの方法は公式のドキュメントを見てください。
-
-## C++ を Python から使う（拡張モジュール） {#module}
+## 最小の例 {#minimal}
 
 ```cpp
-#include <pybind11/pybind11.h>
+#include <pybind11/pybind11.h>                    // Python.h を含む。最初に読み込む
 
-namespace py = pybind11;
+namespace py = pybind11;                          // 慣習の別名
 
-int Add(int a, int b) { return a + b; }
+int Add(int a, int b) { return a + b; }           // 見せたい関数
 
-struct Player {
-  int hp = 100;
-  void Heal(int amount) { hp += amount; }
-};
-
-// モジュール名 gamecore。Python から import gamecore で使える
+// モジュール名は gamecore（引用符なし）。Python から import gamecore で使える
 PYBIND11_MODULE(gamecore, m) {
-  m.doc() = "ゲームの C++ 機能";
-  m.def("add", &Add, "2 つの整数を足す");
-
-  py::class_<Player>(m, "Player")
-      .def(py::init<>())                                // コンストラクター
-      .def_readwrite("hp", &Player::hp)                 // メンバー変数
-      .def("heal", &Player::Heal, py::arg("amount"));   // メンバー関数
+  m.doc() = "ゲームの C++ 機能";                  // モジュールの docstring
+  m.def("add", &Add, "2 つの整数を足す");         // 関数を公開する。第 3 引数は docstring
 }
 ```
 
@@ -65,79 +70,56 @@ PYBIND11_MODULE(gamecore, m) {
 import gamecore
 
 print(gamecore.add(2, 3))     # 5
-
-p = gamecore.Player()
-p.heal(20)
-print(p.hp)                   # 120
 ```
 
-プロジェクトは DLL として作り出力のファイル名の拡張子を `.pyd` にします。ファイル名はモジュール名（`gamecore.pyd`）と一致させます。これを Python が探せる場所（スクリプトと同じフォルダー）に置くと、`import` で読み込めます。
+プロジェクトは DLL として作り、出力のファイル名の拡張子を `.pyd` にします。ファイル名はモジュール名（`gamecore.pyd`）と合わせます。これを Python が探せる場所（スクリプトと同じフォルダー）に置くと、`import` で読み込めます。
 
-`py::arg("amount")` は Python 側でキーワード引数（`p.heal(amount=20)`）を使えるようにします。省略もできます。
+`pybind11/pybind11.h` は `Python.h` を含みます。`Python.h` の都合と同じ理由で、**どのファイルでも最初に**取り込みます。
 
-## C++ から Python を使う（埋め込み） {#embed}
+## 型の変換は、コピーを伴う {#types}
 
-```cpp
-#include <pybind11/embed.h>
-
-namespace py = pybind11;
-
-int main() {
-  py::scoped_interpreter guard{};   // Python の実行環境を起動する（スコープを抜けると終了）
-
-  py::exec("print('hello from python')");          // 文字列を実行する
-
-  py::module_ math = py::module_::import("math");  // Python のモジュールを使う
-  double r = math.attr("sqrt")(16.0).cast<double>();  // 4.0
-}
-```
-
-`py::scoped_interpreter` は Python のインタープリタを起動し、スコープを抜けると終了します。1 つのプロセスで 1 回だけ作ります。
-
-`py::module_::import` で Python のモジュールを読み込み `attr("名前")` で関数や変数を取り出して呼びます。戻り値は Python のオブジェクトで、`cast<型>()` で C++ の型に変換します。
-
-## 型の変換 {#types}
-
-基本の型は自動で変換されます。`std::vector` や `std::map` を変換するには `pybind11/stl.h` を追加で取り込みます。
+基本の型は自動で変換されます。`std::vector` や `std::map` を変換するには、`pybind11/stl.h` を追加で取り込みます。
 
 ```cpp
-#include <pybind11/stl.h>   // std::vector, std::map, std::string などの変換
+#include <pybind11/stl.h>                         // std::vector、std::map などの変換
 
 std::vector<int> Double(const std::vector<int>& v) {
   std::vector<int> out;
   for (int x : v) out.push_back(x * 2);
-  return out;
+  return out;                                     // Python の list に、コピーして返る
 }
 ```
 
-変換は<strong>コピー</strong>を伴います。大きな配列（頂点データなど）を毎回コピーすると遅いので、NumPy の配列とメモリを共有する `py::array_t` を使います。
+変換は、データを**コピー**します。大きな配列（頂点データなど）を毎回コピーすると遅いので、NumPy の配列とメモリを共有する `py::array_t` を使います（[NumPy と Eigen](numpy-eigen.md)）。
 
-## 使いどころ {#use}
+## ゲームでの使いどころ {#use}
 
-ゲームの周辺ツールを Python で書く場合に便利です。
+ゲームの周辺ツールを Python で書く場合に便利です。アセットの変換や一括処理のツールから、ゲームの形式の読み書きを呼びます。バランス調整の計算を、ゲームの本物のコードで実行して、Python でグラフにします。自動テストを、Python で書きます。
 
-- アセットの変換、一括処理のツールからゲームの形式の読み書きを呼ぶ
-- バランス調整の計算をゲームの本物のコードで実行して、Python でグラフにする
-- 自動テストを Python で書く
+ゲーム本体の中の組み込みスクリプトには、Python は大きすぎます。Lua のような軽いものが向きます（[sol2](../sol2/index.md)）。
 
-ゲーム本体の中の組み込みスクリプトには、Python は大きすぎます。Lua のような軽いものが向きます。
+## 公式が挙げる制限 {#limits}
+
+pybind11 は、意図して単純さを優先しています。`const` は、Python に対応する概念がないので、引数と戻り値から取り除かれます。C++ の型検査なら見つかるバグを、自分で気をつけて避けます。NumPy の対応は限定的で、`py::array` は数値データを扱いやすくするものにとどまります。Eigen は `pybind11/eigen.h` で直接対応します。大きな機能は、拡張として作る方針です（例: pybind11_json）。
+
+既知の問題として、型キャスターが再帰的に生存を保証しないため、`char *` のコンテナには対応していません。Python 3.9.0 と pybind11 2.6.0 より前の組み合わせは、未定義の動作です（2.6.0 以降には回避策が入っています）。
 
 ## よくあるミス {#mistakes}
 
 ??? failure "`import` すると、モジュールが見つからない／ DLL の読み込みに失敗する"
-    Python のバージョン、x64/x86、Debug/Release が合っていません。Debug ビルドの Python 用ライブラリ（`python3x_d.lib`）が要ることもあります。
+    Python のバージョン、x64 と x86、Debug と Release が合っていません。Debug ビルドの Python 用ライブラリ（`python3x_d.lib`）が要ることもあります。
 
 ??? failure "リストを渡すたびに重くなる"
-    `std::vector` の変換はコピーです。大きなデータは NumPy の配列で共有します。
+    `std::vector` の変換はコピーです。大きなデータは NumPy の配列で共有するか、opaque 型にします。
 
-??? failure "Python のオブジェクトをインタープリタの終了後に触って落ちる"
+??? failure "Python のオブジェクトをインタープリターの終了後に触って落ちる"
     `scoped_interpreter` のスコープの外で、Python のオブジェクトを解放しています。オブジェクトはスコープの中で破棄します。
 
 ## これだけ覚える {#summary}
 
 - 拡張モジュール（C++ を Python から）と埋め込み（C++ から Python を）の 2 方向
-- `PYBIND11_MODULE` に見せたい関数とクラスを並べる。出力は `.pyd`
-- Python のバージョンとビルド設定をそろえる。大きなデータのコピーに注意
+- `PYBIND11_MODULE` に、見せたい関数とクラスを並べる。出力は `.pyd`
+- Python のバージョンとビルド設定をそろえる。大きなデータのコピーに注意する
 
 ## 関連ページ
 
