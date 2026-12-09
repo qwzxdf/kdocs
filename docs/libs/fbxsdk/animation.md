@@ -150,7 +150,7 @@ std::vector<std::vector<Pose>> BakeClip(FbxScene* scene, FbxAnimStack* stack,
 }
 ```
 
-このコードの `SetCurrentAnimationStack`・`GetT`・`GetQ`・`GetS` は FBX SDK の API で、筆者の記憶に基づいており公式のドキュメントのこの範囲では確認していません。使う SDK のヘッダーで確かめてください。コンパイルしていません。
+このコードの `SetCurrentAnimationStack`・`EvaluateLocalTransform`・`GetT`・`GetQ`・`GetS` は、FBX SDK 2020 の API リファレンスで宣言を確認しました（[スキン・ポーズ・制約など](skin-pose-misc.md)に整理しました）。コンパイルしていません。
 
 ## よくあるミス
 
