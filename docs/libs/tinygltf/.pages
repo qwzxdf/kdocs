@@ -3,5 +3,10 @@ nav:
   - install.md
   - gltf-basics.md
   - quickstart.md
+  - loading.md
   - structure.md
   - reading.md
+  - options.md
+  - extensions.md
+  - writing.md
+  - v3.md

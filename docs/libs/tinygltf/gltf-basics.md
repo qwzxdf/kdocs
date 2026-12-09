@@ -79,7 +79,7 @@ void FlipWinding(std::vector<uint32_t>& indices) {
 
 手書きの変換コードを頂点・ノードごとに書かないのが利点です。変換は行列 1 つとインデックスの入れ替えで終わります（[ベイク](../../optimize/baking.md)で、ビルド時に済ませてもよい）。
 
-## 拡張（extensions）
+## 拡張（extensions） {#extensions}
 
 glTF は**拡張**で機能を足せます。未対応の拡張は `warning` に出ます。
 

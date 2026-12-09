@@ -51,7 +51,10 @@ bool LoadModel(const std::string& path, tinygltf::Model& model) {
 | `&warning` | `std::string*` | 続行できる警告（拡張の未対応など） |
 | `path` | `const std::string&` | ファイルのパス（アセットのパスは、ASCII にするのが無難。[文字コード](../../encoding/index.md)） |
 
-`bool` が `true` でも `warning` は確認します。未対応の拡張などは警告で出ます。
+`bool` が `true` でも `warning` は確認します。4 つの関数の引数、`err` と `warn` の読み方、必須の項目の指定は[読み込み API](loading.md)にマクロとコールバックは[オプションとコールバック](options.md)にまとめました。
+
+!!! note "v2 と v3"
+    このセクションのコードは v2.9 系の C++ の API です。リポジトリの最新の README は v3（C の API）を本流として説明しています（[tinygltf v3](v3.md)）。
 
 
 ## tinygltf::Model の全体像
@@ -113,4 +116,6 @@ bool LoadModel(const std::string& path, tinygltf::Model& model) {
 - [tinygltf（目次）](index.md)
 - [glTF の構造](structure.md)
 - [データの取り出し方](reading.md)
+- [読み込み API](loading.md)
+- [オプションとコールバック](options.md)
 

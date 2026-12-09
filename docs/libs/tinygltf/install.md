@@ -113,9 +113,14 @@ glTF のライブラリはバージョンで、挙動や API が変わります�
 - vcpkg（マニフェスト）: `vcpkg.json` の `builtin-baseline` に vcpkg のコミット ハッシュを書く
 - FetchContent: `GIT_TAG` にタグ（`v2.9.x`）、またはコミット ハッシュを書く
 
+## マクロと CMake のオプション
+
+ここで書いた `TINYGLTF_IMPLEMENTATION` のほかに画像ローダーの無効化（`TINYGLTF_NO_STB_IMAGE`）、例外の無効化（`TINYGLTF_NOEXCEPTION`）、Draco（`TINYGLTF_ENABLE_DRACO`）、CMake の `TINYGLTF_HEADER_ONLY` などがあります。一覧と使い分けは[オプションとコールバック](options.md#macros)にまとめました。
+
 ## 関連ページ
 
 - [tinygltf（目次）](index.md)
+- [オプションとコールバック](options.md)
 - [glTF の構造](structure.md)
 - [データの取り出し方](reading.md)
 
