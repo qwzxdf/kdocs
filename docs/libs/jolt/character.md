@@ -7,43 +7,64 @@ tags:
 
 # キャラクター
 
-**プレイヤーや敵のキャラクターの移動**は、普通の剛体で作ると操作感が悪くなります（滑る・坂で止まらない・段差で引っかかる）。Jolt には、キャラクター専用の仕組みがあり、階段・坂・動く床・壁ずりをゲームに合う操作感で扱えます。このページは`CharacterVirtual`（仮想キャラクター）を中心に接地判定・ジャンプ・階段・動く床、`Character`（剛体版）との違いをまとめます。
+プレイヤーや敵を普通の動的な剛体で作ると、操作感が悪くなります。摩擦で滑る坂で止まらない段差の角に引っかかる壁に押しつけると張り付く。ゲームのキャラクターに必要なのは、物理的な正しさより思ったとおりに動くことです。Jolt はこの用途のために `Character` と `CharacterVirtual` の 2 つを用意しています。このページは 2 つの違いから始めて、`CharacterVirtual` の設定、毎フレームの更新、階段と床への吸着、接触のコールバック、キャラクターどうしの衝突、形の切り替え（しゃがみ）をヘッダーの宣言に沿って解説します。
 
 !!! tip "ポイント"
-    - <strong>キャラクターは「普通の剛体」にしない</strong>。<strong>専用の `CharacterVirtual`</strong> を使う。
-    - `CharacterVirtual`は物理シミュレーションの外で動き（自分で速度を決める）、衝突は世界に対して判定する。操作感をゲーム側で制御できる。
-    - 形はカプセル。最大の坂の角度（`mMaxSlopeAngle`）、階段の高さを設定。
-    - 毎フレーム（固定ステップ）`ExtendedUpdate`（階段・床への吸着を含む更新）。速度を設定してから呼ぶ。
-    - 接地状態は `GetGroundState()`（`OnGround`・`OnSteepGround`・`InAir`）。ジャンプは接地しているときだけ。
-    - 動く床の速度（`GetGroundVelocity()`）を足して、乗っているものを運ぶ。
-    - `Character`（剛体版）は物理世界の中の剛体。押し合いが自然だが操作感の調整は、難しい。
+    プレイヤーには `CharacterVirtual` を使います。物理世界の中の物体ではなく `NarrowPhaseQuery` で衝突を調べながら、自分で動かすキャラクターです。移動は「速度を設定してから `ExtendedUpdate`」の 1 本で、階段と床への吸着も含みます。重力は自動では掛からないので、速度に自分で足します。`CharacterVirtual` は `PhysicsSystem` に登録されないので、`SaveState` も自分で呼びます。
 
 !!! info "このページを読む前に"
-    - [Jolt Physics](index.md)（このセクション全体の地図と、読む順番）
-    - [物理演算の全体像](overview.md)（Jolt の全体像）
+    - [Jolt Physics](index.md)（このセクション全体の地図と読む順番）
+    - [クエリ（レイキャストなど）](queries.md)（`CharacterVirtual` は、内部でこのクエリを使います）
+    - [レイヤー](layers.md)（キャラクターの衝突相手は、レイヤーのフィルターで決まります）
 
-## なぜ専用のキャラクターか
+## Character と CharacterVirtual
 
-<strong>キャラクターを `Dynamic` な剛体（カプセル）</strong>にして、力で動かすと次のような問題が起きます。
+### Character（剛体版）
 
-| 問題 | 説明 |
-| --- | --- |
-| 滑る | 摩擦で止まる・動くが思い通りにならない |
-| 坂でずり落ちる | 傾斜で勝手に滑る |
-| 段差に引っかかる | カプセルの端が段差に当たって、止まる |
-| 壁に張り付く | 壁に向かって押すと摩擦で止まる |
-| ジャンプの高さが不安定 | 衝突で勢いが変わる |
-| 回転する | 倒れる（回転を固定する必要） |
+`Character` は 1 つの剛体（普通はカプセル）を持ち移動だけを許して、常に直立させたキャラクターです。ほかの物体と一緒に `PhysicsSystem::Update` でシミュレーションされるので、押し合いが自然に起こり処理も安価です。アプリは速度を設定して動かします（運動学的な操作）。ただし、プレイヤーに必要な「急に止まる」「壁をずるずる滑らない」といった非物理的な動きは、苦手です。
 
-ゲームのキャラクターは、「物理的に正しい」より、「操作しやすい」ことが大切です。`CharacterVirtual` は、ゲーム側が動きを決め、物理は衝突の判定だけに使います。
+`Character` の使い方は次のとおりです。
 
-## CharacterVirtual（仮想キャラクター）
+1. `CharacterSettings` に形、質量（`mMass`、既定 80 kg）、摩擦（`mFriction`、既定 0.2）、重力係数（`mGravityFactor`、既定 1）、動ける自由度（`mAllowedDOFs`、既定は並進だけ）、レイヤー（`mLayer`）を設定します
+2. `new Character(&settings, 位置, 回転, ユーザー データ, &physics_system)` で作り `AddToPhysicsSystem()` で世界に追加します
+3. 毎フレーム、`SetLinearVelocity` などで速度を決めます。`AddImpulse` で撃力も加えられます
+4. `PhysicsSystem::Update` のあとで `PostSimulation(最大の分離距離)` を呼びます
 
-**物理世界の中に物体として存在せず**、自分で動きを管理します。世界の物体との衝突は、判定しますが物理的な押し合いは、最小限です。
+`PostSimulation` の引数は「床とキャラクターが、この距離以内にあれば立っているとみなす」距離（m）です。これを呼ぶと接地の情報（`GetGroundState()` など）が更新されます。
 
-<svg class="fig flow" viewBox="0 0 1035 112" role="img" aria-label="CharacterVirtual：ゲームが速度を決め、Jolt が、衝突・階段・坂を処理する"><defs><marker id="fl58645" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker></defs><text x="14" y="22" class="fig-title">CharacterVirtual：ゲームが速度を決め、Jolt が、衝突・階段・坂を処理する</text><line x1="191.0" y1="64.0" x2="249.0" y2="64.0" stroke="currentColor" stroke-width="2" marker-end="url(#fl58645)"/><line x1="457.0" y1="64.0" x2="515.0" y2="64.0" stroke="currentColor" stroke-width="2" marker-end="url(#fl58645)"/><text x="486.0" y="58.0" text-anchor="middle" style="font-size:12px">設定</text><line x1="786.0" y1="64.0" x2="844.0" y2="64.0" stroke="currentColor" stroke-width="2" marker-end="url(#fl58645)"/><text x="815.0" y="58.0" text-anchor="middle" style="font-size:12px">階段・坂・壁</text><rect x="28.0" y="44.0" width="160" height="40" rx="9" fill="rgba(76,139,245,0.22)" stroke="#4c8bf5" stroke-width="2"/><text x="108.0" y="64.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">入力 （移動の向き）</text><circle cx="30.0" cy="46.0" r="10" fill="#4c8bf5"/><text x="30.0" y="46.0" text-anchor="middle" dominant-baseline="central" style="fill:#fff;font-size:12px;font-weight:700">1</text><rect x="252.0" y="44.0" width="202" height="40" rx="9" fill="rgba(46,160,67,0.22)" stroke="#2ea043" stroke-width="2"/><text x="353.0" y="64.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">速度を決める （ゲーム側）</text><circle cx="254.0" cy="46.0" r="10" fill="#2ea043"/><text x="254.0" y="46.0" text-anchor="middle" dominant-baseline="central" style="fill:#fff;font-size:12px;font-weight:700">2</text><rect x="518.0" y="44.0" width="265" height="40" rx="9" fill="rgba(229,170,40,0.25)" stroke="#e5a828" stroke-width="2"/><text x="650.5" y="64.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">CharacterVirtual ExtendedUpdate</text><circle cx="520.0" cy="46.0" r="10" fill="#e5a828"/><text x="520.0" y="46.0" text-anchor="middle" dominant-baseline="central" style="fill:#fff;font-size:12px;font-weight:700">3</text><rect x="847.0" y="44.0" width="160" height="40" rx="9" fill="rgba(229,72,77,0.20)" stroke="#e5484d" stroke-width="2"/><text x="927.0" y="64.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">衝突を解決した 位置</text><circle cx="849.0" cy="46.0" r="10" fill="#e5484d"/><text x="849.0" y="46.0" text-anchor="middle" dominant-baseline="central" style="fill:#fff;font-size:12px;font-weight:700">4</text></svg>
+`SetShape(形, 最大の貫入の深さ)` で立ち姿とかがみ姿を切り替えられます。`FLT_MAX` 以外を渡すと切り替えた形が世界とその深さを超えて重ならないか先に調べ、重なるなら切り替えずに `false` を返します。
 
-### 作る
+### CharacterVirtual（仮想キャラクター）
+
+`CharacterVirtual` は剛体を持たず `CharacterVirtual::Update` の中で、`NarrowPhaseQuery` による衝突検出だけで動きます。「仮想」の名のとおりほかの物体からは見えません。利点は更新の位置をフレームのどこにでも置けること。欠点は動いている間に剛体へインパルスを与えるため、更新の順序によっては不自然な動きが出ること（下降するエレベーターの上で浮いて見える、など）とほかの物体から存在が見えないことです。複数の `CharacterVirtual` は並列に更新できます。
+
+<strong>`CharacterVirtual` は `PhysicsSystem` が追跡しません。</strong>`PhysicsSystem::SaveState` はその状態を保存しないので、`CharacterVirtual::SaveState` を自分で呼びます（[決定性](determinism.md)）。また、レイキャストは `CharacterVirtual` に当たりません。当てたいときは `NarrowPhaseQuery::CastRay` に加えて `CharacterVirtual::GetTransformedShape()` の `CastRay` も呼びます。ほかの物体にも見える存在にしたい場合は、後述の内側の剛体を使います。
+
+`CharacterVirtual` には次の機能があります。
+
+- 壁ずり（壁に当たったら壁に沿った成分だけ残す）
+- エレベーターや動く床に乗る
+- 急な坂の判定（漏斗のように両側が急でも底には立てる）
+- 階段を上る坂で床に張りつく（`ExtendedUpdate`）
+- 宇宙船の中のようなローカルな座標系での移動（公式サンプルの `CharacterSpaceShipTest`）
+
+### 使い分け
+
+押し合いが自然に起きてほしい単純な AI や物理が主体のゲームには `Character` を使います。階段・坂・動く床を含めて操作感を作り込むプレイヤーや敵には `CharacterVirtual` を使います。
+
+## 共通の設定（CharacterBaseSettings）
+
+`Character` と `CharacterVirtual` の設定は `CharacterBaseSettings` を共通の基底にしています。
+
+`mUp`（既定は Y 軸）はキャラクターの上方向です。重力の向きと違ってもよく球面の惑星の上を歩くキャラクターなどは、毎フレームこれを変えます（`SetUp`）。
+
+`mShape` はキャラクターの体積を表す形です。普通はカプセルですが <strong>形の底が原点に来る</strong>ように作ります。カプセルの中心が原点だと足が地面にめり込みます。`CapsuleShape` を `RotatedTranslatedShape` で持ち上げて作ります。
+
+`mMaxSlopeAngle`（既定 50 度、ラジアンで渡す）は歩ける坂の最大の角度です。これより急な面は立てない地面として扱われます。`mSupportingVolume` はキャラクターのローカル空間で定義した平面で、この平面より後ろ（下）の接触だけが、キャラクターを支えられます。それより前（上）の接触は壁としてだけ働きます。たとえば、カプセルの下半分だけで立つなら `Plane(Vec3::sAxisY(), -0.3f)` のようにします。既定ではどんな接触も受け入れます。
+
+`mEnhancedInternalEdgeRemoval`（既定 `false`）はメッシュの内部の辺で起こるゴースト衝突をより念入りに取り除く設定です。滑らかになる代わりに重くなります（[衝突検出の詳細](collision.md)）。
+
+## CharacterVirtual を作る
 
 ```cpp
 Ref<CharacterVirtualSettings> settings = new CharacterVirtualSettings();
@@ -58,14 +79,38 @@ settings->mMaxStrength = 100.0f;
 character = new CharacterVirtual(settings, RVec3(0, 2, 0), Quat::sIdentity(), &physics_system);
 ```
 
-- `mShape`: カプセル（足元が原点になるよう、`RotatedTranslatedShape` で、持ち上げる）
-- `mMaxSlopeAngle`: 歩ける坂の最大の角度（これより急な坂は、登れない・滑り落ちる）
-- `mUp`: 上方向（通常 `Y`）
-- `mSupportingVolume`: 足元の判定領域（この範囲に触れていれば、接地）。カプセルの下半分
-- `mMass` / `mMaxStrength`: ほかの動的な物体を押すときの質量と力の上限
-- `mPredictiveContactDistance`: 接触を予測する距離（めり込みを防ぐ）
+`CharacterVirtualSettings` の項目を動きの設定ごとに説明します。
+
+### 質量と力
+
+`mMass`（既定 70 kg）はキャラクターが下の物体を押す力の計算に使います。乗った物体に重力による力を掛けるためです。`mMaxStrength`（既定 100 N）はキャラクターがほかの物体を押す力の上限です。重い物はこの力では動きません。`mShapeOffset` は形をローカル空間でずらす量です。実行中に変えると形が衝突の中へ瞬間移動することがあります。`mID`（`CharacterID`）は決定的な並べ替えと接触が消えたときの通知で、キャラクターを識別する ID です。既定では自動で採番されます。
+
+### 衝突の動かし方
+
+- `mPredictiveContactDistance`（既定 0.1 m）: 形の外側をこの距離だけ先読みして接触を探します。0 にすると滑る向きが計算できなくなり引っかかりやすくなります。大きすぎるとゴースト衝突が起きます
+- `mCharacterPadding`（既定 0.02 m）: ジオメトリから、この距離だけ離れて止まります。スイープが何かに当たる回数を減らして、コストを下げ引っかかるのを防ぎます
+- `mCollisionTolerance`（既定 0.001 m）: どこまでの貫入を許すか
+- `mMaxCollisionIterations`（既定 5）: 衝突の検出と移動のループの最大回数
+- `mMaxConstraintIterations`（既定 15）: 拘束を解く繰り返しの最大回数
+- `mMinTimeRemaining`（既定 0.0001 秒）: 残りの時間がこれ以下なら打ち切ります
+- `mPenetrationRecoverySpeed`（既定 1）: めり込みを解消する速さ。0 なら何も解消されず 1 なら 1 回の更新で全部解消されます
+- `mBackFaceMode`（既定 `CollideWithBackFaces`）: 三角形の裏側に衝突するか。既定では裏からでも通り抜けられません
+- `mMaxNumHits`（既定 256）: 集める接触の最大数。複雑な形では超えることがありそのとき遠いものから捨てます。`GetMaxHitsExceeded()` で超えたかを調べられます
+- `mHitReductionCosMaxAngle`（既定 0.999、約 2.5 度）: 法線の向きがほぼ同じ接触をまとめる角度のしきい値。-1 でまとめません
+
+### 内側の剛体
+
+`mInnerBodyShape` に形を渡すとキャラクターに追従する内側の剛体が作られます。これがあると次のことが起きます。
+
+- `NarrowPhaseQuery::CastRay` などの通常の衝突テストが、キャラクターに当たります
+- 通常の `ContactListener` が呼ばれます（`CharacterContactListener` と並行して）
+- `LinearCast` の高速な物体が 1 ステップでキャラクターを通り抜けません
+
+`mInnerBodyLayer` はその剛体のレイヤーです。決定的なシミュレーションでは `mInnerBodyIDOverride` で、決まった `BodyID` を指定します。内側の形を変えたいときは `SetShape` が成功したあとに `SetInnerBodyShape` を呼びます。`GetInnerBodyID()` でその物体を取れます。
 
 ## 毎フレームの更新
+
+<svg class="fig flow" viewBox="0 0 1035 112" role="img" aria-label="CharacterVirtual：ゲームが速度を決め、Jolt が、衝突・階段・坂を処理する"><defs><marker id="fl58645" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker></defs><text x="14" y="22" class="fig-title">CharacterVirtual：ゲームが速度を決め、Jolt が、衝突・階段・坂を処理する</text><line x1="191.0" y1="64.0" x2="249.0" y2="64.0" stroke="currentColor" stroke-width="2" marker-end="url(#fl58645)"/><line x1="457.0" y1="64.0" x2="515.0" y2="64.0" stroke="currentColor" stroke-width="2" marker-end="url(#fl58645)"/><text x="486.0" y="58.0" text-anchor="middle" style="font-size:12px">設定</text><line x1="786.0" y1="64.0" x2="844.0" y2="64.0" stroke="currentColor" stroke-width="2" marker-end="url(#fl58645)"/><text x="815.0" y="58.0" text-anchor="middle" style="font-size:12px">階段・坂・壁</text><rect x="28.0" y="44.0" width="160" height="40" rx="9" fill="rgba(76,139,245,0.22)" stroke="#4c8bf5" stroke-width="2"/><text x="108.0" y="64.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">入力 （移動の向き）</text><circle cx="30.0" cy="46.0" r="10" fill="#4c8bf5"/><text x="30.0" y="46.0" text-anchor="middle" dominant-baseline="central" style="fill:#fff;font-size:12px;font-weight:700">1</text><rect x="252.0" y="44.0" width="202" height="40" rx="9" fill="rgba(46,160,67,0.22)" stroke="#2ea043" stroke-width="2"/><text x="353.0" y="64.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">速度を決める （ゲーム側）</text><circle cx="254.0" cy="46.0" r="10" fill="#2ea043"/><text x="254.0" y="46.0" text-anchor="middle" dominant-baseline="central" style="fill:#fff;font-size:12px;font-weight:700">2</text><rect x="518.0" y="44.0" width="265" height="40" rx="9" fill="rgba(229,170,40,0.25)" stroke="#e5a828" stroke-width="2"/><text x="650.5" y="64.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">CharacterVirtual ExtendedUpdate</text><circle cx="520.0" cy="46.0" r="10" fill="#e5a828"/><text x="520.0" y="46.0" text-anchor="middle" dominant-baseline="central" style="fill:#fff;font-size:12px;font-weight:700">3</text><rect x="847.0" y="44.0" width="160" height="40" rx="9" fill="rgba(229,72,77,0.20)" stroke="#e5484d" stroke-width="2"/><text x="927.0" y="64.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">衝突を解決した 位置</text><circle cx="849.0" cy="46.0" r="10" fill="#e5484d"/><text x="849.0" y="46.0" text-anchor="middle" dominant-baseline="central" style="fill:#fff;font-size:12px;font-weight:700">4</text></svg>
 
 ```cpp
 void UpdateCharacter(float dt, const Vec3& move_direction, bool jump) {
@@ -76,11 +121,12 @@ void UpdateCharacter(float dt, const Vec3& move_direction, bool jump) {
 
   Vec3 new_velocity;
   if (on_ground) {
-    new_velocity = move_direction * kMoveSpeed + ground_velocity;
+    new_velocity = move_direction * kMoveSpeed + ground_velocity;   // 床と一緒に動く
     if (jump) new_velocity += Vec3(0, kJumpSpeed, 0);
   } else {
-    new_velocity = Vec3(move_direction.GetX() * kAirControl, current.GetY(), move_direction.GetZ() * kAirControl);
-    new_velocity += physics_system.GetGravity() * dt;
+    new_velocity = Vec3(move_direction.GetX() * kAirControl, current.GetY(),
+                        move_direction.GetZ() * kAirControl);
+    new_velocity += physics_system.GetGravity() * dt;               // 重力は自分で足す
   }
   character->SetLinearVelocity(new_velocity);
 
@@ -95,115 +141,121 @@ void UpdateCharacter(float dt, const Vec3& move_direction, bool jump) {
 }
 ```
 
-1. **1. 接地状態を調べる**: `GetGroundState()`
-2. 2. 速度を決める: 入力から、移動速度・ジャンプ・重力（ゲーム側のロジック）
-3. 3. `SetLinearVelocity`: 速度をキャラクターに設定
-4. 4. `ExtendedUpdate`: 移動を衝突を考慮して、実行（階段・床への吸着を含む）
+まず、接地状態を調べます（`GetGroundState()`）。次に、入力から速度を決めます。接地して地面から離れる向きに動いていないとき速度は「床の速度 + 入力の水平速度 + ジャンプの垂直速度 + dt × 重力」です。それ以外では「今の垂直速度 + 入力の水平速度 + dt × 重力」です。`SetLinearVelocity` で速度を渡し `ExtendedUpdate` を呼びます。<strong>重力は `Update` が自動で掛けません。</strong>引数の `inGravity` はキャラクターが物体の上に立っているとき下の物体を押し下げる力にだけ使われます。
 
-### ExtendedUpdate の設定
+最後の 4 つの引数は順に `BroadPhaseLayerFilter`、`ObjectLayerFilter`、`BodyFilter`、`ShapeFilter` です（[クエリ](queries.md)）。`{}` は何も除外しません。`TempAllocator` は一時的な確保に使われ関数が戻るまでにすべて解放されます。
 
-- `mStickToFloorStepDown`: 足が少し浮いても床に吸着（下り坂・階段で浮かない）。下向きのベクトル
-- `mWalkStairsStepUp`: 登れる段差の高さ（階段）。上向きのベクトル
-- `mWalkStairsMinStepForward` / `mWalkStairsStepForwardTest`: 階段の判定の細かい設定
+### Update
 
-| 関数 | 違い |
-| --- | --- |
-| `Update` | 基本の更新（衝突の解決のみ） |
-| `ExtendedUpdate` | `Update` ＋ 階段を登る ＋ 床に吸着。普通はこちら |
+`Update(dt, 重力, 4 種のフィルター, アロケータ)` は基本の移動です。現在の速度に従って衝突しながら動きます。氷のような滑る地面は地面の材質を調べて、速度や最大の坂の角度を毎フレーム調整して、再現します。
 
-## 接地状態
+### WalkStairs と CanWalkStairs
 
-**`GetGroundState()`** で、今、地面に立っているかが分かります。
+`CanWalkStairs(望む速度)` はキャラクターが急すぎる斜面（壁など）に向かって動いているときに `true` を返します。そのとき、`WalkStairs` を呼びます。`WalkStairs` は上、前、下の順にキャストして登れる位置を探します。
 
-| 状態 | 意味 | 動き |
-| --- | --- | --- |
-| `OnGround` | 歩ける地面に立っている | 歩く・ジャンプできる |
-| `OnSteepGround` | 急すぎる坂（`mMaxSlopeAngle` を超える）の上 | 滑り落ちる（登れない） |
-| `NotSupported` | 何かに触れているが立てない（壁の側面など） | 空中と同じ扱い |
-| `InAir` | 空中 | 重力で落ちる |
+- `inStepUp`: 上に上がる向きと距離。登れる段差の最大の高さです
+- `inStepForward`: 上がったあとに前へ進む向きと距離
+- `inStepForwardTest`: 高い頻度で更新すると、`inStepForward` が小さくなり降りるときに段の側面に当たって、法線が最大の坂の角度を超えることがあります。その場合に上の位置からこの距離で、もう一度試します
+- `inStepDownExtra`: 降りるとき追加で下へ動く量です。上り下りで高さを変えたいときに使います。上と逆の向きにします
 
-```cpp
-switch (character->GetGroundState()) {
-  case CharacterBase::EGroundState::OnGround: ...
-  case CharacterBase::EGroundState::OnSteepGround: ...
-  case CharacterBase::EGroundState::NotSupported: ...
-  case CharacterBase::EGroundState::InAir: ...
-}
-```
+戻り値は階段を登れたかです。
 
-ジャンプは、`OnGround` のときだけにします。落ち始めて少しの間、ジャンプを許す（コヨーテタイム）など、操作感の調整は、ゲーム側で行います。
+### StickToFloor
 
-## 動く床・エレベーター
+小さな段差の上で水平に動き出すと垂直の速度が 0 で、水平の速度が大きいため床との接触を失います。`StickToFloor(inStepDown, ...)` は下向きにもう一度衝突を調べて、床が距離内にあればキャラクターを床に押しつけます。見つからなければ `false` です。
 
-**動く床の上に立つ**キャラクターは、床と一緒に動く必要があります。
+### ExtendedUpdate
 
-```cpp
-Vec3 ground_velocity = character->GetGroundVelocity();
-new_velocity = move_direction * kMoveSpeed + ground_velocity;
-```
+`ExtendedUpdate` は `Update` ＋ `StickToFloor` ＋ `WalkStairs` をまとめたものです。公式のヘッダーはこれを「組み合わせ方の例」として書いています。設定は `ExtendedUpdateSettings` です。
 
-- `GetGroundVelocity()`: 足元の地面（物体）の、速度（動く床・エレベーター・回転する床）
-- 速度に足す: キャラクターの速度に地面の速度を加えると床に乗って、運ばれる
-- キネマティックな物体: `MoveKinematic` で動く床（[物体](bodies.md)）
+- `mStickToFloorStepDown`（既定 (0, -0.5, 0)）: 下向きに吸着する距離。ゼロで無効
+- `mWalkStairsStepUp`（既定 (0, 0.4, 0)）: 登れる段差の高さ。ゼロで無効
+- `mWalkStairsMinStepForward`（既定 0.02）: 前に進む最小の量。大きさだけで向きは今の速度から決まります
+- `mWalkStairsStepForwardTest`（既定 0.15）: 上の `inStepForwardTest`
+- `mWalkStairsCosAngleForwardContact`（既定 cos 75 度）: 床の法線の水平成分と進行方向の角度が、これ以内なら前方テストを接触の法線に向けて調整します
+- `mWalkStairsStepDownExtra`（既定 0）: 上の `inStepDownExtra`
 
-## 壁ずり・押し出し
+### 接触の通知を 1 回にまとめる
 
-- **壁に向かって歩く**: 壁に沿って、滑る（壁ずり）。張り付かない
-- 動的な物体を押す: `mMass`・`mMaxStrength` で、押す力が決まる。重い物は動かない
-- 挟まれる: 押しつぶされないように、位置を補正
+`Update`、`WalkStairs`、`StickToFloor`、`ExtendedUpdate` はそれぞれ内部で接触の変化を追跡します。複数の操作を続けて呼ぶと同じ接触に追加と継続の両方のコールバックが呼ばれます。`StartTrackingContactChanges()` と `FinishTrackingContactChanges()` で囲むと接触ごとに 1 回のコールバックにまとめられます。
 
-## キャラクターのリスナー（接触の通知）
+### そのほかの操作
 
-**`CharacterContactListener`** で、キャラクターの接触を処理できます。
+- `CancelVelocityTowardsSteepSlopes(望む速度)`: `Update` の前に呼ぶと急な斜面へ登る向きの成分を取り除いた速度を返します
+- `RefreshContacts(...)`: テレポートしたあとに新しい位置の接触を調べ直します
+- `UpdateGroundVelocity()`: 衝突検出をやり直さずに地面の速度だけを更新します。`RefreshContacts` より速く精度は劣ります
+- `SetPosition`、`SetRotation`: 位置と回転を直接設定します。内側の剛体も更新されます
+- `GetActiveContacts()` と `HasCollidedWith(...)`: 今の接触の一覧と最近の操作で衝突したかの確認です
+
+## 接地の状態
+
+`GetGroundState()` は 4 つの状態を返します。
+
+- `OnGround`: 歩ける地面に立っています。自由に動きジャンプできます
+- `OnSteepGround`: 急すぎる坂（`mMaxSlopeAngle` を超える）にいます。これ以上は登れません。滑り落ちたいならアプリが下向きの速度を足します
+- `NotSupported`: 何かに触れているが、支えられていません。落ちるべきですが `GetGroundXxx` は触れている物体の情報を返します
+- `InAir`: 何にも触れていません
+
+`IsSupported()` は `OnGround` か `OnSteepGround` のとき `true` です。地面の情報は `GetGroundPosition()`（接触点）、`GetGroundNormal()`、`GetGroundVelocity()`（動く床の速度）、`GetGroundMaterial()`、`GetGroundBodyID()`（消えていることがあるので、使う前に確かめます）、`GetGroundSubShapeID()`、`GetGroundUserData()` で取れます。
+
+ジャンプは `OnGround` のときだけ許します。落ち始めてから少しの間だけ許す（コヨーテタイム）などの調整は、ゲーム側の仕事です。
+
+動く床に乗せるには `GetGroundVelocity()` を速度に足します。エレベーターや回る床に乗ったキャラクターが、一緒に運ばれます。
+
+## 接触のコールバック（CharacterContactListener）
+
+`CharacterContactListener` を継承して `SetListener` で登録します。物体との接触では次のコールバックが呼ばれます。キャラクターとの接触（`CharacterVirtual` どうし）には、`OnCharacterContact…` という名前の対応する関数があります。
 
 ```cpp
 class MyCharacterListener : public CharacterContactListener {
  public:
-  void OnContactAdded(const CharacterVirtual* character, const BodyID& body2,
-                      const SubShapeID& sub_shape_id2, RVec3Arg contact_position,
-                      Vec3Arg contact_normal, CharacterContactSettings& io_settings) override {
+  bool OnContactValidate(const CharacterVirtual* character, const CharacterContact& contact) override {
+    return true;                       // false にすると、この接触を無視する（すり抜ける）
+  }
+
+  void OnContactAdded(const CharacterVirtual* character, const CharacterContact& contact,
+                      CharacterContactSettings& io_settings) override {
+    io_settings.mCanPushCharacter = false;   // この物体は、キャラクターを押せない
   }
 
   void OnAdjustBodyVelocity(const CharacterVirtual* character, const Body& body2,
                             Vec3& io_linear_velocity, Vec3& io_angular_velocity) override {
+    // ベルトコンベアのように、キャラクターから見た床の速度を変える
   }
 };
 
 character->SetListener(&listener);
 ```
 
-- 特定の物体とすり抜ける: `io_settings.mCanPushCharacter = false` などで、押し合いを調整
-- ダメージ床・トリガー: 接触した物体をゲーム側で処理
-- 動く床の速度の調整: `OnAdjustBodyVelocity`
+- `OnAdjustBodyVelocity`: キャラクターから見た物体の速度を調整します。コンベアや慣性を打ち消す宇宙船の床に使えます。`body2` は呼び出し中ロックされているので、自由に読めます
+- `OnContactValidate`: 接触が有効かを決めます。`false` を返すとその接触は無視されます
+- `OnContactAdded`: 物体に初めて当たったときに呼ばれます。`CharacterContactSettings` の `mCanPushCharacter`（物体がキャラクターを押せるか既定 `true`）と `mCanReceiveImpulses`（キャラクターが物体に撃力を与えられるか、既定 `true`）を変えられます。`mCanReceiveImpulses` は剛体に対してだけ効きます。別の `CharacterVirtual` は自分の更新の中でしか動かせないので、相手の `OnCharacterContactAdded` で `mCanPushCharacter` を `true` にします
+- `OnContactPersisted`: 接触が続いているとき毎回呼ばれます。引数は `OnContactAdded` と同じです
+- `OnContactRemoved`: 接触が切れたときに呼ばれます。その時点で物体やサブ形状が存在する保証はありません。ID だけが渡されます
+- `OnContactSolve`: 拘束を解くときに接触ごとに呼ばれます。計算された速度（壁に沿って滑る速度）を `ioNewCharacterVelocity` で上書きできます。特定の面で滑らないようにしたいといった用途です
 
-## Character（剛体版）
+接触の情報は `CharacterContact` で渡されます。接触点（`mPosition`）、接触点の速度（`mLinearVelocity`）、法線（`mContactNormal`、キャラクターに向く）、表面の法線（`mSurfaceNormal`）、距離（`mDistance`、0 以下が実際の接触で正なら予測）、材質、ユーザー データ、相手の動きの種類などを持ちます。`mHadCollision` は実際に衝突したか `mWasDiscarded` は検証で捨てられたか（センサーも含む）、`mIsBackFacingContact` は裏側の接触かを表します。
 
-<strong>`Character`</strong>は、物理世界の中の本物の剛体として存在するキャラクターです。
+## キャラクターどうしの衝突
 
-| | CharacterVirtual | Character（剛体版） |
-| --- | --- | --- |
-| 物理世界での存在 | なし（外で動く） | あり（剛体） |
-| ほかの物体との押し合い | 簡易（質量・強さで調整） | 物理的に自然 |
-| 操作感の調整 | 自由（ゲーム側が速度を決める） | 難しい（物理に影響される） |
-| 階段・坂 | 専用の機能（`ExtendedUpdate`） | 標準ではなし（自分で工夫） |
-| 処理の重さ | 軽い | やや重い |
-| 向く用途 | プレイヤー・敵（アクション） | 物理が主体のゲーム（重い物を押す・押される） |
+`CharacterVirtual` は剛体を持たないのでそのままでは、ほかの `CharacterVirtual` と衝突しません。`CharacterVsCharacterCollision` を実装して `SetCharacterVsCharacterCollision` で渡します。標準の実装が `CharacterVsCharacterCollisionSimple` で登録した全員を総当たりで調べます（`Add`、`Remove`）。数が多いなら自分で階層構造を作ります。スレッドセーフではないので同時に衝突を調べる `CharacterVirtual` は 1 つにします。
 
-`Character` は、`PostSimulation` を `Update` の後に呼びます（接地の判定を更新）。
+## 形の切り替え（しゃがみ）
 
-```cpp
-character->PostSimulation(0.05f);
-```
+`CharacterVirtual::SetShape(形, 最大の貫入の深さ, フィルター..., アロケータ)` で立ち姿とかがみ姿を切り替えます。`FLT_MAX` 以外の深さを渡すと切り替えた先の形が、その深さを超えて世界と重なる場合は切り替えません。成功したら `true` を返します。内側の剛体があるならあとで `SetInnerBodyShape` を呼びます。
 
-多くのアクションゲームは、`CharacterVirtual`で足ります。
+## デバッグ描画
 
-## 敵・NPC のキャラクター
+`JPH_DEBUG_RENDERER` を有効にすると次の静的な変数で、内部の状態を描けます（[デバッグ描画](debug-renderer.md)）。
 
-<strong>敵の移動も、`CharacterVirtual`</strong>で作れます。経路探索（ナビメッシュ）の結果から、移動の向きを決め、同じ更新を使います。
+- `CharacterVirtual::sDrawConstraints`: 拘束の状態
+- `CharacterVirtual::sDrawWalkStairs`: 階段を登る処理の状態
+- `CharacterVirtual::sDrawStickToFloor`: 床への吸着の状態
+- `CharacterVirtual::sDrawSupportingVolume`: 支えの平面
 
-- 大量の敵: 数百体の `CharacterVirtual` は、やや重い。遠くの敵は簡易な移動（物理なし）に切り替える
-- ナビメッシュと組み合わせる: 経路 → 次の目標点 → 速度 → `ExtendedUpdate`（[ベイク](../../optimize/baking.md)のナビメッシュ）
-- レイヤー: 敵どうしの衝突をレイヤーで制御（[レイヤー](layers.md)）
+## 敵と NPC
+
+敵の移動も `CharacterVirtual` で作れます。経路探索（ナビメッシュ）が決めた次の目標点から、移動の向きを決め同じ更新を使います。数百体の `CharacterVirtual` はやや重くなります。遠くの敵は物理なしの簡易な移動に切り替えます。単純な AI なら `Character`（剛体版）も安価な選択肢です（[ベイク](../../optimize/baking.md)）。
 
 <!-- fig:character-slide:begin -->
 
@@ -229,70 +281,54 @@ character->PostSimulation(0.05f);
 
 <!-- fig:character-slide:end -->
 
-## Character と CharacterVirtual の違い（公式の資料から）
-
-2 種類のキャラクターは、仕組みが違います。
-
-`Character` は、「移動だけを許して、常に直立する」剛体です。ほかの物体と一緒にシミュレーションされるので、安価で、単純な AI のキャラクターに向いています。ただ、プレイヤーのキャラクターには、物理的でない動き（急に止まる、壁をずるずる滑るなど）が必要なので、向きません。`PhysicsSystem::Update` のあとで毎回 `Character::PostSimulation` を呼んで、接地の情報を更新します。
-
-`CharacterVirtual` は、世界の中に物体として存在せず、`NarrowPhaseQuery` だけを使って、`CharacterVirtual::Update` の中で動きます。動いている間に、剛体にインパルスを与えるので、更新の順序によっては、不自然な動きが出ます（下降するエレベーターの上で、浮いたように見える、など）。複数の `CharacterVirtual` を、並列に更新できます。
-
-どちらも、更新の前に、`SetLinearVelocity`（m/s）で、速度を指定して、運動学的に動かします。
-
-`CharacterVirtual` には、次の機能があります。
-
-- 壁ずり
-- エレベーターや動く床に乗る
-- 急な坂の判定が賢い（漏斗のように両側が急でも、底には立てる）
-- 階段を上る、坂で地面に張りつく（`CharacterVirtual::ExtendedUpdate`）
-- ローカルな座標系（宇宙船の中を歩くキャラクターなど。サンプルの `CharacterSpaceShipTest`）
-
-`CharacterVirtual` の接触は、`ContactListener` ではなく、`CharacterContactListener` で受け取ります。センサーとの接触も同じです。キャラクターどうしの衝突は、`CharacterVsCharacterCollision` で扱います。
-
-`CharacterVirtual` は世界の物体ではないので、レイキャストが当たりません。レイを当てたいときは、`NarrowPhaseQuery::CastRay` と、`CharacterVirtual::GetTransformedShape()` の `CastRay` を、両方使います。
-
-物体とキャラクターの両方の性質が欲しいときは、`CharacterVirtualSettings::mInnerBodyShape` を設定します。キャラクターに追従する内側の剛体ができて、センサーや通常の衝突テストが、キャラクターを検出できます。
-
-公式のサンプルは、`CharacterTest.cpp` と `CharacterVirtualTest.cpp` です。
-
 ## よくあるミス
 
 ??? failure "キャラクターを `Dynamic` な剛体にして、操作感が悪い"
-    `CharacterVirtual` を使います。
+    `CharacterVirtual`（または `Character`）を使います。
 
-??? failure "`mShape` の原点がカプセルの中心で足元が地面に埋まる"
-    足元を原点にするよう、`RotatedTranslatedShape` で、持ち上げます。
+??? failure "足が地面にめり込む"
+    `mShape` の原点がカプセルの中心になっています。底が原点に来るよう `RotatedTranslatedShape` で持ち上げます。
 
 ??? failure "階段を登れない"
-    `mWalkStairsStepUp` の高さを段差より大きくします。`ExtendedUpdate`（`Update` ではなく）を使っているか確認。
+    `mWalkStairsStepUp` を段差の高さより大きくします。`Update` でなく `ExtendedUpdate` を使っているかも確かめます。
 
-??? failure "下り坂で、浮いて、落ちる"
+??? failure "下り坂で浮いて落ちる"
     `mStickToFloorStepDown` を設定します。
 
-??? failure "動く床に乗ると、置いていかれる"
+??? failure "重力が掛からない"
+    `Update` は重力を速度に足しません。`SetLinearVelocity` の前に自分で足します。
+
+??? failure "動く床に置いていかれる"
     `GetGroundVelocity()` を速度に足します。
 
-??? failure "空中で、何度もジャンプできる"
-    `GetGroundState() == OnGround` のときだけ、ジャンプを許します。
+??? failure "空中で何度もジャンプできる"
+    `GetGroundState() == OnGround` のときだけ許します。
 
-??? failure "可変の `dt` で、ジャンプの高さがフレームレートで変わる"
+??? failure "ロールバックで、キャラクターの位置が戻らない"
+    `CharacterVirtual` は `PhysicsSystem::SaveState` に含まれません。`CharacterVirtual::SaveState` と `RestoreState` を自分で呼びます。
+
+??? failure "レイキャストが、キャラクターに当たらない"
+    `CharacterVirtual` は世界の物体ではありません。`mInnerBodyShape` を設定するか `GetTransformedShape()` に別に `CastRay` します。
+
+??? failure "可変の `dt` で、ジャンプの高さが変わる"
     固定ステップで更新します（[世界の初期化と更新](system.md)）。
 
 ## これだけ覚える
 
 !!! abstract "まとめ"
-    - [x] キャラクターは、剛体にせず `CharacterVirtual`。ゲーム側が速度を決め、Jolt が衝突・坂・階段を処理
-    - [x] 形はカプセル（足元が原点）。`mMaxSlopeAngle`（坂）、`mWalkStairsStepUp`（階段）、`mStickToFloorStepDown`（床への吸着）
-    - [x] 毎フレーム「速度を設定 → `ExtendedUpdate`」（固定ステップ）
-    - [x] 接地は `GetGroundState()`。ジャンプは `OnGround` のときだけ
-    - [x] 動く床は `GetGroundVelocity()` を速度に足す
-    - [x] `Character`（剛体版）は、物理が主体のゲーム向け
+    - [x] プレイヤーには `CharacterVirtual`。ゲーム側が速度を決め Jolt が衝突・坂・階段を処理する
+    - [x] 形は底が原点のカプセル。`mMaxSlopeAngle`（坂）、`mWalkStairsStepUp`（階段）、`mStickToFloorStepDown`（吸着）
+    - [x] 毎フレーム「速度を設定 → `ExtendedUpdate`」。重力は自分で足す
+    - [x] 接地は `GetGroundState()`。ジャンプは `OnGround` のときだけ。床の速度は足す
+    - [x] 接触は `CharacterContactListener`。キャラクターどうしは `CharacterVsCharacterCollision`
+    - [x] `CharacterVirtual` は世界の外にいる。保存もレイキャストの対象も自分で面倒を見る
 
 ## 参考資料
 
-追記した節は、公式ドキュメント「Architecture of Jolt Physics」の Character Controllers の節を元に書いています。API リファレンスは読んでいません。
+このページは公式ドキュメント「Architecture of Jolt Physics」の Character Controllers の節と、ヘッダー（`CharacterBase.h`、`Character.h`、`CharacterVirtual.h`）の宣言とそこに書かれたコメントを元にしています。`.cpp` の実装、公式サンプル（`CharacterTest.cpp`、`CharacterVirtualTest.cpp`）は読んでいません。コードはコンパイルしていません。
 
 - Jorrit Rouwé. *Architecture of Jolt Physics*. <https://jrouwe.github.io/JoltPhysics/>
+- Jorrit Rouwé. JoltPhysics, `Jolt/Physics/Character/`（MIT ライセンス）. <https://github.com/jrouwe/JoltPhysics>
 
 ## 関連ページ
 
@@ -300,4 +336,6 @@ character->PostSimulation(0.05f);
 - [世界の初期化と更新](system.md)
 - [物体（Body）](bodies.md)
 - [クエリ（レイキャストなど）](queries.md)
+- [決定性・ロールバック](determinism.md)
+- [デバッグ描画](debug-renderer.md)
 - [カメラ](../../3d/camera.md)

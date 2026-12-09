@@ -7,30 +7,33 @@ tags:
 
 # クエリ（レイキャストなど）
 
-**クエリ**は物理の世界に問い合わせる操作です。「この線上に何がある？」（レイキャスト）、「この球を動かしたら何に当たる？」（形状キャスト）、「この範囲に何がある？」（重なり判定）など。物体を動かさずに当たりの情報だけを得られます。射撃（ヒットスキャン）・視線が通るか・地面の高さ・ピッキングなどに使います（[ピッキングとレイキャスト](../../3d/picking-raycast.md)）。このページは主なクエリの種類、書き方、レイヤーによる絞り込み結果の読み方をまとめます。
+銃を撃ったとき弾はどこに当たったのか。敵はプレイヤーを見えているのか。キャラクターの足元に地面はあるのか。爆発の範囲に何がいるのか。こうした問いは物体を動かさずに世界へ「問い合わせる」だけで答えが出ます。これが<strong>クエリ</strong>です。射撃のヒットスキャン、視線の遮蔽判定、接地、範囲攻撃、マウスのピッキング、カメラの壁抜け防止などゲームのいたるところで使います（[ピッキングとレイキャスト](../../3d/picking-raycast.md)）。
+
+このページはクエリの 4 つの入口、レイキャストの 2 つの書き方、結果を集めるコレクター、形状キャストと重なり判定、フィルターの種類、`TransformedShape` と精度の扱い性能を解説します。
 
 !!! tip "ポイント"
-    - クエリは <strong>`physics_system.GetNarrowPhaseQuery()`</strong>（正確な判定）と <strong>`GetBroadPhaseQuery()`</strong>（大まかな範囲の判定）から呼ぶ。
-    - `CastRay` は線（レイ）が最初に当たる物体を調べる。`RRayCast(始点, 向き)` の「向き」は長さを持つ方向ベクトル（終点 − 始点）。
-    - 結果は `mFraction`（0〜1：レイのどの位置で当たったか）と `mBodyID`。当たった点 ＝ 始点 ＋ 向き × `mFraction`。
-    - 形状キャスト（`CastShape`）は球・カプセルなどを動かしてみて、当たるかを調べる（太い線）。
-    - レイヤーのフィルターで、どの物体を対象にするかを絞る。自分自身は除外する。
-    - 複数の当たりをすべて知りたいならコレクター（`CastRayCollector`）。
-    - クエリは `Update` の外で呼ぶ（スレッド安全だが、`Update` と同時に物体が変わるため）。
+    正確な判定は `GetNarrowPhaseQuery()`、AABB だけの大まかな判定は `GetBroadPhaseQuery()` から呼びます。`CastRay` には最も近い 1 つだけを返す軽い版とコレクターで複数を集める柔軟な版があり、後退面の扱いが違います。結果の `mFraction` は 0〜1 の割合で、距離ではありません。`CollideShape` と `CastShape` には基準のオフセット（`inBaseOffset`）を渡し、結果はそこからの相対で返ります。フィルターは早い段階のものほど安く効きます。
 
 !!! info "このページを読む前に"
     - [Jolt Physics](index.md)（このセクション全体の地図と読む順番）
-    - [物理演算の全体像](overview.md)（Jolt の全体像）
+    - [衝突検出の詳細](collision.md)（ブロードフェーズとナローフェーズ、フィルターの順番）
+    - [レイヤー](layers.md)（クエリのレイヤー フィルターの元になる設定）
 
-## クエリの種類
+## クエリの入口
 
-| クエリ | 問い | 用途 |
-| --- | --- | --- |
-| **`CastRay`** | この線の上に何があるか | 射撃・視線・地面の高さ・マウスのピッキング |
-| `CastShape` | この形を動かしたら、何に当たるか | キャラクターの移動の予測・太い光線・スイープ |
-| `CollideShape` | この形は今、何と重なっているか | 近接攻撃の判定・範囲ダメージ・エリアの内外 |
-| `CollidePoint` | この点はどの物体の中にあるか | 点の内外判定 |
-| `CollideAABox` / `CollideSphere`（ブロードフェーズ） | この範囲にどの物体がいるか（大まかに） | 周囲の物体の列挙・爆発の範囲 |
+問い合わせの入口は対象の大きさ別に 4 つあります。
+
+- `BroadPhaseQuery`（`physics_system.GetBroadPhaseQuery()`）は物体の AABB だけを調べます。形は見ません。速い代わりに「重なっているかもしれない」物体の候補を返すだけです
+- `NarrowPhaseQuery`（`GetNarrowPhaseQuery()`）はブロードフェーズで絞ってから、物体の形（三角形、球など）まで調べて衝突の詳細を返します
+- `TransformedShape`（`Body::GetTransformedShape()`）は 1 つの物体だけを対象にします
+- `Shape` のメソッド（`Shape::CastRay` など）と `CollisionDispatch` は、1 つの形だけを対象にします
+
+調べる内容は 4 種類です。
+
+- `CastRay`: 線（レイ）の上に何があるか
+- `CastShape`: 形を直線に沿って動かしたら、最初に何に当たるか（太さのあるレイ）
+- `CollideShape`: 形は今、何と重なっているか
+- `CollidePoint`: 点はどの物体の中にあるか
 
 ```cpp
 const NarrowPhaseQuery& query = physics_system.GetNarrowPhaseQuery();
@@ -39,12 +42,12 @@ const BroadPhaseQuery& broad_query = physics_system.GetBroadPhaseQuery();
 
 ## レイキャスト（CastRay）
 
-### 最初の 1 つだけ（最も簡単）
+### 最も近い 1 つだけ
 
 ```cpp
-RRayCast ray(origin, direction * max_distance);
+RRayCast ray(origin, direction * max_distance);   // 方向は、長さ（届く距離）つきのベクトル
 
-RayCastResult hit;
+RayCastResult hit;                                // mFraction の初期値は 1 + FLT_EPSILON
 bool did_hit = query.CastRay(ray, hit,
                              SpecifiedBroadPhaseLayerFilter(BroadPhaseLayers::MOVING),
                              SpecifiedObjectLayerFilter(Layers::ENEMY),
@@ -56,19 +59,38 @@ if (did_hit) {
 }
 ```
 
-- **`RRayCast(origin, direction)`**: 始点と方向ベクトル（長さ付き）。終点 ＝ `origin + direction`
-- **`direction * max_distance`: 方向（正規化済み）× 最大の距離で、届く距離**を決める
-- `RayCastResult`: 最初に当たった 1 つの結果
-- `hit.mFraction`: レイの何割の位置で当たったか（0 で始点、1 で終点）
-- `ray.GetPointOnRay(fraction)`: 当たった点（`origin + direction * fraction`）
-- `hit.mBodyID`: 当たった物体
-- `hit.mSubShapeID2`: 複合形状のどの部品に当たったか
+`RRayCast` の第 2 引数は単位ベクトルではなく、「向きと長さを持つベクトル」で、長さを超えた先は当たりとして報告されません。終点は `origin + direction * max_distance` です。
 
-距離を知りたい場合は**`hit.mFraction * max_distance`** です。
+`RayCastResult` の `mFraction` はレイの何割の位置で当たったかです（0 が始点、1 が終点）。距離が欲しいときは `mFraction × max_distance` です。`mSubShapeID2` は複合形状やメッシュのどの部分に当たったかを表します。`RayCastResult` は前の結果より遠い当たりを無視するので、`mFraction` の初期値を持つ新しい `RayCastResult` で呼びます。当たらなければ `false` が返り `hit` は変更されません。
+
+この軽い版には次の性質があります。凸な形は<strong>中身の詰まったもの</strong>として扱われレイが凸な物体の内側から始まると、`mFraction` が 0 の当たりになります。三角形の裏側から当たる後退面の当たりも返ります。
+
+### 複数の当たりを集める
+
+貫通する弾のようにレイ上の複数の当たりが欲しいときは、コレクター版を使います。軽い版より柔軟ですが少し遅くなります。
+
+```cpp
+AllHitCollisionCollector<CastRayCollector> collector;
+RayCastSettings settings;                         // 既定の設定は、下で説明する
+query.CastRay(ray, settings, collector, bp_filter, obj_filter, body_filter, shape_filter);
+
+collector.Sort();                                 // 近い順に並べる
+for (const RayCastResult& r : collector.mHits) {
+  // r.mBodyID, r.mFraction, r.mSubShapeID2
+}
+```
+
+`RayCastSettings` は 3 つの項目を持ちます。
+
+`mBackFaceModeTriangles` は三角形ベースの形（`MeshShape`、`HeightFieldShape`）の裏側から当たったときの扱いです。既定は `EBackFaceMode::IgnoreBackFaces` で裏側の当たりを無視します。`CollideWithBackFaces` にすると報告されます。`mBackFaceModeConvex` は凸な形の裏側（形の内側から外へ出るときの当たり）の扱いで、既定は `IgnoreBackFaces` です。両方をまとめて設定するのが `SetBackFaceMode` です。
+
+`mTreatConvexAsSolid`（既定 `true`）は凸な形を中身の詰まったものとして扱うかどうかです。`true` なら凸な形の内側から始まったレイは、`mFraction` 0 の当たりになります。`false` なら中から外へ出る面で当たります。
+
+軽い版は三角形の裏面の当たりも返しますが、コレクター版の既定は無視します。同じレイでも版によって結果が違うことがあるので、気をつけます。
 
 ### 当たった面の法線
 
-法線（当たった面の向き）が欲しいときは、物体のロックを取って形に問い合わせます。
+法線が欲しいときは物体をロックして形に問い合わせます。
 
 ```cpp
 BodyLockRead lock(physics_system.GetBodyLockInterface(), hit.mBodyID);
@@ -78,43 +100,55 @@ if (lock.Succeeded()) {
 }
 ```
 
-弾痕の向き・反射に使います。
+弾痕の向きや反射に使います。この関数は面の法線だけを返し、頂点や辺の法線は返しません。`CollideShape` や `CastShape` の結果には後で説明するとおり別の求め方があります。
 
-### 全部の当たりを集める（コレクター）
+## コレクター
 
-最初の 1 つだけでなくレイ上の全部（貫通する弾）を知りたいときは、コレクターを使います。
+結果をどう溜めるかを決めるのが<strong>コレクター</strong>（`CollisionCollector`）です。`AddHit` が見つかった当たりごとに呼ばれるのでそこで溜める捨てる探索を打ち切る、を決めます。
+
+標準の実装が 4 つあります。
+
+- `ClosestHitCollisionCollector`: 最も近い（または最も深く入り込んだ）当たり 1 つだけを持ちます。`HadHit()` と `mHit` で読みます
+- `AllHitCollisionCollector`: すべての当たりを `mHits` に溜めます。`Sort()` で近い順に並べられます
+- `ClosestHitPerBodyCollisionCollector`: 物体ごとに最も近い当たりを 1 つずつ持ちます。1 つの物体が複数の三角形で何度も当たるメッシュに向きます
+- `AnyHitCollisionCollector`: 最初の 1 つで探索を終えます。「当たるかどうか」だけを知りたいとき最も速くなります
+
+テンプレートの引数には `CastRayCollector`、`CastShapeCollector`、`CollideShapeCollector`、`CollidePointCollector` のどれかを渡します。結果の型がクエリごとに違うためです。
+
+### 早期終了の仕組み
+
+コレクターは「これ以上の当たりは受け付けない」という基準を持っています。これが<strong>早期終了の分数</strong>（early out fraction）です。レイとシェイプ キャストでは当たりの `mFraction` を基準にして、これより遠い当たりは探索が打ち切られます。`ClosestHit` は当たりが見つかるたびに基準を更新するので、探索が進むほど調べる範囲が狭まります。`CollideShape` では貫入の深さ（の負の値）が基準です。
+
+`ForceEarlyOut()` を呼ぶと探索がただちに終わります。`AnyHit` はこれを使っています。`ShouldEarlyOut()` で終了状態かが分かります。
+
+### 自分でコレクターを作る
+
+`AddHit` を実装するだけです。たとえば、レイの当たりのうち特定の条件を満たすものだけを集めます。
 
 ```cpp
-AllHitCollisionCollector<CastRayCollector> collector;
-RayCastSettings settings;
-query.CastRay(ray, settings, collector, bp_filter, obj_filter, body_filter);
+class EnemyOnlyCollector : public CastRayCollector {
+ public:
+  void AddHit(const ResultType& result) override {
+    if (!IsEnemy(result.mBodyID)) {
+      return;                        // 敵でなければ無視して、探索を続ける
+    }
+    if (result.mFraction < best_fraction_) {
+      best_fraction_ = result.mFraction;
+      best_ = result;
+      UpdateEarlyOutFraction(result.mFraction);   // これより遠い当たりは、調べなくてよい
+    }
+  }
 
-collector.Sort();
-for (const RayCastResult& r : collector.mHits) {
-  ...
-}
+  float best_fraction_ = 2.0f;
+  RayCastResult best_;
+};
 ```
 
-- `ClosestHitCollisionCollector`: 最も近い 1 つだけ
-- `AllHitCollisionCollector`: すべての当たりを溜める（`Sort()` で、近い順に）
-- `AnyHitCollisionCollector`: 1 つでも当たれば、すぐ終了（視線が通るかだけ知りたいとき。最速）
-
-### 視線が通るか（遮蔽の判定）
-
-```cpp
-bool CanSee(RVec3 from, RVec3 to) {
-  RRayCast ray(from, to - from);
-  AnyHitCollisionCollector<CastRayCollector> collector;
-  query.CastRay(ray, RayCastSettings(), collector, bp_filter, obj_filter, body_filter);
-  return !collector.HadHit();
-}
-```
-
-敵がプレイヤーを見えるか（壁に遮られていないか）に使います。`AnyHit` なので速いです。
+`OnBody(const Body&)` を上書きすると物体をロックしている間に物体の情報（ユーザー データや速度）を取り出せます。`AddHit` の時点ではロックが解かれているので、物体に触れません。`OnBodyEnd` は 1 つの物体の `AddHit` がすべて終わったあとに呼ばれます。`GetContext()` で今の `TransformedShape` が分かりますが、`AddHit` の中だけで有効です。
 
 ## 形状キャスト（CastShape）
 
-**形（球・カプセル）を動かしてみて**、最初に何に当たるかを調べます。太さのある光線です。
+形を直線に沿って動かしてみて、最初に何に当たるかを調べます。太さのあるレイです。
 
 ```cpp
 ShapeRefC sphere = new SphereShape(0.3f);
@@ -123,23 +157,42 @@ RShapeCast shape_cast = RShapeCast::sFromWorldTransform(
 
 ShapeCastSettings settings;
 ClosestHitCollisionCollector<CastShapeCollector> collector;
-query.CastShape(shape_cast, settings, start, collector, bp_filter, obj_filter, body_filter);
+query.CastShape(shape_cast, settings, start, collector, bp_filter, obj_filter, body_filter, shape_filter);
 
 if (collector.HadHit()) {
-  float fraction = collector.mHit.mFraction;
+  float fraction = collector.mHit.mFraction;     // 重心が、どこまで進めたか
 }
 ```
 
-- キャラクターが前に進めるか: カプセルを進行方向にキャスト
-- カメラの壁抜け防止: 球を注視点からカメラへキャスト（[カメラ](../../3d/camera.md)）
-- 太い弾・ビーム: 球・カプセルを飛ばす
-- 段差の検出: 足元に向けて、キャスト
+`RShapeCast` は形とその倍率、開始時の重心の変換、方向と長さを持ちます。`sFromWorldTransform` は重心ではなく形を作った空間のワールド変換から作れます。キャストする形にメッシュは使えません。方向の長さを超えた先は当たりとして報告されません。形は回転せず並進だけします。
 
-細いレイ（`CastRay`）ではすり抜けるような隙間・段差にも形状キャストは、正しく反応します。
+第 3 引数の `inBaseOffset` は結果を返すときの基準位置です。ワールド座標で返ってほしければ 0 でも構いませんが、原点から遠い場所で調べるときは `shape_cast` の開始位置のように結果の近くの位置を渡すほうが精度が良くなります。浮動小数点は原点の近くで最も正確だからです。
+
+`ShapeCastSettings` の項目です。
+
+- `mExtraConvexRadius`（既定 0、単位は m）: 0 より大きいと形が全方向にこの分だけ膨らみます
+- `mBackFaceModeTriangles` と `mBackFaceModeConvex`（既定は両方 `IgnoreBackFaces`）: 三角形の裏側、凸な形の内側から外へ出る動きを当たりとして報告するか
+- `mUseShrunkenShapeAndConvexRadius`（既定 `false`）: 形を凸半径だけ縮めて、また膨らませる。速くなり法線が正確になる代わりに形が少し丸くなります
+- `mReturnDeepestPoint`（既定 `false`）: 始めから重なっている（`mFraction` が 0）とき最も深い貫入点を計算します。そのぶん時間がかかります
+
+`ShapeCastSettings` と `CollideShapeSettings` の共通の項目（`CollideSettingsBase`）として、`mActiveEdgeMode`（既定 `CollideOnlyWithActive`）、`mCollectFacesMode`（既定 `NoFaces`）、`mCollisionTolerance`、`mPenetrationTolerance`、`mActiveEdgeMovementDirection` があります。`mActiveEdgeMode` はメッシュの内部の辺（ゴースト衝突の原因）をどう扱うかを決めます（[衝突検出の詳細](collision.md)）。
+
+結果の `ShapeCastResult` は `mFraction`（当たった位置の割合）、`mIsBackFaceHit`（裏側から当たったか）に加えて、`CollideShapeResult` の項目も持ちます。
+
+用途は次のとおりです。
+
+- キャラクターが前に進めるか: カプセルを進行方向にキャストします
+- カメラの壁抜けの防止: 球を注視点からカメラへキャストします（[カメラ](../../3d/camera.md)）
+- 太い弾やビーム: 球やカプセルを飛ばします
+- 段差の検出: 足元へ向けてキャストします
+
+細いレイではすり抜ける隙間や段差でも形状キャストは、形の大きさのぶん正しく反応します。
 
 ## 重なり判定（CollideShape・CollidePoint）
 
-**動かさず今の位置で何と重なっているか**を調べます。
+### CollideShape
+
+動かさずに今の位置で何と重なっているかを調べます。
 
 ```cpp
 ShapeRefC sphere = new SphereShape(radius);
@@ -147,79 +200,110 @@ AllHitCollisionCollector<CollideShapeCollector> collector;
 CollideShapeSettings settings;
 
 query.CollideShape(sphere, Vec3::sReplicate(1.0f), RMat44::sTranslation(center), settings,
-                   center, collector, bp_filter, obj_filter, body_filter);
+                   center, collector, bp_filter, obj_filter, body_filter, shape_filter);
 
 for (const CollideShapeResult& r : collector.mHits) {
-  BodyID id = r.mBodyID2;
+  BodyID id = r.mBodyID2;                         // 重なっている相手の物体
 }
 ```
 
-| 用途 | 説明 |
-| --- | --- |
-| 近接攻撃の判定 | 剣の振りの範囲と重なっている敵 |
-| 爆発の範囲ダメージ | 球で、重なっている物体を取る |
-| エリア内の敵の数 | 範囲に何がいるか |
-| スポーン位置の確認 | その位置が何かと重なっていないか |
+引数は形、倍率、重心の変換、設定、基準のオフセット、コレクターの順です。結果の座標は `inBaseOffset` からの相対（またはワールド座標）で返ります。
 
-範囲だけで十分（形の正確さが、いらない）ならブロードフェーズのクエリ（`CollideAABox`・`CollideSphere`）が速いです。
+`CollideShapeSettings` は `CollideSettingsBase` の項目に加えて次の項目を持ちます。
+
+- `mMaxSeparationDistance`（既定 0、単位は m）: 0 より大きいと形の近くにある（まだ重なっていない）接触も見つかります。この場合、貫入の深さが負になり離れている距離を表します
+- `mBackFaceMode`（既定 `IgnoreBackFaces`）: 三角形の裏側の扱い
+- `mInternalEdgeRemovalVertexToleranceSq`: 内部の辺を取り除くときに同じ頂点とみなす距離の 2 乗
+
+結果の `CollideShapeResult` の項目です。
+
+- `mContactPointOn1` と `mContactPointOn2`: 2 つの形の表面の接触点です
+- `mPenetrationAxis`: 形 2 を衝突から出す最短の向きです。長さに意味はありません。接触の法線が欲しいときは `-mPenetrationAxis.Normalized()` を使います
+- `mPenetrationDepth`: 形 2 をこの距離だけ動かせば、衝突が解消します
+- `mSubShapeID1` と `mSubShapeID2`: 各形のどの面かを表します
+- `mBodyID2`: 形 2 が属する物体です
+- `mShape1Face` と `mShape2Face`: `mCollectFacesMode` で頼んだときだけ入る衝突した面の頂点です
+
+内部の辺（ゴースト衝突）を取り除いた結果が欲しいときは、`CollideShapeWithInternalEdgeRemoval` を使います。メッシュの上を動くキャラクターの判定に向きます。
+
+用途は次のとおりです。
+
+- 近接攻撃: 剣の振りの範囲と重なっている敵を探します
+- 爆発の範囲ダメージ: 球と重なっている物体を取ります
+- スポーン位置の確認: その位置が、何かと重なっていないかを調べます
+
+### CollidePoint
+
+点がどの物体の中にあるかを調べます。すべての形を中身が詰まったものとして扱います。メッシュは閉じた多様体（穴がなく、内外がはっきりした形）のときだけ意味のある結果を返します。
+
+```cpp
+AllHitCollisionCollector<CollidePointCollector> collector;
+query.CollidePoint(point, collector, bp_filter, obj_filter, body_filter, shape_filter);
+// collector.mHits の各要素は mBodyID と mSubShapeID2 を持つ
+```
+
+## ブロードフェーズのクエリ
+
+形が不要で範囲だけで十分なら `BroadPhaseQuery` のほうが速くなります。
+
+- `CastRay`: レイと AABB の交差です
+- `CollideAABox`、`CollideSphere`、`CollidePoint`、`CollideOrientedBox`: 範囲と AABB の交差です
+- `CastAABox`: 箱を動かして AABB に当たるかを調べます
+- `GetBounds`: ブロードフェーズの全体の境界です
 
 ```cpp
 AllHitCollisionCollector<CollideShapeBodyCollector> collector;
 broad_query.CollideSphere(center, radius, collector, bp_filter, obj_filter);
+// collector.mHits は BodyID の配列
 ```
 
-物体の境界ボックスとの重なりを返すだけで、形の正確な判定はしません。
+結果は `BodyID` の一覧です。形を調べないので実際に重なっていない物体が混ざります。周囲の物体の列挙や粗い絞り込みに使います。ブロードフェーズのクエリの結果は決定的ではありません（[決定性](determinism.md)）。
 
-## レイヤーとフィルター
+## フィルター
 
-**クエリの対象を絞ります**。
+クエリの対象を絞るフィルターは 4 種類あります。多くのクエリの引数にこの順で並んでいます。
 
-- `BroadPhaseLayerFilter`: どのブロードフェーズ レイヤーを対象にするか
-- `ObjectLayerFilter`: どのオブジェクト レイヤーを対象にするか
-- `BodyFilter`: 特定の物体を除外・指定する
-- `ShapeFilter`: 複合形状の特定の部品を除外
+### BroadPhaseLayerFilter と ObjectLayerFilter
 
-### よく使うフィルター
+`BroadPhaseLayerFilter` はどのブロードフェーズ レイヤー（木）を調べるかを決めます。木ごとスキップできるので最も安いフィルターです。
+
+`ObjectLayerFilter` はどのオブジェクト レイヤーの物体を調べるかを決めます。`ShouldCollide(ObjectLayer)` が `true` を返したレイヤーだけが、対象です。標準の実装は 2 つあります。`DefaultObjectLayerFilter(pair_filter, layer)` は指定したレイヤーの物体が衝突する相手だけを対象にします（`ObjectLayerPairFilter` をそのまま使うので、クエリとシミュレーションの結果が合います）。`SpecifiedObjectLayerFilter(layer)` は指定した 1 つのレイヤーだけを対象にします。
 
 ```cpp
 DefaultBroadPhaseLayerFilter bp_filter(object_vs_broadphase_filter, Layers::PLAYER_BULLET);
 DefaultObjectLayerFilter obj_filter(object_pair_filter, Layers::PLAYER_BULLET);
-
-IgnoreSingleBodyFilter body_filter(shooter_id);
 ```
 
-- `DefaultBroadPhaseLayerFilter` / `DefaultObjectLayerFilter`: 「このレイヤーの物体が衝突する相手」だけを対象（衝突のルールをそのまま使う）
-- `SpecifiedObjectLayerFilter(layer)`: 指定した 1 つのレイヤーだけ
-- `IgnoreSingleBodyFilter(id)`: 指定した物体を除外（撃った本人、自分自身）
-- `IgnoreMultipleBodiesFilter`: 複数を除外
+### BodyFilter
 
-!!! warning "自分自身を除外する"
-    プレイヤーの位置から、レイを飛ばすと自分自身にすぐ当たります。`IgnoreSingleBodyFilter` で自分を除外します。始点を体の外に少しずらす方法もあります。
+`BodyFilter` は個々の物体を対象にするか決めます。`ShouldCollide(BodyID)` は物体をロックする前に呼ばれます。`ShouldCollideLocked(const Body&)` はロックしたあとに呼ばれるので、物体のメンバー（ユーザー データなど）で判断できます。標準の実装は `IgnoreSingleBodyFilter`（1 つを除外）、`IgnoreMultipleBodiesFilter`（複数を除外。`IgnoreBody` で足す）、`IgnoreSingleBodyFilterChained`（1 つを除外してほかのフィルターにつなぐ）です。
 
-## 結果の使い方
+プレイヤーの位置からレイを飛ばすと自分自身にすぐ当たります。`IgnoreSingleBodyFilter` で自分を除外します。始点を体の外へ少しずらす方法もあります。
 
-- **`mBodyID`**: `BodyInterface::GetUserData(id)` でゲームのエンティティを取得（[統合](integration.md)）
-- 当たった点: `ray.GetPointOnRay(fraction)` → 着弾の効果・弾痕
-- 法線: 反射・弾痕の向き
-- 距離: `fraction × 長さ` → ダメージの距離減衰
+### ShapeFilter
 
-## 使いどころ
+`ShapeFilter` は複合形状の子など形の単位で絞ります。2 つの `ShouldCollide` があります。1 つはレイや点のように元になる形がないクエリ用で、相手の形とそのサブ形状 ID を受け取ります。もう 1 つは形と形のクエリ（`CollideShape`、`CastShape`）用で形の階層の各段階で呼ばれます。複合形状に箱が 1 つあれば、2 回呼ばれます。メッシュの三角形ごとには呼ばれません。三角形を除外したいときはコレクターの `AddHit` で、サブ形状 ID を見て捨てます。`mBodyID2` に今衝突している相手の物体 ID が入ります。
 
-- **ヒットスキャンの射撃**: `CastRay`（最も近い 1 つ）
-- 貫通する弾: `CastRay`（全部の当たり）
-- 敵の視線判定: `CastRay`（`AnyHit`）
-- 地面の高さ・接地判定: 足元から、真下へ `CastRay`
-- マウスのクリックで物体を選ぶ: カメラからのレイ（[ピッキング](../../3d/picking-raycast.md)）
-- カメラの壁抜け防止: 球の `CastShape`
-- 近接攻撃・範囲攻撃: `CollideShape`
-- 周囲の物体の列挙: ブロードフェーズの `CollideSphere`
+## TransformedShape とロックの外での処理
 
-## 性能
+`NarrowPhaseQuery` は物体をロックして `TransformedShape`（位置・向き・参照カウントされた形・物体 ID のスナップショット）を作ります。このスナップショットは物体から切り離されているので、ロックを解いたあとでも安全に衝突のクエリを実行できます。
 
-- **`AnyHit` は最速**: 1 つ見つかれば、すぐ終了
-- 範囲・レイヤーを絞る: 対象が少ないほど速い
-- 毎フレームの大量のクエリ: 数百本までは軽い。数千本以上はまとめて・頻度を下げる（[フレーム時間の設計](../../optimize/frame-budget.md)）
-- 結果を溜める: コレクターの確保を使い回す（[毎フレームのヒープ確保を避ける](../../optimize/frame-allocation.md)）
+長い処理（ナビゲーション メッシュの生成など）では `NarrowPhaseQuery::CollectTransformedShapes(box, collector, ...)` で、範囲内の形をまとめて取り出します。取り出した `TransformedShape` からは `GetTrianglesStart` と `GetTrianglesNext` で、範囲内の三角形を取れます。`GetTrianglesNext` は要求した数より少なく返しても、まだ続きがあることがあり 0 が返ってきたときに終わりです。範囲の外の三角形も含まれることがあります。
+
+`TransformedShape` には `CastRay`、`CollidePoint`、`CollideShape`、`CastShape`、`GetWorldSpaceSurfaceNormal`、`GetMaterial`、`GetSubShapeUserData` などがあり 1 つの物体だけを対象にしたクエリに使えます。
+
+## 結果の使い方と性能
+
+`mBodyID` から `BodyInterface::GetUserData(id)` でゲームのエンティティを取り出します（[ECS・ゲームとの連携](integration.md)）。当たった点は `ray.GetPointOnRay(fraction)`、距離は `fraction × レイの長さ` です。距離によるダメージの減衰に使えます。
+
+性能の指針です。
+
+- `AnyHit` は最速です。見つかればすぐ探索が終わります
+- 範囲とレイヤーを絞るほど速くなります。フィルターは早い段階（ブロードフェーズ、オブジェクト レイヤー）のものほど安く済みます
+- 毎フレームの大量のクエリは数百本までなら軽く、数千本を超えるなら頻度を下げるかまとめます（[フレーム時間の設計](../../optimize/frame-budget.md)）
+- コレクターの配列を使い回すと確保を減らせます（[毎フレームのヒープ確保を避ける](../../optimize/frame-allocation.md)）
+
+クエリは `PhysicsSystem::Update` の最中には物体が変更されるので、呼びません。
 
 <!-- fig:raycast-hit:begin -->
 
@@ -248,19 +332,25 @@ IgnoreSingleBodyFilter body_filter(shooter_id);
 ## よくあるミス
 
 ??? failure "`RRayCast` の第 2 引数に正規化した方向をそのまま渡して、短すぎる"
-    <strong>第 2 引数は「長さのある、方向ベクトル」</strong>です。**`direction * max_distance`** にします。
+    第 2 引数は長さを持つ方向ベクトルです。`direction * max_distance` にします。
 
 ??? failure "自分自身にレイが当たる"
     `IgnoreSingleBodyFilter` で除外します。
 
 ??? failure "レイキャストが何にも当たらない"
-    レイヤーのフィルターが対象を除外していないか `NarrowPhaseQuery` に物体が追加されて（`OptimizeBroadPhase` の後）いるか、確認します。
+    レイヤーのフィルターが、対象を除外していないか物体が追加されて、`OptimizeBroadPhase` が済んでいるかを確認します。
+
+??? failure "メッシュの裏側にレイが当たったり当たらなかったりする"
+    軽い `CastRay` は裏側の当たりも返しますが、コレクター版の既定は無視します。`RayCastSettings::SetBackFaceMode` でそろえます。
 
 ??? failure "`mFraction` をそのまま距離として使う"
-    0〜1 の割合です。距離 ＝ `mFraction` × レイの長さ。
+    0〜1 の割合です。距離は `mFraction × レイの長さ` です。
 
-??? failure "`Update` の最中にクエリを呼んで、不整合になる"
-    `Update` の外で呼びます。
+??? failure "`CollideShape` の結果の座標が、ずれている"
+    結果は `inBaseOffset` からの相対です。ワールド座標にするには基準のオフセットを足します。
+
+??? failure "メッシュの辺に沿ったレイが外れる"
+    共有の辺では丸め誤差で、どちらの三角形にも当たらないことがあります。小さな球の `CastShape` に置き換えます（[衝突検出の詳細](collision.md)）。
 
 ??? failure "細い隙間を `CastRay` で判定して、すり抜ける"
     `CastShape`（太さのある形）を使います。
@@ -268,16 +358,23 @@ IgnoreSingleBodyFilter body_filter(shooter_id);
 ## これだけ覚える
 
 !!! abstract "まとめ"
-    - [x] クエリは `GetNarrowPhaseQuery()`。`CastRay`（線）・`CastShape`（太い線）・`CollideShape`（重なり）
-    - [x] `RRayCast(始点, 方向 × 距離)`。結果の `mFraction` は 0〜1 の割合（当たった点 ＝ `GetPointOnRay(fraction)`）
-    - [x] コレクター：`Closest`（最も近い 1 つ）・`All`（全部）・`Any`（1 つでも。最速）
-    - [x] フィルターで、レイヤーと物体を絞る。自分自身を除外
-    - [x] `mBodyID` → `GetUserData` で、ゲームのエンティティへ
-    - [x] `Update` の外で呼ぶ
+    - [x] 入口は `NarrowPhaseQuery`（形まで）と `BroadPhaseQuery`（AABB だけ）。`CastRay`・`CastShape`・`CollideShape`・`CollidePoint`
+    - [x] `RRayCast(始点, 方向 × 距離)`。`mFraction` は 0〜1 の割合
+    - [x] 軽い `CastRay` とコレクター版では、後退面の既定が違う
+    - [x] コレクターは `Closest`・`All`・`ClosestPerBody`・`Any`。`AddHit` を実装して自作もできる
+    - [x] フィルターはブロードフェーズ → オブジェクト レイヤー → 物体 → 形の順。自分自身を除外する
+    - [x] `CollideShape` の法線は `-mPenetrationAxis.Normalized()`。基準のオフセットを使う
+
+## 参考資料
+
+このページは Jolt のヘッダー（`NarrowPhaseQuery.h`、`BroadPhaseQuery.h`、`RayCast.h`、`CastResult.h`、`CollideShape.h`、`ShapeCast.h`、`CollisionCollector.h`、`CollisionCollectorImpl.h`、`CollidePointResult.h`、`BackFaceMode.h`、`ObjectLayer.h`、`BodyFilter.h`、`ShapeFilter.h`、`TransformedShape.h`）の宣言とそこに書かれたコメントを元にしています。`.cpp` の実装は読んでいません。コードはコンパイルしていません。`EActiveEdgeMode` と `ECollectFacesMode` の値、`CollisionCollector` の標準の定数（`cDefaultCollisionTolerance` など）の具体的な値は読んでいません。
+
+- Jorrit Rouwé. JoltPhysics, `Jolt/Physics/Collision/`, `Jolt/Physics/Body/BodyFilter.h`（MIT ライセンス）. <https://github.com/jrouwe/JoltPhysics>
 
 ## 関連ページ
 
 - [Jolt Physics](index.md)
+- [衝突検出の詳細](collision.md)
 - [レイヤー](layers.md)
 - [形（Shape）](shapes.md)
 - [ECS・ゲームとの連携](integration.md)

@@ -39,6 +39,7 @@ tags:
 | [ECS・ゲームとの連携](integration.md) | `BodyID` とエンティティ、位置の同期、イベント（接触リスナー） |
 | [決定性・ロールバック・大きな世界](determinism.md) | 同じ結果にする条件、`SaveState`、複数の世界、倍精度 |
 | [ソフトボディ](softbody.md) | 布・風船、`SoftBodyContactListener`、スキニング、制限 |
+| [髪（Hair）](hair.md) | 計算シェーダーで動かす、ストランドの髪と毛皮（v5.6 の新機能） |
 | [車両](vehicles.md) | 車輪付き・追従・バイクの車両 |
 
 ## 関連ページ
