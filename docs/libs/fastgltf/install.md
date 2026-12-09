@@ -7,7 +7,7 @@ tags:
 
 # fastgltf の導入（Visual Studio）
 
-fastgltf は**ヘッダ ＋ ビルドが必要なライブラリ**（`.cpp` を含む）です。simdjsonにも依存します。Visual Studio で入れるなら vcpkg が簡単です（導入の基本は [外部ライブラリの入れ方](../../vs/libraries.md)）。
+fastgltf はヘッダーだけでは使えずビルドが必要なライブラリ（`.cpp` を含む）です。JSON の解析に simdjson、文字列の変換に simdutf（1.0 以降）を使います。公式の概要ページによると CMake 3.13 のスクリプトが simdjson を自動で取得します。CI は GCC 12 と 15、Clang 16 と 22、MSVC（x86 と arm64）で回っています。Visual Studio で入れるなら vcpkg が簡単です（導入の基本は [外部ライブラリの入れ方](../../vs/libraries.md)）。
 
 !!! info "このページを読む前に"
     - [fastgltf（高速な glTF 読み込み）](index.md)（このセクション全体の地図と、読む順番）
@@ -33,12 +33,12 @@ fastgltf は**ヘッダ ＋ ビルドが必要なライブラリ**（`.cpp` を�
     FetchContent_Declare(
       fastgltf
       GIT_REPOSITORY https://github.com/spnda/fastgltf.git
-      GIT_TAG v0.8.0)
+      GIT_TAG v1.0.1)
     FetchContent_MakeAvailable(fastgltf)
     target_link_libraries(my_game PRIVATE fastgltf::fastgltf)
     ```
 
-    タグは最新を確認して指定します。simdjson は fastgltf が、取得してくれます。
+    タグは最新を確認して指定します（上の `v1.0.1` は、公式の変更履歴にある版の例です。1.0 以降は C++20 が必須です）。simdjson と simdutf は fastgltf が取得します（`FASTGLTF_DOWNLOAD_SIMDJSON` と `FASTGLTF_DOWNLOAD_SIMDUTF` で、取得するかどうかを切り替えられます）。
 
 === "ソースを入れる"
 
@@ -46,13 +46,40 @@ fastgltf は**ヘッダ ＋ ビルドが必要なライブラリ**（`.cpp` を�
     2. `src/` の `.cpp`（`fastgltf.cpp`・`base64_decode.cpp` など）とsimdjson（`simdjson.cpp`）をプロジェクトに追加
     3. 追加のインクルード ディレクトリに `include` を追加
 
-    依存が多いので、vcpkg か CMake が、おすすめです（手間が減ります）。
+    依存が多いので vcpkg か CMake が、おすすめです（手間が減ります）。
 
 ## C++ の設定
 
-- **C++17 以上**: このサイトの設定の C++23 で問題なし
+- **C++20 以上**（1.0 以降）: このサイトの設定の C++23 で問題ありません。C++17 しか使えない環境では v0.9.x を使います
 - `NOMINMAX`: Windows では定義する（[プリプロセッサマクロ](../../vs/preprocessor.md)）
 - ランタイム: vcpkg は `/MD`。自分のプロジェクトとそろえる（[ランタイム ライブラリ](../../vs/errors.md#runtime_library)）
+
+## Conan で入れる {#conan}
+
+公式のインストール ページには Conan（ConanCenter）での入れ方が載っています。Conan のレシピは Conan のメンテナーとコミュニティが管理していて、fastgltf のプロジェクトのものではありません。古い版のときは ConanCenterIndex に報告します。
+
+```powershell
+conan install --requires="fastgltf/[*]" --build=missing -s compiler.cppstd=20
+```
+
+`fastgltf/[*]` は最新の版を表し `--build=missing` はビルド済みのバイナリがないときにソースからビルドします。`compiler.cppstd` は `20` 以上にします。古い標準だとビルドできません。CMake から使うには `conanfile.txt` の `[requires]` に `fastgltf/[*]`、`[generators]` に `CMakeDeps` と `CMakeToolchain` を書き次のようにします。
+
+```cmake
+find_package(fastgltf REQUIRED)
+target_link_libraries(my_app PRIVATE fastgltf::fastgltf)
+```
+
+```powershell
+conan install . --output-folder=build --build=missing -s compiler.cppstd=20
+cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=build/conan_toolchain.cmake -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+```
+
+Conan のパッケージは Conan 側の simdjson と simdutf を使います。
+
+## C++ モジュールと CMake のオプション {#cmake-options}
+
+fastgltf は C++20 の名前付きモジュールとしても使えます。CMake のオプションに `FASTGLTF_ENABLE_CPP_MODULES` を `YES` にすると、対応する環境で `fastgltf::module` ターゲットが使えます。`FASTGLTF_USE_STD_MODULE` と `double` を使う `FASTGLTF_USE_64BIT_FLOAT` なども含めたオプションの一覧は、[オプションと拡張](options.md#cmake-options)にあります。
 
 ## 画像のデコード
 
@@ -68,10 +95,10 @@ fastgltf は**ヘッダ ＋ ビルドが必要なライブラリ**（`.cpp` を�
 
 ## 動作確認のチェックリスト
 
-fastgltf はバージョンで、API が変わるので動作確認のコードは、[クイックスタート](quickstart.md) のバージョンに合わせたものを使います。導入の段階では次の 5 つを確かめます。
+fastgltf はバージョンで、API が変わるので動作確認のコードは、[特徴と最小の読み込み](quickstart.md)のコード（1.0 以降の API）を使います。導入の段階では次の 5 つを確かめます。
 
-- ① C++ 標準: プロジェクトの C++ 言語標準が `/std:c++17` 以上
-- ② ヘッダーが見える: `#include <fastgltf/core.hpp>` が、通る
+- ① C++ 標準: プロジェクトの C++ 言語標準が `/std:c++20` 以上
+- ② ヘッダーが見える: `#include <fastgltf/core.hpp>` が通る
 - ③ ライブラリがリンクされる: `fastgltf.lib`（と simdjson）がリンクに含まれる。vcpkg か CMake なら自動
 - ④ ランタイムがそろう: fastgltf のビルドと自分のプロジェクトで、`/MD` か `/MT` が同じ
 - ⑤ 1 つのファイルを読める: `.glb` を 1 つ読んで、メッシュの数を表示（クイックスタート）
@@ -82,7 +109,7 @@ fastgltf はバージョンで、API が変わるので動作確認のコード�
 | --- | --- | --- |
 | `LNK2019`（`fastgltf::…` が未解決） | ライブラリをリンクしていない | CMake なら `target_link_libraries(… fastgltf::fastgltf)`、手動なら `fastgltf.lib` と `simdjson.lib` |
 | `C1083`（`fastgltf/core.hpp` を開けない） | インクルード ディレクトリの設定が違う | `include` フォルダーのパスを追加 |
-| C++ の構文エラーが大量に出る | C++ の標準が古い | `/std:c++17` 以上に |
+| C++ の構文エラーが大量に出る | C++ の標準が古い | `/std:c++20` 以上に |
 | `LNK2038`（ランタイムの不一致） | `/MD` と `/MT` の取り違え | そろえる（[ランタイム ライブラリ](../../vs/errors.md#runtime_library)） |
 | 古い記事のコードが動かない | fastgltf の API が、バージョンで変わった | 導入したバージョンのドキュメントとサンプルを見る |
 

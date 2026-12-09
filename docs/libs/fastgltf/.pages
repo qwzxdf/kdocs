@@ -2,4 +2,8 @@ nav:
   - index.md
   - install.md
   - quickstart.md
+  - options.md
+  - tools.md
   - reading.md
+  - guides.md
+  - errors.md
