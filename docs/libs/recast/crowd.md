@@ -173,7 +173,30 @@ crowd->setObstacleAvoidanceParams(1, &params);  // 設定 1 番に登録（品�
 
 構造体のメンバーは `velBias`・`weightDesVel`・`weightCurVel`・`weightSide`・`weightToi`・`horizTime`・`gridSize`・`adaptiveDivs`・`adaptiveRings`・`adaptiveDepth` です。ソースの `init` が入れる既定値は `velBias` 0.4、`weightDesVel` 2.0、`weightCurVel` 0.75、`weightSide` 0.75、`weightToi` 2.5、`horizTime` 2.5、`gridSize` 33、`adaptiveDivs` 7、`adaptiveRings` 2、`adaptiveDepth` 5 です。
 
-`weight...` の 4 つはペナルティの重みです。デバッグ用の構造体 `dtObstacleAvoidanceDebugData` が持つ 4 種類の内訳（`getSampleDesiredVelocityPenalty`・`CurrentVelocityPenalty`・`PreferredSidePenalty`・`CollisionTimePenalty`）と名前が対応します。つまり、望ましい速度からのずれ現在の速度からのずれ望ましい側（どちらにかわすか）からのずれ、衝突までの時間の短さの 4 つです。`horizTime` は衝突を予測する先の時間（秒）です。残りのパラメーターの数式への入り方は、ヘッダーに説明がなく実装のファイル（`DetourObstacleAvoidance.cpp`）は、このページでは読んでいません。値を変えてデモで確かめてください。
+`weight...` の 4 つはペナルティの重みです。デバッグ用の構造体 `dtObstacleAvoidanceDebugData` が持つ 4 種類の内訳（`getSampleDesiredVelocityPenalty`・`CurrentVelocityPenalty`・`PreferredSidePenalty`・`CollisionTimePenalty`）と名前が対応します。つまり、望ましい速度からのずれ現在の速度からのずれ望ましい側（どちらにかわすか）からのずれ、衝突までの時間の短さの 4 つです。`horizTime` は衝突を予測する先の時間（秒）です。
+
+### 点数の計算（processSample） {#penalty}
+
+ここから先は `DetourObstacleAvoidance.cpp` の `processSample` を読んだ内容です。候補の速度 `vcand` 1 本ごとに、次の 4 つの点数を足して、合計が低い候補を選びます。`vmax` は最大速度、`dvel` は望ましい速度、`vel` は現在の速度です。
+
+1. `vpen = weightDesVel * |vcand - dvel| / vmax`。望ましい速度から離れるほど増えます。`vmax` で割るので、0 から 1 に近い範囲に収まります。
+2. `vcpen = weightCurVel * |vcand - vel| / vmax`。現在の速度から急に変えるほど増えます。小さくすると鋭く向きを変え、大きくすると動きが滑らかになる代わりに、かわすのが遅れます。
+3. `spen = weightSide * side`。どちら側にかわすかの偏りです。近傍のエージェントごとに `side` を足して、個数で割った平均を使います。どちらに避けるかを決める基準は、相手が自分の進行方向に対して左右のどちらにいるかです（`prepare` が、相手の位置の向き `dp` と、速度の差から、右回り・左回りの法線 `np` を決めます）。これにより、正面から来たエージェントが、全員が同じ側へ避ける傾向が出ます。
+4. `tpen = weightToi * (1 / (0.1 + tmin / horizTime))`。`tmin` は、その速度で進んだときに最初にぶつかるまでの時間（Time of Impact、秒）です。`horizTime` に等しい（ぶつからない）なら `1 / 1.1` で小さく、`tmin` が 0 に近いほど 10 に近づきます。`0.1` を足しているのは、0 で割らないためです。
+
+円（他のエージェント）との `tmin` は、相手の速度も考えます。RVO（Reciprocal Velocity Obstacles）の考え方で、お互いが半分ずつ避けると仮定して、相対速度を `2 * vcand - vel - 相手の vel` として、`sweepCircleCircle` で円どうしが当たる時刻を求めます。すでに重なっているとき（`htmin < 0 < htmax`）は、`htmin = -htmin * 0.5` として、より強く避けます。壁の線分は `isectRaySeg` でレイとの交差の時刻を求め、`htmin *= 2` で壁へ向かう衝突を円より軽く評価します（壁際を進むときに避けすぎないためです）。線分から 0.01 以内にいる場合（`touch`）は、線分の法線と速度の内積で向きを調べ、壁に向かう速度は即座に衝突、離れる速度は無視します。
+
+計算を減らす工夫もあります。それまでの最小の点数 `minPenalty` を超えることが `vpen + vcpen` と時間の閾値から分かったら、その候補の残りの計算を打ち切って `minPenalty` を返します。サンプルの数が多い割に軽いのは、この早期の打ち切りのおかげです。
+
+### 候補の速度の作り方 {#sampling}
+
+`sampleVelocityGrid` は、望ましい速度に `velBias` を掛けた点 `(dvel.x * velBias, dvel.z * velBias)` を中心にして、`gridSize` × `gridSize` の正方形の格子を作ります。格子の間隔は `cs = vmax * 2 * (1 - velBias) / (gridSize - 1)` です。たとえば `vmax = 3.5`、`velBias = 0.4`、`gridSize = 33` なら `cs = 3.5 * 2 * 0.6 / 32 = 0.13125` で、33 × 33 = 1089 本が候補になります（半径 `vmax + cs/2` の円の外は除きます）。`velBias` が大きいほど、中心が望ましい速度に近づき、格子の範囲は狭くなります。
+
+`sampleVelocityAdaptive` が、`dtCrowd` の使う方式です。まず、望ましい向きに合わせた同心円状のパターンを作ります。原点（速度 0）と、`adaptiveRings` 個の輪（半径は外から `1`、`(n-1)/n`、…）の上に、`adaptiveDivs` 個ずつ等間隔に点を置きます。輪ごとに 1 つ目の点の向きを、望ましい向きと、そこから半周期の半分だけ回した向きで交互に変えて、点が重ならないようにします。最大でも `32 * 4 + 1 = 129` 点です。
+
+次に、中心を `(dvel * velBias)`、半径を `cr = vmax * (1 - velBias)` として、パターンの全点を評価します。いちばん点数が低い候補を次の中心にして、半径を半分にし、これを `adaptiveDepth` 回繰り返します。つまり、粗く探してから、よさそうな所の周りを 2 分の 1 の細かさで探し直します。評価回数は最大で `(adaptiveDivs * adaptiveRings + 1) * adaptiveDepth` です。既定値（7・2・5）なら `(14 + 1) * 5 = 75` 回で、格子（1089 回）より、1 桁以上軽くなります。戻り値は評価した候補の数です。
+
+`dtObstacleAvoidanceDebugData` は、どちらの方式でも、サンプルごとの座標・大きさ・4 つの点数の内訳を記録します。`normalizeSamples` で各点数を 0 から 1 にそろえて、色で描くための入れ物です（RecastDemo の群衆のツールが使います）。`dtCrowd::update(dt, debug)` の `debug`（`dtCrowdAgentDebugInfo`）に、見たいエージェントの番号 `idx` と、このデータへのポインター `vod` を入れて渡すと、そのエージェントの回避の計算が記録されます。`getVelocitySampleCount` は、直前の `update` で評価した候補の数の合計です。デバッグ専用なので、製品のビルドでは渡しません（`nullptr` のままにします）。
 
 サンプリングの方式は `gridSize`（格子状の候補）と `adaptiveDivs`・`adaptiveRings`・`adaptiveDepth`（適応型：円形に配置し、良い所の周りを細かく探し直す）の 2 通りがあります。ソースを読むと `dtCrowd::update` は適応型を使います（格子は使われない）。`adaptiveDivs` は最大 32（`DT_MAX_PATTERN_DIVS`）、`adaptiveRings` は最大 4（`DT_MAX_PATTERN_RINGS`）です。品質の高い設定はサンプル数が増えて重くなります。近いエージェントだけ高品質にして、遠くは低品質にするといった使い分けに設定の番号が使えます。
 
