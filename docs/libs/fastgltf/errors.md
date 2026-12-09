@@ -34,7 +34,7 @@ auto asset = parser.loadGltf(data.get(), directory, options);
 
 // 書き方 1: 失敗を先にはじく（早期 return）。
 if (asset.has_error()) {
-  Log("glTF 読み込み失敗: {}", ErrorName(asset.error()));
+  Log("glTF 読み込み失敗: {}", fastgltf::getErrorName(asset.error()));
   return false;
 }
 const fastgltf::Asset& a = asset.get();
@@ -73,36 +73,42 @@ if (auto* p = asset.get_if()) {
 
 ## エラーを人間が読める形にする {#error-name}
 
-`Error` は整数なのでログに出すと数字になります。名前の文字列を返す関数が公式の資料で見つからなかったので、自前で変換する関数を持つのが確実です。
+`Error` は `std::uint64_t` を土台にした列挙型なので、そのままログに出すと数字になります。`fastgltf/error.hpp` には、名前と説明の文字列を返す関数が用意されています。
+
+`getErrorName(Error)` は `"InvalidGLB"` のような列挙子の名前を `std::string_view` で返します。`getErrorMessage(Error)` は `"The GLB container is invalid."` のような英語の説明を返します。`Error::None` の説明は空文字列です。どちらも `constexpr` です。
+
+`operator<<` も定義されていて、`std::cout << error;` と書けば `名前: 説明` の形で出ます（`None` のときは名前だけです）。C++20 の `<format>` が使える環境なら、`std::formatter<fastgltf::Error>` も用意されているので、`std::println("{}", error)` のように書いても同じ形になります。
 
 ```cpp
-// Error の値を、ログ向けの名前にする。網羅は、上の一覧に基づく。
-const char* ErrorName(fastgltf::Error e) {
-  using fastgltf::Error;
-  switch (e) {
-    case Error::None: return "None";
-    case Error::InvalidPath: return "InvalidPath（基準のフォルダーが無効）";
-    case Error::MissingExtensions: return "MissingExtensions（必須の拡張を Parser に教えていない）";
-    case Error::UnknownRequiredExtension: return "UnknownRequiredExtension（fastgltf が未対応）";
-    case Error::UnsupportedVersion: return "UnsupportedVersion";
-    case Error::InvalidVersion: return "InvalidVersion";
-    case Error::ValueOutOfRange: return "ValueOutOfRange";
-    case Error::InvalidJson: return "InvalidJson";
-    case Error::MissingField: return "MissingField";
-    case Error::UnexpectedJsonType: return "UnexpectedJsonType";
-    case Error::InvalidGltf: return "InvalidGltf";
-    case Error::InvalidGLB: return "InvalidGLB";
-    case Error::InvalidURI: return "InvalidURI";
-    case Error::MissingExternalFile: return "MissingExternalFile（.bin や画像が見つからない）";
-    case Error::InvalidFileData: return "InvalidFileData";
-    case Error::FailedWritingFiles: return "FailedWritingFiles";
-    case Error::FileBufferAllocationFailed: return "FileBufferAllocationFailed";
-    default: return "Unknown";
-  }
+#include <iostream>
+
+#include <fastgltf/core.hpp>
+
+void LogError(fastgltf::Error e) {
+  // 名前だけが欲しいとき。string_view なので、ログ関数には data() ではなく size つきで渡す。
+  std::cerr << fastgltf::getErrorName(e) << '\n';
+
+  // 名前と英語の説明が欲しいとき。"InvalidGLB: The GLB container is invalid." の形になる。
+  std::cerr << e << '\n';
 }
 ```
 
-古い版には `getErrorMessage` や `getErrorName` といった関数がありましたが、1.0 の資料では確認できていません。使っている版のヘッダーにあるかどうかを見てから使います。
+自前の `switch` で日本語の説明を付けたいときは、列挙子の全部を並べます。`Error` には `[[nodiscard]]` が付いているので、関数の戻り値を捨てるとコンパイラーが警告します。
+
+```cpp
+// 日本語の補足を付けたいときの例。列挙子は error.hpp にあるもので全部。
+const char* ErrorHint(fastgltf::Error e) {
+  using fastgltf::Error;
+  switch (e) {
+    case Error::InvalidPath: return "基準のフォルダーが無効";
+    case Error::MissingExtensions: return "必須の拡張を Parser に教えていない";
+    case Error::UnknownRequiredExtension: return "fastgltf が未対応の拡張が必須";
+    case Error::MissingExternalFile: return ".bin や画像が見つからない";
+    case Error::FailedWritingFiles: return "Exporter がファイルを書けなかった";
+    default: return "";  // 説明は getErrorMessage に任せる
+  }
+}
+```
 
 ## ファイルを使う前の検証 {#validate}
 
@@ -121,5 +127,6 @@ const char* ErrorName(fastgltf::Error e) {
 
 - fastgltf 公式ドキュメントの API ページ（Error、Expected）と Changelog: <https://fastgltf.readthedocs.io/latest/api.html>
 - リポジトリの `include/fastgltf/core.hpp`（`validate`、`validateAccessorBounds`）
-- 読んでいない範囲: `Error` を文字列にする関数の有無、各エラーが出る正確な条件（資料の説明は 1 行ずつで、細かい条件は書かれていない）
+- `fastgltf/error.hpp`（`Error`、`getErrorName`、`getErrorMessage`、`operator<<`、`std::formatter`、`Expected`）を読んだ
+- 読んでいない範囲: 各エラーが出る正確な条件（ヘッダーの説明は 1 行ずつで、細かい条件は書かれていない）
 - コードはコンパイルしていない

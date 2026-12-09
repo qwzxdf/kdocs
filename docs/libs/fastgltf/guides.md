@@ -61,7 +61,11 @@ parser.setUserPointer(&node_names);
 
 読み込んだ `Asset` を加工して glTF に書き戻すときは、`Exporter` を使います。
 
-`fastgltf::Exporter` は `Asset` を JSON 文字列（`writeGltfJson`）、または GLB のバイト列（`writeGltfBinary`）として、メモリ上に作ります。ファイルには書きません。オプションは `ExportOptions` で `ExportOptions::None` が既定です。GLB の場合、最初のバッファが `Vector`・`Array`・`ByteView` のどれかで、4 GB 未満なら埋め込まれます。
+`fastgltf::Exporter` は `Asset` を JSON 文字列（`writeGltfJson`）、または GLB のバイト列（`writeGltfBinary`）として、メモリ上に作ります。ファイルには書きません。戻り値は `Expected<ExportResult<std::string>>`（JSON）と `Expected<ExportResult<std::vector<std::byte>>>`（GLB）です。`ExportResult<T>` の `output` が本体で、`bufferPaths` と `imagePaths` は、バッファと画像の外部ファイルの書き出し先のパス（`std::optional<std::filesystem::path>` の配列。埋め込みなら空）です。自分でファイルに書くときは、この配列を見て書き出し先を決めます。
+
+オプションは `ExportOptions` で、既定は `ExportOptions::None` です。`ValidateAsset` は書く前に `fastgltf::validate` をかけます（加工した `Asset` が壊れていないかの確認に使えます）。`PrettyPrintJson` は JSON を読みやすい形に整えます（GLB では無視されます）。2 つは `|` で組み合わせます。整形だけを後からかけたいときは `prettyPrintJson(std::string&)` も使えます。
+
+GLB の場合の埋め込みは、「最初のバッファが `Vector`・`Array`・`ByteView` のどれかで、長さが 2^32 バイト（約 4 GB）未満」のときだけです。それ以外のバッファは外部ファイルの扱いになり、`bufferPaths` に出てきます。GLB の場合、最初のバッファが `Vector`・`Array`・`ByteView` のどれかで、4 GB 未満なら埋め込まれます。
 
 `fastgltf::FileExporter` は `Exporter` から派生していて `writeGltfJson` と `writeGltfBinary` にパスを渡すと glTF のファイルと、バッファと画像をディスクに書きます。バッファと画像の置き場所は `setBufferPath` と `setImagePath` で、glTF からの相対パスとして指定します。絶対パスは無視されます。書けなかった場合は `Error::FailedWritingFiles` です。
 
@@ -70,15 +74,18 @@ fastgltf::FileExporter exporter;
 exporter.setBufferPath("buffers");  // .bin の置き場所（glTF からの相対）
 exporter.setImagePath("textures");  // 画像の置き場所
 
-auto result = exporter.writeGltfJson(asset, "out/model.gltf", fastgltf::ExportOptions::None);
+// FileExporter の write は Error を直接返す（Expected ではない）。
+auto result = exporter.writeGltfJson(asset, "out/model.gltf",
+    fastgltf::ExportOptions::ValidateAsset | fastgltf::ExportOptions::PrettyPrintJson);
 if (result != fastgltf::Error::None) {
-  // 失敗。何が書けなかったかは、Error の値から分かる範囲で調べる
+  // FailedWritingFiles なら、書けなかったファイルがある。検証が失敗した場合は、その Error が返る
+  std::cerr << result << '\n';
 }
 ```
 
 書き出し時にも extras のコールバックを使えます。`setExtrasWriteCallback` に登録する関数はオブジェクトの番号、カテゴリ、ユーザー ポインターを受け取り JSON の文字列（`std::optional<std::string>`）を返します。`std::nullopt` を返すとそのオブジェクトには extras を書きません。公式の例はノードに `{"name": ...}` を返します。
 
-`writeGltfJson` の戻り値が `Expected` か `Error` かは読んだ資料では分からなかったので、上のコードは `Error` を返す前提の推測です。使う版のヘッダーで確かめてください。
+戻り値の型は、基底の `Exporter` と `FileExporter` で違います。`Exporter::writeGltfJson` と `writeGltfBinary` は `Expected<ExportResult<...>>` を返します。`FileExporter` の同名の関数は、ファイルまで書いてしまうので、`Error` だけを返します（`Error::None` なら成功）。`FileExporter` は基底の版を `using` で隠しているため、`FileExporter` のオブジェクトからは、パスを渡す版だけが呼べます。メモリ上の結果が欲しいときは `Exporter` を使います。
 
 ## Android で読む {#android}
 
@@ -136,5 +143,5 @@ if (data.has_error()) {
 ## 参考資料
 
 - fastgltf 公式ドキュメントの Usage Guide と API ページ: <https://fastgltf.readthedocs.io/latest/guides.html>
-- 読んでいない範囲: `ExtrasParseCallback` と `ExtrasWriteCallback` の正確な型、`ExportOptions` の値、`writeGltfJson` の戻り値の型
+- 読んでいない範囲: `ExtrasParseCallback` の正確な型。`ExportOptions`、`ExportResult`、`Exporter`、`FileExporter` は `include/fastgltf/exporter.hpp` を読んで確かめた（`ExtrasWriteCallback` は `std::optional<std::string>(std::size_t objectIndex, Category objectType, void* userPointer)`）
 - コードはコンパイルしていない

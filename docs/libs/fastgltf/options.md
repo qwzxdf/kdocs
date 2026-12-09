@@ -59,7 +59,20 @@ glTF のノードは位置・回転・拡大の 3 つ（TRS）か 4×4 の行列
 
 カテゴリは `Buffers`・`BufferViews`・`Accessors`・`Images`・`Samplers`・`Textures`・`Animations`・`Cameras`・`Materials`・`Meshes`・`Skins`・`Nodes`・`Scenes`・`Asset`、そして物理拡張用の `Shapes`・`PhysicsMaterials`・`CollisionFilters`・`PhysicsJoints` の 18 種類です。まとめて指定するための `OnlyRenderable`（描画に必要なものだけ）と `OnlyAnimations`（アニメーションに必要なものだけ）もあります。
 
-使いどころはたとえばアニメーションだけを別のファイルから読む場合です。`Category::OnlyAnimations` を渡せばメッシュやマテリアルの解析を省けるという使い方を想定したフラグです。ただし、公式の API 参照ではどのカテゴリがどの依存を含むかの詳しい説明は読めませんでした。実際に省いた結果は `Asset::availableCategories` で確かめられます。
+使いどころはたとえばアニメーションだけを別のファイルから読む場合です。`Category::OnlyAnimations` を渡せばメッシュやマテリアルの解析を省けます。
+
+カテゴリは、1 つだけ指定しても、それが参照するカテゴリが自動で足されます。`Parser::fillCategories`（`src/parser.cpp`）が `Category::All` 以外のときに、次の順で足します。
+
+- `Scenes` を含むと `Nodes` が足されます。
+- `Nodes` を含むと `Cameras`・`Meshes`・`Skins` が足されます。
+- `Skins` を含むと `Accessors` と、`Nodes`・`Cameras`・`Meshes`・`Skins` が足されます（スキンはノードを参照し、ノードもスキンを参照するので、循環を避けるために、まとめて足します）。
+- `Meshes` を含むと `Accessors` と `Materials` が足されます。
+- `Materials` を含むと `Textures` が足されます。
+- `Animations` を含むと `Accessors` が足されます。
+- `Textures` を含むと `Images` と `Samplers` が足されます。
+- `Images` か `Accessors` を含むと `BufferViews` が足され、`BufferViews` を含むと `Buffers` が足されます。
+
+たとえば `Category::Meshes` だけを指定すると、実際には `Meshes`・`Accessors`・`Materials`・`Textures`・`Images`・`Samplers`・`BufferViews`・`Buffers` が読まれます。逆に、`Animations` だけを指定してもノードは読まれないので、アニメーションの対象のノードの番号は分かっても、ノードの名前や階層は `Asset` に入りません。`OnlyAnimations` が `Animations | Accessors | BufferViews | Buffers` で定義されているのは、この理由からです。`OnlyRenderable` は `All` から `Animations`・`Skins`・物理拡張の 4 つ（`Shapes`・`PhysicsMaterials`・`CollisionFilters`・`PhysicsJoints`）を引いたものです。ただし、`Nodes` を指定すると上の規則で `Skins` が足され、`Skins` が足されるとスキンも読まれます。実際に何が読まれたかは `Asset::availableCategories` で確かめられます。
 
 ```cpp
 // アニメーションだけを読む例（ノードなどの依存が含まれるかは確かめていない）。
@@ -145,4 +158,4 @@ std::visit(fastgltf::visitor{
 
 - fastgltf 公式ドキュメントの Options、API、Changelog ページ: <https://fastgltf.readthedocs.io/>
 - リポジトリの `include/fastgltf/parser.hpp`（`Options`、`Extensions`、`Parser`）と `types.hpp`（`Category`、`sources`）
-- 読んでいない範囲: `ExportOptions` の値（公式の Options ページにも詳細がない）、バッファ マップ コールバックの型の細部
+- 読んでいない範囲: `ExportOptions` は [ガイド](guides.md#export) に書いた（`exporter.hpp` を読んだ）。バッファ マップ コールバックの型の細部

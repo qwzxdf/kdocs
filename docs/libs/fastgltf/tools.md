@@ -39,7 +39,16 @@ fastgltf 自身の `fastgltf::math::fvec3` や `fmat4x4` などは、標準で�
 - `fastgltf/glm_element_traits.hpp` は glm の型用です
 - `fastgltf/dxmath_element_traits.hpp` は DirectXMath の型用です
 
-DirectX で使うなら後者を読み込むだけで、DirectXMath の型で直接受け取れる可能性があります。ただし、どの型（`XMFLOAT3` など）に対応しているかは、公式のドキュメントには書かれていませんでした。このサイトの SimpleMath の `Vector3` は、`XMFLOAT3` を継承した型で同じ特殊化が使えるかどうかは確かめていません。使う版のヘッダーを開いて対応する型を確認してください。対応していない型は上の例のように自分で特殊化するか `fastgltf::math` の型で受けて成分を写します。
+DirectX で使うなら後者を読み込むだけで、DirectXMath の型で直接受け取れます。`dxmath_element_traits.hpp`（`<DirectXMath.h>` と `<DirectXPackedVector.h>` が `__has_include` で見つかったとき）が特殊化している型は、次のとおりです。
+
+- 浮動小数点のベクトル: `XMFLOAT2`・`XMFLOAT3`・`XMFLOAT4`（成分は `float`）
+- 整数のベクトル: `XMUINT2`・`XMUINT3`・`XMUINT4`（成分は `std::uint32_t`）
+- 圧縮型（`DirectX::PackedVector`）: `XMBYTE2`・`XMBYTE4`（`int8_t`）、`XMUBYTE2`・`XMUBYTE4`（`uint8_t`）、`XMSHORT2`・`XMSHORT4`（`int16_t`）、`XMUSHORT2`・`XMUSHORT4`（`uint16_t`）
+- 行列: `XMFLOAT3X3`・`XMFLOAT4X4`（`float`。`TransposedElementTraits` で特殊化されています）
+
+行列には注意が必要です。`TransposedElementTraits` は、`ElementTraitsBase` の最後の引数 `transpose` を `true` にしたものです。読み取りのときに、成分の番号を `(i % n) * n + (i / n)` に入れ替え（`getComponentIndex`、`tools.hpp`）、転置して書き込みます。glTF の行列は列優先なので、転置すると、`XMFLOAT4X4` の `m[行][列]` が数学の行列の（行, 列）と一致します。平行移動は `_14`・`_24`・`_34` に入ります。ところが DirectXMath は行ベクトル規約（`v * M`）で、平行移動は `_41`・`_42`・`_43` に置きます。つまり、`ElementTraits<XMFLOAT4X4>` で読んだ行列は、そのままでは DirectXMath の行列として使えず、`XMMatrixTranspose` をもう一度かけるのが必要になる、とソースの読みからは言えます。上の「成分の順にそのままコピーできる」やり方（[データの取り出し方](reading.md#nodes)）のほうが、間違えにくいです。この転置の挙動は、実際に動かして確かめてはいません。
+
+SimpleMath の `Vector3` は `XMFLOAT3` を継承した型ですが、`ElementTraits` は型ごとの完全な特殊化なので、`Vector3` は自動では対応しません。`iterateAccessor<DirectX::SimpleMath::Vector3>` を使うには、上の `MyVec3` の例のように、自分で特殊化を足します。（`XMFLOAT3` で受けて、`Vector3` に写してもかまいません。）
 
 型が合わない場合は assert が発動します。たとえば、`Vec3` のアクセサーを `Vec2` の `ElementTraits` を持つ型で読むとデバッグ ビルドでは止まります。`ElementTraits` が指定した `AccessorType` とアクセサーの `type` が一致していなければなりません。成分の型（`float` と `uint16_t` など）は違っていてもかまいません。変換と正規化はライブラリがします。
 
