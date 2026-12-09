@@ -40,6 +40,20 @@ bool WriteGltfSceneToStream(const Model* model, std::ostream& stream,
 
 `writeBinary` は `.glb`（バイナリ）で書きます。このときは、バッファが GLB の中に埋め込まれます。
 
+ここまでの説明は引数名からの推測ではなく、`WriteGltfSceneToFile` の実装を読んで確かめたものです。細部を足します。
+
+**GLB のとき、埋め込まれるバッファは最初の 1 つだけです。** `writeBinary` が `true` で、`buffers[0].uri` が空のときだけ、そのバッファの中身を GLB の BIN チャンクに入れます。2 つ目以降のバッファ、または 1 つ目でも `uri` が入っているものは、`embedBuffers` の指定に従って、データ URI か外部の `.bin` として書かれます。GLB を 1 ファイルにまとめたいなら、バッファは 1 つにして `uri` を空にしておきます。
+
+**GLB のとき、`prettyPrint` は効きません。** `writeBinary` の分岐は、JSON を整形せずに書きます。整形が使われるのは `.gltf` を書くときだけです。
+
+**外部の `.bin` の名前は自動で決まります。** `embedBuffers` が `false` で `uri` が空のバッファは、書き出す `.gltf` のファイル名から拡張子を除いたもの + `.bin`（たとえば `model.gltf` なら `model.bin`）で保存されます。同じ名前が既に使われていたら、`model0.bin`、`model1.bin` と番号が付きます。`uri` が入っているバッファは、その名前のままで、`.gltf` と同じフォルダーに置かれます。
+
+**`embedImages` が `false` のとき、画像は `png`・`jpg`・`bmp` の 3 つだけ書けます。** 既定の `WriteImageData` は、ファイルの拡張子を見て、`stb_image_write` で符号化して、`.gltf` と同じフォルダーにファイルを書きます。ピクセルを持っている画像（`Image::image` が空でない）が対象です。`image` が空の画像（読み込み時に `uri` だけを持つもの）は、ファイルを書かず、`uri` をファイル名（フォルダーを除いた部分）にして出力します。拡張子がこの 3 つ以外（`webp` や `ktx2` など）で、`embedImages` が `false` だと、`WriteGltfSceneToFile` は `false` を返して失敗します。`Image::as_is` が `true`（`ImageLoader` が復号せず、元のバイト列をそのまま持っているとき）は、再符号化せず、バイト列をそのまま書くか埋め込みます。PNG で書けるのは、8 ビット（`bits == 8`、`pixel_type` が `UNSIGNED_BYTE`）のときだけです。`as_is` でない 16 ビットの PNG は書けず、失敗します。拡張子は `jpg` だけが JPEG として扱われ、`jpeg` は 3 つのどれにも当たりません。
+
+**失敗の理由は、返ってきません。** 書き出しの関数には `err` の引数がなく、戻り値の `bool` だけです。`false` のときは、書き出し先に書き込めたか、画像が上の 3 形式か、`uri` が復号できたか、を順に疑います。
+
+`WriteGltfSceneToStream` は、ストリームに書くだけの版で、バッファと画像を常に埋め込みます（`embedImages`・`embedBuffers` を指定する引数がありません）。外部ファイルを作らないぶん、手軽ですが、ファイルのサイズは大きくなります。
+
 README の「Saving API」には、次の対応が書かれています。バッファはファイルとして書く形と埋め込む形の両方に対応しますが、Draco 圧縮の形は未対応です。画像はファイルと埋め込みの両方に対応します。バイナリは 1 つの GLB に埋め込む形だけで、外部の `.bin` を持つ GLB はサポート外です。
 
 ```cpp
@@ -150,7 +164,7 @@ README の「Known Limitations」には、書き出しに関わる次の項目�
     glTF の仕様で必須です。頂点の位置から自分で求めて入れます。
 
 ??? failure "`embedBuffers = false` で書いたのに、`.bin` が見つからない"
-    書き出し先のフォルダーを確認します。ファイルの置き場所は実装を確認していません。
+    `.bin` は、書き出した `.gltf` と同じフォルダーに、`.gltf` のファイル名から拡張子を除いた名前で置かれます（`uri` が入っているバッファは、その名前で）。`.gltf` だけをコピーして `.bin` を持ち出し忘れていないかを確かめます。
 
 ??? failure "外部の `.bin` を持つ `.glb` を作りたい"
     tinygltf では書けません。`.glb` は `embedBuffers` を前提に埋め込みで書きます。
@@ -165,5 +179,6 @@ README の「Known Limitations」には、書き出しに関わる次の項目�
 ## 参考資料
 
 - tinygltf の README（Saving API、Known Limitations、Examples）と `tiny_gltf.h`（v2.9.7、`WriteGltfSceneToFile` の宣言）: <https://github.com/syoyo/tinygltf>
-- 読んでいない範囲: 書き出しの実装部（`embedImages` などの正確な挙動は、引数名と README からの推測を含む）
+- `tiny_gltf.h`（v2 系。`attic/tiny_gltf.h`）の `WriteGltfSceneToFile`・`WriteGltfSceneToStream`・`WriteImageData`・`UpdateImageObject` を読んだ
+- 読んでいない範囲: `SerializeGltfModel` の各プロパティの書き出しの細部
 - コードはコンパイルしていない
