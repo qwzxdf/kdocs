@@ -2,6 +2,7 @@ nav:
   - index.md
   - install.md
   - basics.md
+  - backends.md
   - dx12.md
   - widgets.md
   - layout.md
@@ -10,6 +11,8 @@ nav:
   - style.md
   - textures.md
   - debug-ui.md
+  - faq.md
+  - config.md
   - imguizmo.md
   - imsequencer.md
   - node-editor.md

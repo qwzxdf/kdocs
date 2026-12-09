@@ -23,6 +23,7 @@ tags:
 | --- | --- |
 | [導入（Visual Studio）](install.md) | ソースを入れる・vcpkg・CMake での入れ方 |
 | [仕組みと最小のコード](basics.md) | 即時モード、1 フレームの流れ DirectX 11 + Win32 の最小コード、よくあるミス |
+| [バックエンドと例](backends.md) | 標準のバックエンド一覧、公式の例、自作の手順、テクスチャ対応 |
 | [DirectX 12 での初期化まとめ](dx12.md) | ディスクリプタ ヒープ・フレーム数・リサイズと終了の注意 |
 | [ウィジェット一覧](widgets.md) | ボタン、スライダー、入力、リスト、コンボ、テーブル |
 | [レイアウトとウィンドウ](layout.md) | 配置、`SameLine`、ウィンドウのフラグ、子ウィンドウ |
@@ -31,6 +32,8 @@ tags:
 | [スタイルとテーマ](style.md) | 色、角の丸み余白、ダーク / ライト |
 | [テクスチャと画像](textures.md) | `ImGui::Image`、ゲームの画面をウィンドウの中に出す |
 | [ゲームでのデバッグ画面](debug-ui.md) | フレーム時間のグラフ、ログ、エンティティのインスペクター |
+| [FAQ（つまずきの解決）](faq.md) | ID スタック、入力の振り分け、DPI、マルチスレッドなど |
+| [imconfig.h の設定マクロ](config.md) | 機能の無効化、アロケーター、FreeType、型の連携 |
 | [ImGuizmo](imguizmo.md) | 3D のギズモ（移動・回転・拡大の矢印） |
 | [ImSequencer](imsequencer.md) | タイムラインの編集 |
 | [imgui-node-editor](node-editor.md) | ノード エディタ |
