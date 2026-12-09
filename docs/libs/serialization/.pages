@@ -1,5 +1,7 @@
 nav:
   - nlohmann-json.md
+  - nlohmann-json-parsing.md
+  - nlohmann-json-features.md
   - simdjson.md
   - rapidyaml.md
   - cereal.md
