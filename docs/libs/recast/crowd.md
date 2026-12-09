@@ -1,187 +1,236 @@
 ---
-title: 群衆と動的な障害物
+title: DetourCrowd：群衆と回避
 tags:
   - 外部ライブラリ
   - AI
 ---
 
-# 群衆と動的な障害物
+# DetourCrowd：群衆と回避
 
-経路探索だけでは、**多数のキャラがお互いにぶつからずに動く**ことや、ドアが開閉したり、物が置かれたりして、通れる場所が変わることには対応できません。Recast Navigation には、そのための DetourCrowd（群衆）と DetourTileCache（動的な障害物）があります。このページでは、これらの使い方とオフメッシュ リンク・エリアを説明します。
+`findPath` で経路が求まってもそれはまだ「通る廊下」でしかありません。実際にキャラクターを動かすには廊下の曲がり角を先読みして向きを決め加速度に合わせて速度を変え、ほかのキャラクターとぶつからないよう避け壁際で止まらず滑らせるといった処理が要ります。しかも地形が変わって廊下が無効になれば、経路を引き直します。
+
+DetourCrowd はこの「経路に沿った局所的な操舵」を引き受けるモジュールです。エージェントを追加して目的地を与えると、毎フレームの `update` で新しい位置と速度が得られます。
 
 !!! tip "ポイント"
-    - <strong>DetourCrowd</strong> ＝ <strong>経路の追従 ＋ お互いの回避</strong>を多数のエージェントでまとめて処理する。
-    - 使い方はエージェントを追加 → 目標を設定 → 毎フレーム `update`。
-    - DetourTileCache ＝ 障害物の追加・削除で該当するタイルだけを作り直す。
-    - オフメッシュ リンク ＝ ジャンプ・はしご・ワープなど、ナビメッシュで表せない接続。
-    - エリア ＝ 水・草・溶岩などの種類。通行コストを変えられる。
+    エージェントの位置と速度は群衆（`dtCrowd`）に完全に預けます。毎フレーム自分で位置を上書きすると、群衆が動作しません。目的地は現在位置から 256 ポリゴン以内にします。遠い目的地は自分で中継点に分けます。公式の目安は群衆全体で 20〜30 体まで、25 体で 1 フレーム 0.5 ms です。1 つの群衆の中で使えるフィルターは種類ごとに 16 種類まで、回避の設定は 8 種類までです。
 
 !!! info "このページを読む前に"
-    - [Recast & Detour](index.md)（このセクション全体の地図と、読む順番）
-    - [ナビメッシュとは](overview.md)（Recast & Detour の全体像）
+    - [Detour：経路を探す](query.md)（`findPath`・フィルター・ストリング プル）
+    - [Detour：ナビメッシュと経路探索](navmesh.md)（ポリゴンの参照とオフメッシュ接続）
 
-## DetourCrowd
+## 何を引き受けるのか
 
-**1 体ずつ経路探索と移動を書く**代わりに、`dtCrowd` に任せると、次をまとめて処理してくれます。
+公式の説明では `dtNavMeshQuery` と `dtPathCorridor` が提供するのは、経路の計画と向かう先の点までです。速度を決めることほかのエージェントを避けて操舵することは、利用者側の仕事になります。それを引き受けるのが `dtCrowd` です。エージェントの設定（最大速度・加速度など）と局所的な目的地を与えると、毎回の更新でそのフレームの位置と速度が返されます。動きはナビメッシュの上に拘束されエージェント同士がぶつからないように操舵されます。
 
-- 経路の追従: 目標へ向かう経路を求めて、そのとおりに進む
-- 経路の再探索: 経路が不正になったとき・目標が動いたときに自動で再探索
-- 近くのエージェントの回避: 他のエージェントとぶつからないよう、速度を調整する
-- 壁の回避: 壁に沿って動く
-- 分離: エージェントどうしが重ならないよう、少し離れる
-- スライス探索の分散: 重い探索を複数フレームに分けて処理
+このため制限が 2 つあります。1 つ目は位置の制御を群衆に渡すことです。最大速度や加速度は更新できますが、毎フレームの位置や速度の上書きは群衆の仕事と衝突します。2 つ目は目的地が局所的な範囲に限られることです。公式の説明では目的地は現在位置から 256 ポリゴンより遠くしてはいけません。遠いと到達できないことがあります。遠くへ行きたければ自分で長距離の経路を計画して、中継点を目的地として渡します。
 
-### 初期化
+そのほか公式の説明は群衆の管理が比較的高価であることも挙げています。1 度に管理する数の上限は 20〜30 で、25 体で 1 フレーム 0.5 ms が出発点の目安です（古い環境の数字で、いまのマシンではもっと多く扱えます）。
+
+## 作る
+
+```cpp
+dtCrowd* dtAllocCrowd();
+bool init(const int maxAgents, const float maxAgentRadius, dtNavMesh* nav);
+void dtFreeCrowd(dtCrowd* ptr);
+```
+
+`init` の `maxAgents` は同時に持てるエージェントの数（1 以上）で、固定のプールを確保します。`maxAgentRadius` は追加するエージェントの最大の半径（0 より大きい）です。ソースを読むと近傍のエージェントを探す格子の大きさとナビメッシュ上の位置を探すときの箱の大きさ（`x`・`z` が半径の 2 倍、`y` が 1.5 倍）がこの値から決まります。実際の半径より小さいと探索が足りなくなります。
+
+内部では `init` が経路の問い合わせ用の `dtNavMeshQuery`（ノード数 512）、経路の依頼を並べる `dtPathQueue`（ノード数 4096）、回避の計算用のオブジェクト、近傍探索用の格子（`dtProximityGrid`）を作ります。1 つの群衆の経路の長さは最大 256 ポリゴンです。回避の設定 8 種類は既定値で埋められます（後述）。
 
 ```cpp
 dtCrowd* crowd = dtAllocCrowd();
-crowd->init(max_agents, max_agent_radius, nav_mesh);
+if (!crowd->init(25, 0.6f, nav)) { /* 失敗 */ }  // 25 体・最大の半径 0.6 [wu]
+// ... update を毎フレーム呼ぶ ...
+dtFreeCrowd(crowd);  // 破棄は、ナビメッシュより先に
 ```
 
-| 引数 | 型 | 意味 |
-| --- | --- | --- |
-| `maxAgents` | `int` | 同時に扱うエージェントの最大数 |
-| `maxAgentRadius` | `float` | エージェントの最大の半径 |
-| `nav` | `dtNavMesh*` | ナビメッシュ |
+## エージェントを足す・設定する
 
-### エージェントの追加
+### dtCrowdAgentParams {#params}
 
 ```cpp
-dtCrowdAgentParams params = {};
-params.radius = 0.6f;
-params.height = 2.0f;
-params.maxAcceleration = 8.0f;
-params.maxSpeed = 3.5f;
-params.collisionQueryRange = params.radius * 12.0f;
-params.pathOptimizationRange = params.radius * 30.0f;
-params.separationWeight = 2.0f;
-params.updateFlags = DT_CROWD_ANTICIPATE_TURNS | DT_CROWD_OBSTACLE_AVOIDANCE | DT_CROWD_SEPARATION;
-
-int agent_id = crowd->addAgent(position, &params);
+struct dtCrowdAgentParams {
+  float radius;                  // 半径 [wu]。0 以上
+  float height;                  // 高さ [wu]。0 より大きい
+  float maxAcceleration;         // 最大の加速度 [wu/s^2]
+  float maxSpeed;                // 最大の速さ [wu/s]
+  float collisionQueryRange;     // 衝突を調べる距離 [wu]
+  float pathOptimizationRange;   // 経路を最適化する距離 [wu]
+  float separationWeight;        // 分離の強さ
+  unsigned char updateFlags;     // 操舵の機能のビット
+  unsigned char obstacleAvoidanceType;  // 回避の設定の番号（0〜7）
+  unsigned char queryFilterType;        // フィルターの番号（0〜15）
+  void* userData;                       // ゲーム側の任意のデータ
+};
 ```
 
-- `radius` / `height`: 大きさ（ナビメッシュのビルド時と、そろえる）
-- `maxSpeed` / `maxAcceleration`: 最高速度・加速度
-- `collisionQueryRange`: 他のエージェントを探す範囲（半径の 8〜12 倍）
-- `pathOptimizationRange`: 経路を最適化する範囲（半径の 30 倍程度）
-- `separationWeight`: 離れる力の強さ
-- `updateFlags`: 使う機能のビット（旋回の予測・障害物の回避・分離・経路の最適化など）
-- `obstacleAvoidanceType`: 回避の品質（0〜3 のプリセット。大きいほど細かく、重い）
-- `queryFilterType`: 使うフィルタの番号（キャラの種類ごと）
+`radius` と `height` はエージェントの大きさです。近傍のエージェントを探すとき高さの差が、2 体の高さの平均を超えると、近傍に数えません（ソースの `getNeighbours`）。階の違う重なったエージェントを避けない仕組みです。
 
-### 目標の設定と更新
+`maxSpeed` と `maxAcceleration` は速度の上限と速度の変化の上限です。実際の速度は、回避で決めた「望ましい速度」へ加速度の制限つきで近づきます。急に止まったり曲がったりしない、自然な動きの源です。
+
+`collisionQueryRange` は衝突の対象を調べる距離です。対象はほかのエージェントとナビメッシュの境界です。公式の目安は `radius * 8` のような半径か最大速度に基づく値です。小さいと避ける判断が遅れ大きいと判断の対象が増えて重くなります。ソースを読むと境界のデータは位置がこの距離の 4 分の 1 動いたときだけ更新されます。分離の力の及ぶ距離もこの値です。
+
+`pathOptimizationRange` は `DT_CROWD_OPTIMIZE_VIS` のときだけ使う近道を探す距離です。公式の目安は `radius * 30` です。
+
+`separationWeight` はほかのエージェントから離れようとする強さです。大きいとお互いに距離を取るようになりますが、狭い場所での操舵が難しくなります（公式の説明）。
+
+### updateFlags {#update-flags}
+
+操舵の機能はビットで個別に選びます。
+
+- `DT_CROWD_ANTICIPATE_TURNS`（1）: 曲がり角を先読みして、早めに曲がり始める。曲がり角の直前で急に向きを変える動きをなだらかにします。
+- `DT_CROWD_OBSTACLE_AVOIDANCE`（2）: 速度のサンプリングによる障害物（近傍のエージェントと壁）の回避。切ると望ましい速度がそのまま使われます。
+- `DT_CROWD_SEPARATION`（4）: 近くのエージェントから離れる力を望ましい速度に足します。
+- `DT_CROWD_OPTIMIZE_VIS`（8）: 先の点が見通せるなら廊下を近道に直します（`optimizePathVisibility`）。
+- `DT_CROWD_OPTIMIZE_TOPO`（16）: 廊下を局所的な範囲で探し直します（`optimizePathTopology`）。ソースを読むとこれは 0.5 秒ごとに 1 フレームあたり 1 体だけ行われます。
+
+RecastDemo はすべてを組み合わせて使えるようにしています。ゲームではまず先読みと回避と分離を入れて、重さを見ながら残りを足すとよいでしょう。
+
+### addAgent など
 
 ```cpp
-crowd->requestMoveTarget(agent_id, target_ref, target_pos);
-
-crowd->update(delta_time, nullptr);
-
-const dtCrowdAgent* agent = crowd->getAgent(agent_id);
-position = agent->npos;
-velocity = agent->vel;
+int addAgent(const float* pos, const dtCrowdAgentParams* params);
+void updateAgentParameters(const int idx, const dtCrowdAgentParams* params);
+void removeAgent(const int idx);
 ```
 
-| 関数 | 説明 |
-| --- | --- |
-| `requestMoveTarget` | 目標の位置（ポリゴンの参照 ＋ 座標）を設定 |
-| `requestMoveVelocity` | 目標ではなく、速度を指定（操作・追従） |
-| `resetMoveTarget` | 目標を取り消す |
-| `update(dt, debug)` | 毎フレーム 1 回。全エージェントの位置を更新 |
-| `getAgent(id)` | 現在の状態。`npos`（位置）・`vel`（速度）・`state`・`targetState` など |
-| `removeAgent` | エージェントを削除 |
+`addAgent` は位置 `pos` にエージェントを足し、プールの中の番号を返します。空きがなければ -1 です。足したときの位置は `pos` の近くのナビメッシュ上の点（探索の箱の中の最寄り）に直されます。見つからなければエージェントは無効（`DT_CROWDAGENT_STATE_INVALID`）の状態で入ります。`updateAgentParameters` は設定を差し替えます（最大速度を変えるのに使う）。`removeAgent` はプールの枠を空きに戻します。番号は再利用されます。
 
-!!! note "表示との分担"
-    DetourCrowd が計算するのは、ナビメッシュ上の位置と速度です。キャラのモデルをその位置に置き、向き・アニメーションは、自分で付けます（速度の向きから向きを決める、など）。物理エンジンとは別の仕組みなので、物理（Jolt など）のボディと併用するなら、どちらを主にするか決めます。
+状態は `getAgent(idx)` が返す `dtCrowdAgent` から読めます。主なメンバーは位置 `npos`、実際の速度 `vel`、望ましい速度 `dvel`、回避後の速度 `nvel`、状態 `state` です。`state` が `DT_CROWDAGENT_STATE_WALKING` なら普通のポリゴンの上、`DT_CROWDAGENT_STATE_OFFMESH` ならオフメッシュ接続の通過中、`INVALID` ならナビメッシュ上にいません。`partial` は経路が有効でも要求した位置まで届いていない（部分的な経路）ことを示します。
 
-## 動的な障害物：DetourTileCache
-
-**ナビメッシュは、作ったあとで形を変えられません**。ドアの開閉・置かれた箱・壊れる壁に対応するには、障害物を追加・削除して、影響するタイルだけを作り直す仕組みが必要です。それが DetourTileCache です。
-
-- タイル キャッシュは、圧縮した中間データを持つ: ビルド途中の状態（レイヤー）を圧縮して保存し、障害物の変更時にそこから素早く再構築する
-- 障害物の種類: 円柱（`addObstacle`）・箱（`addBoxObstacle`）・回転する箱
-- 反映は `update` で: 障害物の追加・削除はキューに入り、`dtTileCache::update` で数フレームにわけて反映される
-- 事前の準備: ビルド時にタイル キャッシュ用のデータ（`dtTileCacheLayer`）を作る（Recast のLayers 方式の領域分割）
+## 目的地を与える
 
 ```cpp
-dtObstacleRef obstacle = 0;
-tile_cache->addObstacle(position, radius, height, &obstacle);
-
-tile_cache->update(delta_time, nav_mesh);
-
-tile_cache->removeObstacle(obstacle);
+bool requestMoveTarget(const int idx, dtPolyRef ref, const float* pos);
+bool requestMoveVelocity(const int idx, const float* vel);
+bool resetMoveTarget(const int idx);
 ```
 
-| 使いどころ | 説明 |
-| --- | --- |
-| ドア・バリケード | 閉まったら障害物を追加、開いたら削除 |
-| 建築ゲーム | 置いた建物の下を通れなくする |
-| 壊れる地形 | 地形の変化に応じて、タイルを作り直す |
+`requestMoveTarget` は目的地を位置 `pos` とそのポリゴン `ref` で依頼します。`ref` は `findNearestPoly` で求めます（0 は無効）。成功すると `true` を返し経路の探索は次の `update` 以降に非同期で進みます。そのため、依頼した直後には経路はまだありません。
 
-数が多いと重いのでナビメッシュを変える必要があるものだけを障害物にします。小さな動くものは、DetourCrowd の回避に任せます。
+`requestMoveVelocity` は目的地ではなく**速度**を直接指定します。ゲームパッドの入力でプレイヤーのキャラクターを動かしながら、回避や壁の拘束は群衆に任せたいときに使います。`resetMoveTarget` は依頼を取り消します。
 
-## オフメッシュ リンク
+エージェントの目的地の状態は `targetState` で読めます。`DT_CROWDAGENT_TARGET_NONE`（なし）、`FAILED`（失敗）、`VALID`（有効な経路がある）、`REQUESTING`（依頼中）、`WAITING_FOR_QUEUE`（探索の順番待ち）、`WAITING_FOR_PATH`（探索中）、`VELOCITY`（速度の指定）です。
 
-**ジャンプ・はしご・ワープ**など、歩いてはつながっていない 2 点をナビメッシュのリンクとして登録できます。
+## 毎フレームの更新
 
-- 始点・終点・半径: リンクの両端の位置と有効範囲
-- 方向: 一方向（飛び降りる）か、双方向（はしご）
-- エリア・フラグ: 通れる敵の種類を絞る（`ジャンプ可能` のフラグなど）
-- 経路探索での扱い: 普通のポリゴンと同じくグラフの辺として使われる
-- 移動の処理: リンクを通る移動（ジャンプのアニメーション）は、自分で作る。`findStraightPath` の結果に、リンクの点（フラグ）が含まれる
+```cpp
+void update(const float dt, dtCrowdAgentDebugInfo* debug);
+```
 
-ナビメッシュのビルド時にリンクのデータを `dtNavMeshCreateParams` に渡します（`offMeshConVerts` など）。
+`dt` は経過時間（秒、0 より大きい）で `debug` はデバッグ情報を受ける任意の引数です。ソースを読むと 1 回の `update` は次の順に進みます。
 
-## エリアと通行コスト
+1. 経路の有効性を調べる。位置のポリゴンが無効なら最寄りへ直し、廊下の近く 10 ポリゴンが無効なら再計画を依頼する
+2. 移動の依頼と経路の探索を進める。1 回の更新で最大 100 回の反復（`MAX_ITERS_PER_UPDATE`）まで
+3. `DT_CROWD_OPTIMIZE_TOPO` の廊下の最適化（1 体まで）
+4. 近傍探索用の格子に全エージェントを登録する
+5. 各エージェントの近傍（ほかのエージェント最大 6 体、`DT_CROWDAGENT_MAX_NEIGHBOURS`）とナビメッシュの境界を調べる
+6. 次の曲がり角（最大 4 個、`DT_CROWDAGENT_MAX_CORNERS`）を求める。オフメッシュ接続の手前なら接続の通過を始める
+7. 操舵: 望ましい速度を計算し、終点が近いほど遅くする。分離の力を足す
+8. 速度の計画: 回避で望ましい速度を安全な速度に直す
+9. 加速度の制限つきで速度から位置を積分する
+10. 衝突の解決。重なったエージェントを 4 回の反復で押し離す。重なりの 70 %（`COLLISION_RESOLVE_FACTOR`）ずつ
+11. 位置をナビメッシュの表面に沿わせ（`moveAlongSurface`）、廊下を更新する
+12. オフメッシュ接続の通過中のエージェントを動かす
 
-ポリゴンには**エリア ID**（0〜63）と、フラグ（ビット）を付けられます。
+2 の「依頼と探索」は経路の問い合わせをフレームをまたいで分けて進める仕組みです。1 回の更新で新しい探索の依頼は最大 8 体（`PATH_MAX_AGENTS`）まで受け付けられ探索自体も、スライスで少しずつ進みます。そのため、依頼から経路が得られるまでは数フレームかかります。
 
-- エリア: 地面の種類（道・草・水・溶岩）。コストを設定して、通りにくさを変える
-- フラグ: 誰が通れるか（歩ける・泳げる・ドアを開けられる）。通れるか通れないかを絞る
-- 設定: ビルド時に三角形ごとの `area` を設定（`rcMarkWalkableTriangles` の後にエリアのボリュームで上書きもできる）。実行時は `dtQueryFilter` で、コストとフラグを設定
+```cpp
+// ゲームループ
+crowd->update(dt, nullptr);                      // 1) 群衆を更新
 
-例：水は通れるが遅い（コスト 5）、溶岩は通らない（除外）、道は速い（コスト 0.5 などの小さい値）。
+for (int i = 0; i < crowd->getAgentCount(); ++i) {
+  const dtCrowdAgent* ag = crowd->getAgent(i);
+  if (!ag->active) continue;                     // 空きの枠
+  // 2) 結果の位置と速度を、キャラクターに反映する
+  character[i].position = {ag->npos[0], ag->npos[1], ag->npos[2]};
+  character[i].velocity = {ag->vel[0], ag->vel[1], ag->vel[2]};
+}
+```
 
-## 注意点と設計
+`getAgentCount` はプールの大きさ（`maxAgents`）を返します。有効なエージェントだけの数ではないので、`active` を確かめます。全部の有効なエージェントへのポインターが欲しいときは、`getActiveAgents` を使います。
 
-- **エージェントの数の目安**: DetourCrowd は、数百〜千体程度まで。それ以上はグループ単位の移動など、別の仕組み
-- ナビメッシュと見た目のずれ: キャラの足が地面から浮く・めり込む。`getPolyHeight` で、高さを合わせる
-- 動く足場: 動く床・エレベーターの上は、ナビメッシュでは扱いにくい。特別な処理を入れる
-- デバッグ描画: `DebugUtils`（`duDebugDraw`）で、ナビメッシュ・経路・エージェントを描く。自作の描画クラスに実装して使う
-- スレッド: `dtCrowd::update` は、メインスレッド。ナビメッシュのビルドは、別スレッドでできる
+### 速度の計算の中身
+
+望ましい速度の計算はソースから読めます。向きは水平面（y を 0 にして）での単位ベクトルです。先読みがなければ最初の角へ向かいます。先読みが有効なら最初の角への方向 `dir0` から、2 番目の角への単位方向 `dir1` に `len0 * 0.5`（`len0` は最初の角までの距離）を掛けたものを引き、正規化します。角の手前で次の角へ向かって膨らむように曲がる向きです。速さは `maxSpeed` ですが終点まで半径の 2 倍（`slowDownRadius`）に近づくと距離に比例して遅くします。終点でぴたりと止まるための公式のコメントが「ちょっとした手抜き（hacky）」と書いている処理です。
+
+分離の力は近傍のエージェントごとに `separationWeight * (1 - (dist / collisionQueryRange)^2)` の重みで、離れる向きの変位を足して平均します。距離が近いほど強く `collisionQueryRange` で 0 になります。足した結果の速さは `maxSpeed` を超えないように切り詰められます。
+
+## 障害物の回避 {#avoidance}
+
+回避は「どの速度ならぶつからないか」をサンプリングで探します。候補の速度をいくつか試してそれぞれに点数（ペナルティ）を付けいちばん低いものを選びます。回避の設定は `dtObstacleAvoidanceParams` で群衆に 8 種類まで登録できエージェントの `obstacleAvoidanceType` で番号を選びます。
+
+```cpp
+dtObstacleAvoidanceParams params;
+std::memcpy(&params, crowd->getObstacleAvoidanceParams(0), sizeof(params));  // 既定をコピー
+params.velBias = 0.5f;
+params.adaptiveDivs = 7;
+params.adaptiveRings = 2;
+params.adaptiveDepth = 3;
+crowd->setObstacleAvoidanceParams(1, &params);  // 設定 1 番に登録（品質の違う設定を作る）
+```
+
+構造体のメンバーは `velBias`・`weightDesVel`・`weightCurVel`・`weightSide`・`weightToi`・`horizTime`・`gridSize`・`adaptiveDivs`・`adaptiveRings`・`adaptiveDepth` です。ソースの `init` が入れる既定値は `velBias` 0.4、`weightDesVel` 2.0、`weightCurVel` 0.75、`weightSide` 0.75、`weightToi` 2.5、`horizTime` 2.5、`gridSize` 33、`adaptiveDivs` 7、`adaptiveRings` 2、`adaptiveDepth` 5 です。
+
+`weight...` の 4 つはペナルティの重みです。デバッグ用の構造体 `dtObstacleAvoidanceDebugData` が持つ 4 種類の内訳（`getSampleDesiredVelocityPenalty`・`CurrentVelocityPenalty`・`PreferredSidePenalty`・`CollisionTimePenalty`）と名前が対応します。つまり、望ましい速度からのずれ現在の速度からのずれ望ましい側（どちらにかわすか）からのずれ、衝突までの時間の短さの 4 つです。`horizTime` は衝突を予測する先の時間（秒）です。残りのパラメーターの数式への入り方は、ヘッダーに説明がなく実装のファイル（`DetourObstacleAvoidance.cpp`）は、このページでは読んでいません。値を変えてデモで確かめてください。
+
+サンプリングの方式は `gridSize`（格子状の候補）と `adaptiveDivs`・`adaptiveRings`・`adaptiveDepth`（適応型：円形に配置し、良い所の周りを細かく探し直す）の 2 通りがあります。ソースを読むと `dtCrowd::update` は適応型を使います（格子は使われない）。`adaptiveDivs` は最大 32（`DT_MAX_PATTERN_DIVS`）、`adaptiveRings` は最大 4（`DT_MAX_PATTERN_RINGS`）です。品質の高い設定はサンプル数が増えて重くなります。近いエージェントだけ高品質にして、遠くは低品質にするといった使い分けに設定の番号が使えます。
+
+回避の対象は近傍のエージェント（円。位置・速度・半径）とナビメッシュの壁の線分です。壁の線分はエージェントの背後（向きの外側）にあるものを飛ばします。
+
+## 廊下（dtPathCorridor） {#corridor}
+
+各エージェントが持つ `dtPathCorridor` は現在位置から目的地までのポリゴンの列（廊下）と、位置・目的地を管理します。群衆とは別に単独でも使えます。[問い合わせ](query.md) の経路追従の手作業をまとめた形です。
+
+`findCorners` は廊下をストリング プルした先の曲がり角（点）を返します。`movePosition` は位置を動かして廊下を更新します（内部で `moveAlongSurface` を使う）。`moveTargetPosition` は目的地を動かします。`optimizePathVisibility` は見通せる先の点があれば、廊下を近道に直します。`optimizePathTopology` は局所的な範囲を探し直します。`isValid` は先頭の数ポリゴンがまだ有効か（タイルの入れ替えで、無効になっていないか）を調べます。`reset`・`setCorridor` で位置と廊下を設定します。
+
+`dtMergeCorridorStartMoved`・`dtMergeCorridorEndMoved`・`dtMergeCorridorStartShortcut` は廊下の先頭と終端が動いたとき通ったポリゴンを廊下に取り込む関数です。群衆を使わず自分で経路追従を書くときにも[問い合わせ](query.md) のコード例のように使えます。
+
+## ほかの部品
+
+ソースの `DetourCrowd.h` は次の部品を取り込んでいます。このページでは公開されているヘッダーの範囲で、役割だけを説明します。細部のコードは読んでいません。
+
+`dtLocalBoundary` はエージェントの周りのナビメッシュの境界の線分をキャッシュします（衝突の対象を、毎フレーム探し直さないため）。位置が `collisionQueryRange` の 4 分の 1 以上動くかキャッシュが無効になったときに更新されます。`dtProximityGrid` は近傍のエージェントを探す空間の格子です。毎フレーム、全エージェントを登録し直します。`dtPathQueue` は経路の探索の依頼を並べるキューで、スライスの探索をフレームをまたいで進めます。1 つの経路の最大長は 256 ポリゴンです。
+
+## ゲームでの使いどころ
+
+多数の敵がプレイヤーに群がる場面や街の通行人に向きます。1 体ずつ自分で経路追従と回避を書くより `dtCrowd` に預けるほうが速くて、品質も安定します。プレイヤーのキャラクターは `requestMoveVelocity` で、入力の速度を渡せます。群衆の外に出したいキャラクター（アニメーション中の演出など）は、`removeAgent` で外します。
+
+エージェントの種類（大きい敵・小さい敵、歩く・泳ぐ）は `radius` と `queryFilterType`（フィルターの番号）で分けます。フィルターは `getEditableFilter(i)` で番号ごとに設定します。1 つの群衆に最大 16 種類で、群衆ごとのナビメッシュは 1 つです。
 
 ## よくあるミス
 
-??? failure "エージェントの半径がナビメッシュのビルド時と違う"
-    壁に刺さる・通れる所を通れない、になります。そろえます。
+??? failure "群衆に預けたキャラクターの位置を毎フレーム自分で上書きする"
+    群衆の計算が毎フレーム壊れます。位置は群衆が決めます。ワープさせたいときは `removeAgent` と `addAgent` でやり直します。
 
-??? failure "`update` を呼び忘れて、エージェントが動かない"
-    `crowd->update(dt, ...)` を毎フレーム呼びます。
+??? failure "遠い目的地をそのまま `requestMoveTarget` に渡す"
+    256 ポリゴンより遠いと到達できません。`findPath` で長距離の経路を求めて中継点を目的地として、順に渡します。
 
-??? failure "動く障害物を全部 TileCache の障害物にして重くなる"
-    本当にナビメッシュを変えたいものだけにします。
+??? failure "`requestMoveTarget` の直後に経路があると思う"
+    探索はフレームをまたぐ非同期です。`targetState` が `VALID` になるのを待ちます。
 
-??? failure "ナビメッシュのビルドがレイヤー方式でない"
-    TileCache は、**Layers** 方式のデータが必要です。
+??? failure "`maxAgentRadius` を実際の最大の半径より小さくする"
+    近傍探索の格子や位置探索の箱が、足りなくなります。最大の半径を渡します。
 
-??? failure "オフメッシュ リンクの移動処理を書かず、キャラが空中を歩く"
-    リンクの点が来たら、ジャンプなどの専用の処理に切り替えます。
+??? failure "`getAgentCount` を有効なエージェントの数だと思う"
+    プールの大きさです。`active` を確かめるか `getActiveAgents` を使います。
 
-??? failure "物理エンジンと、DetourCrowd の両方が位置を動かす"
-    どちらを主にするか決め、もう一方は追従にします。
+??? failure "群衆をナビメッシュより後で破棄する"
+    群衆は `dtNavMesh` とそのタイルのデータを参照しています。群衆を先に破棄します。タイルを入れ替えたあとの無効な廊下は、群衆が自動で再計画します。
 
 ## これだけ覚える
 
 !!! abstract "まとめ"
-    - [x] <strong>DetourCrowd</strong>：経路追従 ＋ 回避を多数でまとめて。追加 → 目標 → `update`
-    - [x] 位置は`npos`。向きとアニメーションは自分で
-    - [x] TileCache：動く障害物にタイル単位で追従。必要なものだけ
-    - [x] オフメッシュ リンク：ジャンプ・はしご。移動処理は自作
-    - [x] エリア（コスト）とフラグ（通れるか）で、キャラの種類ごとに通行を変える
+    - [x] `dtCrowd` は経路に沿った操舵とエージェント同士の回避を引き受ける。位置と速度は群衆に預ける
+    - [x] 目的地は現在位置から 256 ポリゴン以内。遠いなら中継点に分ける
+    - [x] エージェントの設定は `dtCrowdAgentParams`。機能は `updateFlags` のビットで選ぶ
+    - [x] 回避の設定は 8 種類、フィルターは 16 種類まで。番号で選ぶ
+    - [x] `requestMoveTarget` は非同期。`update` を毎フレーム呼び `npos` と `vel` を読む
 
 ## 関連ページ
 
 - [Recast & Detour](index.md)
-- [ナビメッシュとは](overview.md)
-- [Recast：ナビメッシュを作る](build.md)
 - [Detour：経路を探す](query.md)
-- [Jolt Physics](../jolt/index.md)
+- [Detour：ナビメッシュと経路探索](navmesh.md)
+- [タイル キャッシュと動く障害物](tilecache.md)
