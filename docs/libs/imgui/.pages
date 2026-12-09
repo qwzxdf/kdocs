@@ -11,6 +11,7 @@ nav:
   - style.md
   - textures.md
   - debug-ui.md
+  - debug-tools.md
   - faq.md
   - config.md
   - imguizmo.md

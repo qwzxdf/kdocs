@@ -297,6 +297,29 @@ class Console {
 - 履歴・補完: 上キーで履歴、Tab で補完も実装できる
 - ImGui の例: `imgui_demo.cpp` の `ExampleAppConsole` が、履歴・補完付きの実装例
 
+## ImGui 自身の数字を使う（io.Framerate と Metrics 系）
+
+自前でフレーム時間を数えなくても `ImGuiIO` に読むだけで使える値があります。`io.Framerate` は直近 60 フレームの移動平均から出した FPS の推定値で、ヘッダーのコメントには「便利のためだけのもの」とあります。重いアプリでは移動平均が遅れて見えるので、上の `FrameStats` のように自分で数えたほうが、スパイクを見逃しません。
+
+描画の量は `io.MetricsRenderVertices`（直前の `Render()` が出した頂点数）、`io.MetricsRenderIndices`（インデックス数。三角形の数の 3 倍）、`io.MetricsRenderWindows`（見えているウィンドウの数）、`io.MetricsActiveWindows`（アクティブなウィンドウの数）で読めます。デバッグ画面そのものがゲームの負荷になっていないかを見るときに使います。
+
+```cpp
+ImGuiIO& io = ImGui::GetIO();
+ImGui::Text("ImGui: %.1f FPS（移動平均）", io.Framerate);                         // 60 フレームの平均。目安
+ImGui::Text("ImGui の描画: %d 頂点 / %d 三角形 / %d ウィンドウ",
+            io.MetricsRenderVertices,                                             // 直前の Render() の結果なので、1 フレーム遅れる
+            io.MetricsRenderIndices / 3,                                          // インデックス 3 つで三角形 1 つ
+            io.MetricsRenderWindows);
+```
+
+もっと詳しく ImGui の内部を見たいときは、ImGui 自身のデバッグ ツールがあります。[ImGui のデバッグ ツール](debug-tools.md)に Metrics/Debugger、Debug Log、ID Stack Tool、Item Picker、エラー復帰をまとめました。ゲームの値を調整するこのページの画面とは、目的が違います。ゲームの値の画面は「ゲームを調べる」道具で、あちらは「ImGui の画面を調べる」道具です。
+
+## 入力の取り合いを調停する
+
+デバッグ画面を出すと ImGui のスライダーをドラッグするたびにゲームのキャラクターが攻撃してしまう、という症状が出ます。ImGui とゲームが同じクリックを受け取っているためです。ImGui は `io.WantCaptureMouse` と `io.WantCaptureKeyboard` で、「いまの入力を自分が使いたいか」を教えます。立っているときはゲームに入力を渡しません。ただし、ImGui には常に入力を渡し続けます。絞るとウィジェットが押されたままになります。読むのは `NewFrame()` の前の値のほうが正確です。コードと理由は[FAQ の「入力の振り分け」](faq.md#input-routing)にあります。
+
+ナビゲーションの状態は `io.NavActive`（キーボードとゲームパッドの操作が許可されている）と `io.NavVisible`（強調表示が見えている）で分かります。デバッグ画面をゲームパッドで操作させるならこれを見て、ゲームのパッド入力を切り替えます。
+
 ## 3D のデバッグ描画
 
 **ImGui のウィンドウ以外に**、3D の画面に線・箱・球を描く（デバッグ描画）こともよくやります。
@@ -328,7 +351,8 @@ draw->AddText(ImVec2(p.x + 22, p.y - 8), IM_COL32_WHITE, enemy.name.c_str());
 - `#ifdef ENABLE_DEBUG_UI`: Debug・Profile 構成だけで、定義する（[プリプロセッサマクロ](../../vs/preprocessor.md)）
 - ImGui 自体をリンクしない: 製品版は、ImGui のコードごとビルドから外す（CMake の条件、プロジェクトの構成）
 - 隠しコマンドを残さない: コンソール・チートコマンドも製品版では無効
-- `IMGUI_DISABLE_DEMO_WINDOWS`: デモのビルド除外（サイズ削減）
+- `IMGUI_DISABLE_DEMO_WINDOWS`: デモ（`ShowDemoWindow()` と `ShowStyleEditor()`）を空にする（`imconfig.h` で定義する）
+- `IMGUI_DISABLE_DEBUG_TOOLS`: Metrics/Debugger・Debug Log・ID Stack Tool を、空の関数にする。1.88 より前は `IMGUI_DISABLE_METRICS_WINDOW` という名前だった（[ImGui のデバッグ ツール](debug-tools.md)）
 
 ゲームのコードの中に ImGui の呼び出しが、散らばると`#ifdef` だらけになります。デバッグ UI を 1 か所（`DebugUi` クラス）にまとめて、そこだけを構成で出し入れするのが、きれいです（[依存性の注入](../../design/patterns/dependency-injection.md)）。
 

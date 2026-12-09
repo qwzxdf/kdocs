@@ -32,6 +32,7 @@ tags:
 | [スタイルとテーマ](style.md) | 色、角の丸み余白、ダーク / ライト |
 | [テクスチャと画像](textures.md) | `ImGui::Image`、ゲームの画面をウィンドウの中に出す |
 | [ゲームでのデバッグ画面](debug-ui.md) | フレーム時間のグラフ、ログ、エンティティのインスペクター |
+| [ImGui のデバッグ ツール](debug-tools.md) | Metrics・Debug Log・ID Stack Tool・Item Picker・エラー復帰 |
 | [FAQ（つまずきの解決）](faq.md) | ID スタック、入力の振り分け、DPI、マルチスレッドなど |
 | [imconfig.h の設定マクロ](config.md) | 機能の無効化、アロケーター、FreeType、型の連携 |
 | [ImGuizmo](imguizmo.md) | 3D のギズモ（移動・回転・拡大の矢印） |
