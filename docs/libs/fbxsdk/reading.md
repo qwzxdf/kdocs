@@ -160,6 +160,47 @@ for (int s = 0; s < skin_count; ++s) {
 | `GetControlPointIndices()` / `GetControlPointWeights()` | このボーンが影響する、コントロール ポイントと重み |
 | `GetTransformLinkMatrix` | バインド時のボーンの変換（逆行列が逆バインド行列） |
 
+### クラスターのリンク モードと重み
+
+`FbxCluster` には重みの扱い方を決める**リンク モード**（`ELinkMode`、`GetLinkMode()`）があります。`eNormalize` は制御点に割り当てた重みの合計を 1.0 に正規化します。`eAdditive` は重みをそのままにして変位に比例して掛けます（重み 2.0 なら動きが 2 倍になります）。`eTotalOne` は正規化はせず合計がすでに 1.0 になっている前提です。
+
+`GetLink()` は影響を与えるノード（ボーン）で、`SetLink()` されていなければ `NULL` です。`GetTransformMatrix()` はジオメトリを持つノードの初期の変換、`GetTransformLinkMatrix()` はリンクのノード（ボーン）のワールドでの初期の変換です。スキニングの式はこの 2 つから逆バインド行列を作って組みます。
+
+重みを頂点側から見た形にまとめて、4 本に絞るコードです。
+
+```cpp
+struct SkinWeights {
+  int bones[4] = {};                                          // ボーンの番号（クラスターの添字）
+  float weights[4] = {};                                      // 重み（合計が 1 になるよう割り直す）
+};
+
+std::vector<SkinWeights> CollectSkin(FbxSkin* skin, int control_point_count) {
+  std::vector<std::vector<std::pair<int, float>>> influences(control_point_count);
+
+  for (int c = 0; c < skin->GetClusterCount(); ++c) {
+    FbxCluster* cluster = skin->GetCluster(c);
+    int* indices = cluster->GetControlPointIndices();
+    double* weights = cluster->GetControlPointWeights();
+    for (int i = 0; i < cluster->GetControlPointIndicesCount(); ++i) {
+      influences[indices[i]].push_back({c, (float)weights[i]});   // 制御点ごとに、(ボーン, 重み) を集める
+    }
+  }
+
+  std::vector<SkinWeights> out(control_point_count);
+  for (int p = 0; p < control_point_count; ++p) {
+    auto& v = influences[p];
+    std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.second > b.second; });   // 重みの大きい順
+    size_t n = std::min<size_t>(v.size(), 4);                 // 4 本に絞る
+    float total = 0.0f;
+    for (size_t i = 0; i < n; ++i) { out[p].bones[i] = v[i].first; out[p].weights[i] = v[i].second; total += v[i].second; }
+    if (total > 0.0f) for (size_t i = 0; i < n; ++i) out[p].weights[i] /= total;   // 正規化（ゼロ除算を避ける）
+  }
+  return out;
+}
+```
+
+ufbx は重みを頂点ごとに影響の大きい順で渡してくれますが、FBX SDK はクラスターごとに「制御点の番号と重み」を持つ形です。上のように制御点を軸に集め直します。このコードはコンパイルしていません。
+
 頂点（コントロール ポイント）ごとにボーンと重みを集め直す（頂点側から見た形）と、GPU スキニングに使えます（[スキニング](../../3d/skinning-animation.md)）。1 つの頂点に 4 つを超える重みは、上位 4 つに絞って正規化します。
 
 ## アニメーション
@@ -209,7 +250,18 @@ for (double t = start; t <= stop; t += 1.0 / 30.0) {
 ??? failure "実行時に FBX SDK でアニメーションを評価して重い"
     ツールで事前に焼きます。
 
+## 参考資料
+
+- Autodesk「FbxCluster Class Reference」（FBX SDK 2020 API リファレンス）: <https://help.autodesk.com/cloudhelp/2020/ENU/FBX-API-Reference/cpp_ref/class_fbx_cluster.html>
+- 各ページは[メッシュとマテリアル](meshes.md)・[アニメーション](animation.md)・[ノードと変換](transforms.md)の参考資料を参照してください。
+
+クラスターの項は API リファレンスの `ELinkMode` と `GetLink`・`GetTransform*` の説明を読んで書きました。`FbxSkin` のスキニング方式、`FbxBlendShape` は読んでおらず解説していません。
+
 ## 関連ページ
+
+- [FBX SDK のメッシュとマテリアル](meshes.md)
+- [FBX SDK のアニメーション](animation.md)
+- [FBX SDK のノードと変換](transforms.md)
 
 - [FBX SDK（目次）](index.md)
 - [FBX SDK の基本](quickstart.md)

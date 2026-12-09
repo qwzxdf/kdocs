@@ -2,4 +2,10 @@ nav:
   - index.md
   - install.md
   - quickstart.md
+  - object-model.md
+  - import-export.md
+  - scene-graph.md
+  - transforms.md
+  - meshes.md
+  - animation.md
   - reading.md

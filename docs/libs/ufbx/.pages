@@ -2,4 +2,14 @@ nav:
   - index.md
   - install.md
   - quickstart.md
+  - elements.md
+  - nodes.md
+  - meshes.md
+  - materials.md
+  - deformers.md
+  - animation.md
+  - load-options.md
+  - errors-memory.md
+  - fbx-transforms.md
+  - build-options.md
   - reading.md

@@ -16,13 +16,13 @@ ufbx は<strong>`ufbx.c` と `ufbx.h` の 2 ファイルだけ</strong>です。
 
 === "ファイルを置く"
 
-    1. [GitHub の ufbx](https://github.com/ufbx/ufbx) から、`ufbx.c` と `ufbx.h` を取得し、`third_party/ufbx/` に置く
+    1. [GitHub の ufbx](https://github.com/ufbx/ufbx) から、`ufbx.c` と `ufbx.h` を取得し `third_party/ufbx/` に置く
     2. ソリューション エクスプローラーで、`ufbx.c` をプロジェクトに追加（追加 → 既存の項目）
     3. プロジェクトのプロパティを開き（[画面つきの手順](../../vs/include-dirs.md#additional)）構成を すべての構成、プラットフォームを x64 にする
     4. C/C++ → 全般 → 追加のインクルード ディレクトリ に、`$(SolutionDir)third_party\ufbx` を追加する
     5. `#include "ufbx.h"` と書いてビルドする
 
-    `ufbx.c` は C のファイルです。C++ のプロジェクトでもそのままビルドできます（拡張子 `.c` の、C コンパイル）。プリコンパイル済みヘッダーを使っている場合は、`ufbx.c` では「プリコンパイル済みヘッダーを使用しない」にします（`/Yu` を外す）。
+    `ufbx.c` は C のファイルです。C++ のプロジェクトでもそのままビルドできます（拡張子 `.c` の C コンパイル）。プリコンパイル済みヘッダーを使っている場合は、`ufbx.c` では「プリコンパイル済みヘッダーを使用しない」にします（`/Yu` を外す）。
 
 === "vcpkg"
 
@@ -30,7 +30,7 @@ ufbx は<strong>`ufbx.c` と `ufbx.h` の 2 ファイルだけ</strong>です。
     vcpkg install ufbx:x64-windows
     ```
 
-    （`vcpkg search ufbx` でポートがあるか、確認します。マニフェスト モードなら `vcpkg.json` に `"ufbx"` を足す）
+    （`vcpkg search ufbx` でポートがあるか確認します。マニフェスト モードなら `vcpkg.json` に `"ufbx"` を足す）
 
     ```cpp
     #include <ufbx.h>
@@ -57,7 +57,7 @@ ufbx は<strong>`ufbx.c` と `ufbx.h` の 2 ファイルだけ</strong>です。
 
 - **C++ のプロジェクトで OK**: `.c` として、別にコンパイルされる
 - 最適化は Release で: ufbx の読み込みは、Debug だと遅い（数倍）
-- 警告: ufbx.c は、警告が出る場合がある。`/W3`（このファイルだけ）にする
+- 警告: ufbx.c は警告が出る場合がある。`/W3`（このファイルだけ）にする
 - **`UFBX_*` の定義: 機能の有効・無効（`UFBX_NO_...`）。通常は不要**
 
 ## よくあるミス

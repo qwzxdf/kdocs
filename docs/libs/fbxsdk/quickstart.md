@@ -7,13 +7,13 @@ tags:
 
 # FBX SDK の基本
 
-FBX SDK の使い方は <strong>「マネージャー（FbxManager）→ インポーター（FbxImporter）→ シーン（FbxScene）」</strong>の流れです。オブジェクトの管理（`Create` と `Destroy`）に独特のルールがあります。このページは最小の読み込み、座標系・単位の変換、三角形化、シーンの構造をまとめます（FBX 自体の説明は、[FBX と ufbx の基本](../ufbx/quickstart.md)）。
+FBX SDK の使い方は <strong>「マネージャー（FbxManager）→ インポーター（FbxImporter）→ シーン（FbxScene）」</strong>の流れです。オブジェクトの管理（`Create` と `Destroy`）に独特のルールがあります。このページは最小の読み込み座標系・単位の変換、三角形化、シーンの構造をまとめます（FBX 自体の説明は、[FBX と ufbx の基本](../ufbx/quickstart.md)）。
 
 !!! tip "ポイント"
     - <strong>最初に `FbxManager::Create()`</strong>。<strong>最後に `manager->Destroy()`</strong>（これで関連するすべてのオブジェクトが解放される）。
-    - オブジェクトは、`new` / `delete` ではなく `Create` / `Destroy`。FBX SDK がメモリを管理。
+    - オブジェクトは `new` / `delete` ではなく `Create` / `Destroy`。FBX SDK がメモリを管理。
     - 読み込みは`FbxImporter::Initialize` → `Import(scene)`。`Import` の後、インポーターは破棄してよい。
-    - `FbxAxisSystem::DirectX.ConvertScene(scene)` で 座標系を変換（※右手系か左手系かに、注意）。`FbxSystemUnit::m.ConvertScene` でメートルに。
+    - `FbxAxisSystem::ConvertScene` で座標系を回転して変換します（手の向きの鏡映はできません）。`FbxSystemUnit::m.ConvertScene` でメートルにします。
     - `FbxGeometryConverter::Triangulate` で 全メッシュを三角形化。
     - シーンはノードの木（`GetRootNode()` → `GetChild(i)`）。ノードが属性（メッシュなど）を持つ。
 
@@ -67,45 +67,30 @@ int main() {
 
 ### Create と Destroy
 
-FBX SDK のオブジェクトは、`new` / `delete` ではなく `Create` / `Destroy`で扱います。
+FBX SDK のオブジェクトは `new` と `delete` ではなく、`Create` と `Destroy` で扱います。`manager->Destroy()` で残りのオブジェクトがまとめて解放されます。`manager->Destroy()` のあとはシーンから取ったポインタが無効になるので、先にゲーム用のデータにコピーします。詳しくは[オブジェクトの仕組み](object-model.md)です。
 
-- `Create`（`FbxXxx::Create(manager, ...)`）: SDK が、メモリを確保
-- `Destroy()`: 個別に破棄。`manager->Destroy()` でまとめて
-- `delete` は禁止: SDK の内部のメモリ管理と、衝突
-- シーンから取得したポインタ: `manager->Destroy()` の後は、無効。先にゲーム用にコピー
-
-!!! note "unique_ptr と組み合わせる"
-    `std::unique_ptr<FbxManager, void(*)(FbxManager*)>` に カスタム削除子（`Destroy` を呼ぶ）を渡すと、例外・早期 return でも、解放されます（[RAII](../../design/patterns/raii.md)）。
+`std::unique_ptr<FbxManager, void(*)(FbxManager*)>` に `Destroy` を呼ぶ削除関数を渡すと例外や早期の `return` でも解放されます（[RAII](../../design/patterns/raii.md)）。
 
 ## 座標系・単位の変換
 
-**FBX はツールごとに座標系・単位が違います**。読み込み後に変換します。
+FBX はツールごとに座標系と単位が違うので、読み込んだあとに変換します。詳しい仕組みと注意は[ノードと変換](transforms.md)にあります。ここでは、最小の呼び方だけを示します。
 
 ```cpp
-FbxAxisSystem target_axes = FbxAxisSystem::eDirectX;
-FbxAxisSystem scene_axes = scene->GetGlobalSettings().GetAxisSystem();
-if (scene_axes != target_axes) {
-  target_axes.ConvertScene(scene);
+FbxAxisSystem target = FbxAxisSystem::OpenGL;                 // Y 上・右手系
+if (scene->GetGlobalSettings().GetAxisSystem() != target) {
+  target.ConvertScene(scene);                                 // ノードの事前回転とアニメーションを変える
 }
 
-FbxSystemUnit scene_unit = scene->GetGlobalSettings().GetSystemUnit();
-if (scene_unit != FbxSystemUnit::m) {
-  FbxSystemUnit::m.ConvertScene(scene);
+if (scene->GetGlobalSettings().GetSystemUnit() != FbxSystemUnit::m) {
+  FbxSystemUnit::m.ConvertScene(scene);                       // 拡大縮小で、メートルにそろえる
 }
 ```
 
-- `FbxAxisSystem::DirectX`: DirectX 用の座標系（Y 上・左手系）。ソースを左手系に変換して出す
-- `FbxAxisSystem::OpenGL`: OpenGL 用（Y 上・右手系）。これを使いルートに X 反転の行列を掛けて、このサイトの左手系にする
-- `FbxAxisSystem::MayaYUp`: Maya の Y 上
-- `ConvertScene(scene)`: シーン全体をその座標系に変換
-- `FbxSystemUnit::m`: メートル（`cm`・`inch` もある）。`ConvertScene` でスケールを変換
-
-!!! warning "DirectX 用の座標系は、左手系"
-    `FbxAxisSystem::DirectX` は左手系ですが、前方向の取り方がこのサイトと違う場合があります。`FbxAxisSystem::OpenGL`（右手系・Y 上）にそろえて、ルートに X 反転の行列を掛けて左手系にし、巻き順を入れ替える方法が確実です（[座標系](../../gamemath/coordinate-systems.md)）。変換後、実際に表示して確認します。
+`FbxAxisSystem::ConvertScene` はシーンのルート ノードを回転するだけです。**右手系から左手系への鏡映（手の向きの変更）はできません**。また、メッシュの頂点の値も変えません。DirectX の左手系にそろえるときは、右手系・Y 上にそろえたあとルートのノードに X か Z を反転する行列を掛けて、面の巻き順を入れ替えます（[座標系](../../gamemath/coordinate-systems.md)）。変換のあと実際に表示して前後と左右、巻き順を確かめます。
 
 ## 三角形化
 
-**FBX のメッシュは多角形（四角形以上）を含みます**。GPU は三角形なので、変換します。
+**FBX のメッシュは多角形（四角形以上）を含みます**。GPU は三角形なので変換します。
 
 ```cpp
 FbxGeometryConverter converter(manager);
@@ -117,7 +102,7 @@ converter.Triangulate(scene, true);
 | `Triangulate(scene, replace)` | `FbxScene*`, `bool` | シーンの全メッシュを三角形化。`true` ＝ 元のメッシュを置き換える |
 | 効果 | — | 以後、`GetPolygonSize(p)` がすべて 3 |
 
-スキン・ブレンドシェイプも、保ったまま三角形化されます。
+スキン・ブレンドシェイプも保ったまま三角形化されます。
 
 ## シーンの構造
 
@@ -127,7 +112,7 @@ converter.Triangulate(scene, true);
 
 - `FbxScene`: シーン全体
 - `FbxNode`: ノード（階層・変換）。`GetChild(i)`・`GetChildCount()`・`GetParent()`
-- `FbxNodeAttribute`: ノードに付く、中身（メッシュ・ボーン・カメラ・ライト）
+- `FbxNodeAttribute`: ノードに付く中身（メッシュ・ボーン・カメラ・ライト）
 - `FbxMesh`: メッシュ
 - `FbxSkeleton`: ボーン
 - `FbxSurfaceMaterial`: マテリアル
@@ -156,15 +141,19 @@ void Traverse(FbxNode* node) {
     すべて無効です。先にゲーム用のデータにコピーします。
 
 ??? failure "座標系の変換をしないで、モデルが横倒し・裏返しになる"
-    `ConvertScene`（座標系・単位）を呼びます。`FbxAxisSystem::OpenGL`（右手系・Y 上）にそろえ、ルートの X 反転と巻き順の入れ替えを行います。
+    `ConvertScene`（座標系・単位）を呼びます。`FbxAxisSystem::OpenGL`（右手系・Y 上）にそろえルートの X 反転と巻き順の入れ替えを行います。
 
-??? failure "三角形化せずに、四角形を扱って形が崩れる"
+??? failure "三角形化せずに四角形を扱って形が崩れる"
     `FbxGeometryConverter::Triangulate`。
 
 ??? failure "`importer->Initialize` が `false` で、理由が分からない"
     `importer->GetStatus().GetErrorString()` を表示します。パスの文字コード（UTF-8）も確認。
 
 ## 関連ページ
+
+- [FBX SDK のオブジェクトの仕組み](object-model.md)
+- [FBX SDK のファイルの入出力](import-export.md)
+- [FBX SDK のシーンとノード](scene-graph.md)
 
 - [FBX SDK（目次）](index.md)
 - [データの取り出し方](reading.md)
