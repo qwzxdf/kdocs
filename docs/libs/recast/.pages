@@ -12,4 +12,5 @@ nav:
   - query.md
   - crowd.md
   - tilecache.md
+  - debugutils.md
   - demo.md

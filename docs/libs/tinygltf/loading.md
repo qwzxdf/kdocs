@@ -65,17 +65,17 @@ class TinyGLTF {
 
 戻り値が `true` でも `warn` に何かが入っていることがあります。`tiny_gltf.h` の実装を読んで確かめた範囲で、`err` と `warn` に振り分けられる主な場合は次のとおりです。
 
-`err` に入って、戻り値が `false` になるのは、読み込みを続けられない場合です。
+`err` に入って戻り値が `false` になるのは、読み込みを続けられない場合です。
 
-- JSON が 4 バイト未満のときは `JSON string too short.` です。JSON が壊れていると、パーサーの例外のメッセージか `Failed to parse JSON object`、ルートが `{}` でないと `Root element is not a JSON object` になります。
+- JSON が 4 バイト未満のときは `JSON string too short.` です。JSON が壊れているとパーサーの例外のメッセージか `Failed to parse JSON object`、ルートが `{}` でないと `Root element is not a JSON object` になります。
 - `check_sections` に `REQUIRE_VERSION` が入っている（既定）のに、`asset.version` がないと `"asset" object not found in .gltf or not an object type` です。
-- GLB のヘッダーの問題です。データが空（`Empty file.`）、短すぎる（`Too short data size for glTF Binary.`）、マジックが違う（`Invalid magic.`）、4 GB を超える、JSON チャンクが 4 バイト境界に揃っていない、BIN チャンクの種類が違う（`Invalid chunkType for Chunk1.`）、BIN チャンクの長さがファイルより長い、などがあります。
-- バッファの問題です。`byteLength` がない、`byteLength` が BIN チャンクより大きい（`Invalid byteLength`）、データ URI を復号できない、外部の `.bin` が読めない（バッファは必須扱いです）、GLB なのに BIN チャンクが空、などがあります。
+- GLB のヘッダーの問題です。データが空（`Empty file.`）、短すぎる（`Too short data size for glTF Binary.`）、マジックが違う（`Invalid magic.`）、4 GB を超える JSON チャンクが 4 バイト境界に揃っていない、BIN チャンクの種類が違う（`Invalid chunkType for Chunk1.`）、BIN チャンクの長さがファイルより長いなどがあります。
+- バッファの問題です。`byteLength` がない `byteLength` が BIN チャンクより大きい（`Invalid byteLength`）、データ URI を復号できない、外部の `.bin` が読めない（バッファは必須扱いです）、GLB なのに BIN チャンクが空、などがあります。
 - ファイルがない場合は `File not found : パス`、サイズが不正な場合は `Invalid file size : パス` です。
 
-`warn` に入って、読み込みは続くのは、画像の外部ファイルまわりが中心です。`uri` を復号できない、外部の画像ファイルが開けない、画像のデータが空、のいずれも警告だけで済み、テクスチャが表示されない原因として後から気づくことになります。画像ファイルが見つからなくても `true` が返り、`Image::uri` はそのまま残り、`image`（ピクセル）は空になります。バッファの欠落がエラーなのに、画像の欠落は警告という違いは、見落としやすい所です。ただし、画像の中身を `LoadImageData` で復号するときの失敗（`Unknown image format. STB cannot decode image header` など）は `err` に入ります。
+`warn` に入って読み込みは続くのは、画像の外部ファイルまわりが中心です。`uri` を復号できない外部の画像ファイルが開けない、画像のデータが空、のいずれも警告だけで済みテクスチャが表示されない原因として後から気づくことになります。画像ファイルが見つからなくても `true` が返り `Image::uri` はそのまま残り `image`（ピクセル）は空になります。バッファの欠落がエラーなのに、画像の欠落は警告という違いは見落としやすい所です。ただし、画像の中身を `LoadImageData` で復号するときの失敗（`Unknown image format. STB cannot decode image header` など）は `err` に入ります。
 
-`Permissive` で許される違反の警告も、`warn` に入ります（次の「厳しさを選ぶ」を見てください）。`warn` をログに出しておくと「テクスチャが出ない」といった見た目の不具合の原因が、ここで見つかることがあります。
+`Permissive` で許される違反の警告も `warn` に入ります（次の「厳しさを選ぶ」を見てください）。`warn` をログに出しておくと「テクスチャが出ない」といった見た目の不具合の原因が、ここで見つかることがあります。
 
 `false` が返ったときは `err` に原因が入ります。よくある原因は（実装は読んでいません）、ファイルが見つからない JSON の構文が壊れている、必須の項目が足りないバッファの長さと `byteLength` が合わない、画像の読み込みに失敗したというものです。外部のリソースが見つからない場合はどのファイルかが、メッセージに入ります。
 
@@ -142,13 +142,13 @@ typedef enum { Permissive, Strict } ParseStrictness;
 void SetParseStrictness(ParseStrictness strictness);
 ```
 
-`SetParseStrictness` は仕様に反する入力をどこまで許すかを決めます。既定は `Strict` です。`Permissive` にすると仕様違反のいくつかが、エラーではなく許容されます。外部のツールが書いた完全には仕様に沿っていないファイルを読む必要があるときに使います。`tiny_gltf.h` の実装で `Permissive` を見ている所は、3 か所だけです。
+`SetParseStrictness` は仕様に反する入力をどこまで許すかを決めます。既定は `Strict` です。`Permissive` にすると仕様違反のいくつかが、エラーではなく許容されます。外部のツールが書いた完全には仕様に沿っていないファイルを読む必要があるときに使います。`tiny_gltf.h` の実装で `Permissive` を見ている所は 3 か所だけです。
 
 1. マテリアルの `emissiveFactor` が 4 要素のとき。仕様では 3 要素（RGB）ですが、RGBA で書くツールがあります。`Strict` では `err` に `Array length of emissiveFactor parameter in material must be 3` が入って失敗します。`Permissive` では `warn` に同じ内容を入れて、3 要素に切り詰めます（先頭 3 つを残します）。
-2. GLB の BIN チャンクの末尾が 4 バイト境界に揃っていないとき。`Strict` は `err`（`BIN Chunk end is not aligned to a 4-byte boundary.`）で失敗し、`Permissive` は同じ文を `warn` に入れて読み続けます。
-3. Draco 圧縮のメッシュを展開するとき（`TINYGLTF_ENABLE_DRACO` を定義したときだけ）。インデックスのアクセサーの `componentType` が、実際の頂点数を表すのに足りないとき（たとえば 300 頂点なのに `UNSIGNED_BYTE`）、`Permissive` は必要な型に書き換えて、`warn` に記録します。
+2. GLB の BIN チャンクの末尾が 4 バイト境界に揃っていないとき。`Strict` は `err`（`BIN Chunk end is not aligned to a 4-byte boundary.`）で失敗し `Permissive` は同じ文を `warn` に入れて読み続けます。
+3. Draco 圧縮のメッシュを展開するとき（`TINYGLTF_ENABLE_DRACO` を定義したときだけ）。インデックスのアクセサーの `componentType` が、実際の頂点数を表すのに足りないとき（たとえば 300 頂点なのに `UNSIGNED_BYTE`）、`Permissive` は必要な型に書き換えて `warn` に記録します。
 
-このほかの違反（必須の項目の欠落や型の不一致など）は、`Permissive` でもエラーのままです。つまり `Permissive` は、「よくある小さな書き間違い」を 3 つ許すだけの設定で、壊れたファイルを何でも通すものではありません。
+このほかの違反（必須の項目の欠落や型の不一致など）は、`Permissive` でもエラーのままです。つまり `Permissive` は「よくある小さな書き間違い」を 3 つ許すだけの設定で、壊れたファイルを何でも通すものではありません。
 
 ## メモリから読む（アーカイブ・ネットワーク） {#from-memory}
 

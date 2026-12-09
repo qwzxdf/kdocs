@@ -27,6 +27,7 @@ tags:
 | [Detour：経路を探す](query.md) | `dtNavMeshQuery` の全関数・フィルター・レイキャスト |
 | [DetourCrowd：群衆と回避](crowd.md) | エージェントの操舵・回避・廊下 |
 | [タイル キャッシュと動く障害物](tilecache.md) | 圧縮した層・障害物の追加と削除・更新 |
+| [DebugUtils でナビメッシュを描く](debugutils.md) | `duDebugDraw` の実装・描画関数・ダンプ |
 | [RecastDemo で試す](demo.md) | サンプルとツールの使い方 |
 
 ## 関連ページ
