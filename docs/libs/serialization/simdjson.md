@@ -90,6 +90,27 @@ Visual Studio を使っているなら、ここから読みます。ライブラ
 !!! note "最適化を有効にしてビルドする"
     simdjson はデバッグビルド（`-O0`、Visual Studio の Debug）だと何倍も遅くなります。速さを測るときは必ずリリースビルドで測ります。また、どの SIMD 命令（AVX2、AVX-512、ARM の NEON など）を使うかは実行時に CPU を見て自動で選ぶので、特別なコンパイラオプションは要りません。
 
+### ビルドと Windows の詳しい注意（公式の basics・README）
+
+公式の README と basics を読んで、上の導入の補足を書きます。公式の要件は、64 ビットの環境と、C++11 以上の対応です。コンパイラは、clang 6 以上、GCC 7.4 以上（README は g++ 7 以上と書いています）、Xcode 11 以上、Visual Studio 2017 以上です。AVX-512 の実装を使うには、AVX512-VBMI2 を持つプロセッサーと、gas 2.30 以上か nasm 2.14 以上のアセンブラーが要ります。macOS のように、既定のコンパイラが C++11 を満たさない環境では、`c++ -std=c++11 myproject.cpp simdjson.cpp` のように標準を指定します。
+
+2 ファイル（`simdjson.h` と `simdjson.cpp`）をコピーして使う場合、**`-march=native` や `/arch:AVX2` のような、CPU を決めるフラグは付けません**。simdjson は、起動後の最初の解析で CPU を調べて、一番速い実装を選びます。ビルド側で命令セットを決めてしまうと、この切り替えが壊れ、古い CPU で動かない実行ファイルができることがあります。Visual Studio でも同じで、構成プロパティの「拡張命令セット」は、既定のままにします。
+
+Visual Studio 2017 以降が対応で、標準のコンパイラと clang-cl のどちらでも使えます。公式は、リリース ビルドの速さには clang-cl が有利なことが多いと述べています。リリース ビルドは 64 ビットにして、`/O2 /Ob2` 以上を使います。clang-cl で strict aliasing を有効にする `/clang:-fstrict-aliasing` は、自分のコードがエイリアシングの規則を守っているときだけ使えます。公式の計測では、これを切ると、On-Demand の一部の処理（`at_pointer` の問い合わせなど）が最大 9% 遅くなりました。
+
+Windows で、日本語を含むファイル名を `padded_string::load` に渡すときは、`char` の文字列がコード ページに依存する点に注意します。コード ページを UTF-8（65001）にするか、`padded_string::load(L"twitter.json")` のように、ワイド文字列のパスを渡します。ファイルのメモリ マップは、Windows では既定で無効です。使うときは、CMake で `-DSIMDJSON_ENABLE_MEMORY_FILE_MAPPING_ON_WINDOWS=ON` を渡し、`<windows.h>` を `simdjson.h` より前に include します。順番を逆にすると、ビルドが通りません。
+
+```cpp
+#ifdef _WIN32
+#include <windows.h>  // simdjson.h より「前」に include する（メモリ マップを有効にしたとき）
+#endif
+#include "simdjson.h"
+```
+
+`SIMDJSON_DEVELOPMENT_CHECKS` は、デバッグ ビルドでは自動で 1 になります（Visual Studio では `_DEBUG` が定義されているとき。それ以外では `__OPTIMIZE__` が未定義のとき）。最適化したビルドでも調べたいなら、`simdjson.h` の前に 1 と定義し、逆に切りたいなら 0 と定義します。テストが済んだら、リリースでは `NDEBUG` を定義して、余分な実行時チェックを外します。**デバッグ版とリリース版の simdjson のコードを 1 つのプログラムに混ぜるのは危険です**。
+
+CMake の FetchContent を使うときは、公式は CMake 3.15 以上を勧め、本番のコードでは `GIT_TAG` をリリースのタグに固定するよう書いています。`cmake -LA` で、使えるビルド変数と既定値が一覧できます。C++26 の静的リフレクションを使う場合は、`g++ -std=c++26 -freflection` のように指定し、CMake の `SIMDJSON_STATIC_REFLECTION_MODE`（`AUTO` が既定、`ON`、`OFF`）で切り替えます。このサイトのサンプルは C++23 で、リフレクションには触れません。
+
 ## 2 つの API
 
 simdjson には 2 種類の読み方があります。
@@ -377,6 +398,81 @@ simdjson は**読むためのライブラリ**です。JSON を書き出した�
 
 !!! note "ゲームのロードは JSON だけで遅いわけではない"
     ロードが遅いとき、原因は JSON の解析ではなく「ファイルを読む」「テクスチャを作る」「メモリを確保する」ことのほうが多いです。simdjson に変える前にまず[プロファイラ](../../basics/cache.md)などで、本当に JSON の解析が遅いのかを確認します。
+
+## 実装の選択（CPU ごとの SIMD 実装） {#implementation}
+
+simdjson が速いのは、CPU の SIMD 命令（SSE・AVX・NEON）を使うからです。命令セットは CPU によって違うので、simdjson は CPU の種類ごとに、同じ解析器の別の版を、1 つの実行ファイルの中にまとめてコンパイルしています。起動後の最初の `parse()` か `load()` で CPU を調べ、その中から一番速い版を選びます。この調べる処理は 1 回だけで、費用は最初の呼び出しにだけ乗ります。
+
+実装の名前は次のとおりです。`icelake` は AVX-512 を使い、`haswell` は AVX2、`westmere` は SSE4.2、`arm64` は NEON、`ppc64` は POWER8 と POWER9 向け、`lasx` と `lsx` は LoongArch 向け、`fallback` は命令セットを仮定しない 64 ビット汎用の版です。Intel 向けのビルドは、既定で `icelake`・`haswell`・`westmere`・`fallback` を持ちます。ARM64 は 1 つだけで、PPC は `ppc64` と `fallback` です。ゲームの PC 版ならほぼ `haswell` か `icelake` が選ばれます。
+
+実行ファイルを小さくしたいときは、使わない実装を、コンパイル時に `-DSIMDJSON_IMPLEMENTATION_X=0` で外します（X は `ICELAKE`・`HASWELL`・`WESTMERE`・`ARM64`・`PPC64`・`LSX`・`LASX`・`FALLBACK`）。ただし、外した実装の CPU では、`fallback` に落ちて遅くなります。
+
+LoongArch には、少し変わった事情があります。256 ビットの LASX に対応した CPU でも、simdjson は既定で 128 ビットの LSX を使います。公式は、Loongson 3A6000 での計測で、LASX が全体で約 5%、ステージ 1 で約 14% 遅かったと書いています（GCC 15 と LLVM）。ベクトルのビットマスクを汎用レジスタに移す処理がボトルネックで、LASX ではそこが遅くなるためです。試したい場合は、`SIMDJSON_DISABLE_LASX_RUNTIME_DISPATCH` を `0` にします（GCC 15 以上か LLVM が要ります）。このページの読者の環境は x64 なので、ここまで覚える必要はありません。
+
+### 実行中に今の実装を調べる
+
+選ばれた実装を調べるには、`simdjson::get_active_implementation()` を呼びます。名前と説明が取れます。
+
+```cpp
+#include <iostream>
+
+#include "simdjson.h"
+
+int main() {
+  // SIMDJSON_VERSION は、ビルドに使った simdjson の版（文字列）
+  std::cout << "simdjson v" << SIMDJSON_VERSION << '\n';
+
+  // 最初に name() を呼んだ時点で、CPU の検出が行われる（1 回だけの費用）
+  auto impl = simdjson::get_active_implementation();
+  std::cout << "選ばれた実装: " << impl->name()
+            << " (" << impl->description() << ")\n";  // 例: haswell (Intel/AMD AVX2)
+}
+```
+
+「コンパイルして入っている実装」の一覧は `get_available_implementations()` で取れます。ここでの「使える」は、「コンパイルされている」の意味で、「今の CPU で安全に動く」ではありません。名前で引くと、無いときは `nullptr` が返ります。
+
+```cpp
+for (auto impl : simdjson::get_available_implementations()) {
+  std::cout << impl->name() << ": " << impl->description() << '\n';  // 入っている全実装
+}
+
+// 名前で引く。入っていなければ nullptr（その名前を外してビルドした場合など）
+auto fb = simdjson::get_available_implementations()["fallback"];
+```
+
+その CPU で動くかを調べるのが `supported_by_runtime_system()` です。CPU の機能と、実装の要求を比べます。比較的重い呼び出しなので、プログラムの生涯で数回に抑え、解析のたびには呼びません。
+
+```cpp
+for (auto impl : simdjson::get_available_implementations()) {
+  if (impl->supported_by_runtime_system()) {  // この CPU で本当に動く実装だけを出す
+    std::cout << impl->name() << " は使える\n";
+  }
+}
+```
+
+### 実装を手で固定する（テスト用）
+
+遅い版との速度比較や、バグの切り分けのために、実装を手で選べます。代入するのは、`get_active_implementation()` が返す参照です。動くかどうかの確認は自分の責任です。選ぶ前に、入っていることと、この CPU で動くことの 2 つを確かめます。
+
+```cpp
+// haswell を試す。無い・動かない場合は、ここで諦める
+auto mine = simdjson::get_available_implementations()["haswell"];
+if (!mine) { return 1; }                                // コンパイル時に外されている
+if (!mine->supported_by_runtime_system()) { return 1; } // この CPU の命令セットに無い（落ちる）
+simdjson::get_active_implementation() = mine;           // 以後の解析がこの実装になる
+```
+
+確認せずに AVX-512 の実装を選ぶと、対応していない CPU で、不正な命令のエラーで落ちます。環境変数 `SIMDJSON_FORCE_IMPLEMENTATION` でも、名前で実装を指定できます（公式は LoongArch の比較で `lsx` か `lasx` を指定する例を書いています）。
+
+最後に、コンパイラ フラグの混在の注意です。ビルダーや DOM の文字列エスケープ（`minify`・`to_string`・`prettify`）などのヘッダー側のコードは、有効な命令セットに合わせて、コンパイル時に選ばれます。一部のファイルだけ `-mavx2` を付けて、別のファイルには付けない、という混在をすると、リンカーが幅の広い版を全体に採用してしまい、AVX2 の無い CPU で動かなくなります。アプリケーション全体を `-march=native` でビルドして、既定のままビルドした simdjson を使うのは問題ありません。「一部のファイルだけ `-mavx2` でビルドし、実行時に使うかどうかを選ぶ」という構成は、サポートされません。
+
+## 公式 README の要点（速さの数字） {#readme}
+
+README は、simdjson を、SIMD 命令と並列アルゴリズムで、毎秒数 GB の速度を出す JSON パーサーと紹介しています。厳密に検証し（UTF-8 の検証を含む）、ロスレスで読みます。RapidJSON の 4 倍以上、nlohmann/json の約 25 倍と書かれています。ほかの数字として、minify が最大で毎秒 20 GB、UTF-8 の検証が毎秒 14〜45 GB、NDJSON が毎秒 6 GB です。ライセンスは Apache 2.0 と MIT のデュアルです。
+
+README の計測（`twitter.json` を C++ の構造体へ読む、GCC 16.2・`-O3`・Intel Xeon Gold 6548N）では、読み込みが simdjson 5.11 GB/s、Serde 1.85 GB/s、Glaze 1.67 GB/s、yyjson 1.18 GB/s、RapidJSON 0.85 GB/s、nlohmann/json 0.15 GB/s でした。書き出しは simdjson 11.2 GB/s、Glaze 6.72 GB/s、yyjson 1.55 GB/s、nlohmann/json 0.19 GB/s です。複数スレッドでの NDJSON の読み込みは毎秒 3 GB を超えます。これらは公式の測定環境での値で、自分のゲームのデータで同じ倍率になるとは限りません。書き出し（builder）の解説は [simdjson の詳細](simdjson-advanced.md) にあります。
+
+公式の README は、このほかにも、Python・Rust・C#・Go・Java などの別言語の移植、Arrow と MessagePack の変換、jq 互換の CLI（sjq）、C++26 のコンパイル時解析のガイドを挙げています。Node.js・ClickHouse・Elasticsearch・Apache Arrow が実際の利用者です。
 
 ## 関数の詳しい説明
 
