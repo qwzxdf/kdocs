@@ -7,32 +7,31 @@ tags:
 
 # 物体（Body）
 
-<strong>物体（Body）</strong>は物理の世界にある、1 つの剛体（硬くて形が変わらない物）です。形（Shape）・位置・向き・動き方・レイヤー・質量・摩擦・反発を持ちます。物体の作成・追加・削除は `BodyInterface`、作るときの設定は `BodyCreationSettings` を使います。このページは物体の作り方、動き方の種類（静的・キネマティック・動的）、力・速度の与え方、休止（スリープ）、センサー、接触リスナーをまとめます。
+箱を積む、球を転がす、扉を動かす。物理の世界でこれらをやるときの 1 つ 1 つの物が<strong>物体（Body）</strong>です。Jolt の物体は「形（Shape）が付いた剛体」で、位置・向き・速度・質量・摩擦・反発・レイヤーを持ちます。作るときの設定は `BodyCreationSettings` に書き、作成・追加・削除と、動かす操作は `BodyInterface` で行います。
+
+このページでは、物体の作り方から順に、動き方の種類、質量と慣性、動ける自由度、摩擦と反発、減衰、力と速度の与え方、キネマティック、休止、センサー、接触リスナー、そしてマルチスレッドから触るときの決まりまでを解説します。
 
 !!! tip "ポイント"
-    - <strong>物体は `BodyCreationSettings` で設定して、`BodyInterface::CreateAndAddBody` で作って追加</strong>。<strong>戻り値は `BodyID`</strong>（ポインタでなく、ID）。
-    - 動き方は 3 種類：`Static`（動かない）・`Kinematic`（プログラムが動かす）・`Dynamic`（物理で動く）。
-    - 力・速度は `BodyInterface`（`AddForce`、`AddImpulse`、`SetLinearVelocity`）。`Update` の外で呼ぶ。
-    - キネマティックは `MoveKinematic`（速度を計算して、次のステップで目的の位置へ）。`SetPosition` は瞬間移動。
-    - 止まった物体は自動で休止（スリープ）。動かしたいときは `ActivateBody`。
-    - センサーは衝突はせず重なりだけを知る（トリガー）。
-    - 接触の通知は `ContactListener`。物理スレッドから呼ばれるので、安全に扱う。
+    物体は `BodyCreationSettings` に書いて `BodyInterface::CreateAndAddBody` で作ります。戻り値は `Body*` ではなく `BodyID` です。動き方は `Static`・`Kinematic`・`Dynamic` の 3 種類で、キネマティックは `MoveKinematic` で動かします。`PhysicsSystem::Update` の最中は物体や制約を読み書きできません。接触リスナーやアクティベーション リスナーは複数のスレッドから呼ばれるので、中では読むだけにして、変更はあとでまとめて行います。
 
 !!! info "このページを読む前に"
     - [Jolt Physics](index.md)（このセクション全体の地図と、読む順番）
-    - [物理演算の全体像](overview.md)（Jolt の全体像）
+    - [物理演算の全体像](overview.md)（世界・物体・形・レイヤーの関係）
+    - [形（Shape）](shapes.md)（物体に付ける形の作り方）
 
 ## 物体を作る
+
+最初に球が 1 つ落ちるだけの物体を作ってみます。
 
 ```cpp
 BodyInterface& bodies = physics_system.GetBodyInterface();
 
 BodyCreationSettings settings(
-    new SphereShape(0.5f),
-    RVec3(0.0_r, 5.0_r, 0.0_r),
-    Quat::sIdentity(),
-    EMotionType::Dynamic,
-    Layers::ENEMY);
+    new SphereShape(0.5f),        // 形。半径 0.5 m の球
+    RVec3(0.0_r, 5.0_r, 0.0_r),   // 位置（ワールド座標。単位はメートル）
+    Quat::sIdentity(),            // 向き。回転なし
+    EMotionType::Dynamic,         // 動き方。物理で動く
+    Layers::ENEMY);               // ObjectLayer。衝突のルール
 
 settings.mFriction = 0.5f;
 settings.mRestitution = 0.3f;
@@ -40,183 +39,231 @@ settings.mRestitution = 0.3f;
 BodyID id = bodies.CreateAndAddBody(settings, EActivation::Activate);
 ```
 
-| 引数 | 型 | 意味 |
-| --- | --- | --- |
-| <strong>形（`Shape`）</strong> | `const Shape*` | `new SphereShape(...)` や作っておいた `ShapeRefC`（[形](shapes.md)） |
-| 位置（`RVec3`） | `RVec3` | ワールド座標（倍精度ビルドでは `double`） |
-| 向き（`Quat`） | `Quat` | 回転（`Quat::sIdentity()` ＝ 回転なし） |
-| 動き方（`EMotionType`） | `EMotionType` | `Static` / `Kinematic` / `Dynamic` |
-| レイヤー（`ObjectLayer`） | `ObjectLayer` | 衝突のルール（[レイヤー](layers.md)） |
+コンストラクタに渡す 5 つの引数は、それぞれ次の意味です。
 
-### 作成と追加
+- 形: `new SphereShape(...)` のように直接作ったものか、`ShapeSettings::Create()` で作っておいた `ShapeRefC` を渡します。形は参照カウントで管理されていて、物体に渡すと物体が参照を持つので、自分で `AddRef` する必要はありません。作り方は[形](shapes.md)で解説します
+- 位置: `RVec3` です。通常のビルドでは `float` の 3 次元ベクトルで、`JPH_DOUBLE_PRECISION` を定義したビルドでは `double` になります。`0.0_r` は、どちらのビルドでも通る書き方です
+- 向き: `Quat` です。`Quat::sIdentity()` が「回転なし」です
+- 動き方: `EMotionType` です。次の節で説明します
+- レイヤー: `ObjectLayer` です。どの物体と衝突するかは、このレイヤーで決まります（[レイヤー](layers.md)）
 
-| 関数 | 説明 |
-| --- | --- |
-| `CreateAndAddBody(settings, activation)` | 作って、世界に追加（これが普通）。`BodyID` を返す |
-| `CreateBody(settings)` | 作るだけ（世界には追加しない）。`Body*` を返す |
-| `AddBody(id, activation)` | 世界に追加（作った物体を後から） |
-| `RemoveBody(id)` | 世界から外す（物体は、残る。再追加できる） |
-| `DestroyBody(id)` | 物体を完全に破棄 |
+`CreateAndAddBody` の第 2 引数の `EActivation` は、追加した直後に物体を起こすかどうかです。`Activate` なら次の `Update` からすぐ動きます。`DontActivate` なら休止状態で追加されて、何かが当たるか `ActivateBody` を呼ぶまで動きません。動かない地面や壁は `DontActivate` にします。
 
-削除は `RemoveBody` → `DestroyBody`の2 段階です（どちらも必要）。
+### 作成・追加・削除の関数
 
-!!! warning "RemoveBody だけでは、メモリが残る"
-    `RemoveBody` は世界から外すだけで、物体のメモリは解放されません。完全に消すなら `DestroyBody` も呼びます。
+`CreateAndAddBody` は便利な近道で、本来は「作る」と「世界に入れる」が別の操作です。
+
+- `CreateBody(settings)`: 物体を作るだけで、世界には入れません。`Body*` を返します
+- `AddBody(id, activation)`: 作った物体を世界に入れます
+- `RemoveBody(id)`: 世界から外します。物体そのものは残っているので、あとで `AddBody` し直せます
+- `DestroyBody(id)`: 物体を完全に破棄します。世界に入ったままでは呼べません
+
+`Body` は `new` で作れず `delete` もできません。作成は `CreateBody`、破棄は `DestroyBody` に限られます。`RemoveBody` は世界から外すだけでメモリは解放しないので、完全に消すときは `RemoveBody` に続けて `DestroyBody` も呼びます。
+
+一時的に物体を無効にしたいだけなら、`RemoveBody` してから、必要になったときに `AddBody` し直します。
 
 ### 大量の物体をまとめて追加する
 
-数百〜数千の物体を1 つずつ `CreateAndAddBody` すると、ブロードフェーズの更新が毎回起きて遅くなります。まとめて追加します。
+物体を 1 つずつ追加すると、そのたびにブロードフェーズ（衝突候補を絞る木構造）が更新され、できあがった木の質が落ちます。Jolt は質が落ちたときにトレースを出力しますし、極端な場合は木の内部ノードが足りなくなって `std::abort` が呼ばれます。数百個以上をまとめて入れるときは、バッチの関数を使います。
 
 ```cpp
 BodyIDVector ids;
-for (...) ids.push_back(bodies.CreateBody(settings)->GetID());
+for (const auto& s : level_settings) {
+  ids.push_back(bodies.CreateBody(s)->GetID());
+}
 
+// 追加の準備。バックグラウンドのスレッドで実行できて、シミュレーションに影響しない
 BodyInterface::AddState state = bodies.AddBodiesPrepare(ids.data(), (int)ids.size());
-bodies.AddBodiesFinalize(ids.data(), (int)ids.size(), state, EActivation::Activate);
+
+// まとめて世界に入れる。ここが原子的に（途中が見えない形で）行われる
+bodies.AddBodiesFinalize(ids.data(), (int)ids.size(), state, EActivation::DontActivate);
 ```
 
-ステージのロードで大量の静的な物体を追加するときに使います。追加した後は `OptimizeBroadPhase()`（[世界の初期化と更新](system.md)）。
+`AddBodiesPrepare` は重い部分を担当して、`AddBodiesFinalize` が実際に世界へ入れます。2 段階に分かれているのは、ステージの読み込み中にバックグラウンドで準備を進めて、最後の一瞬だけ世界に触れるようにするためです。読み込みを途中でやめるとき（ストリーミング中に遠ざかったときなど）は、`AddBodiesAbort` で準備したものを取り消します。まとめて外す `RemoveBodies` もあります。
 
-## BodyCreationSettings の主な項目
-
-| 項目 | 意味 | 既定 |
-| --- | --- | --- |
-| **`mFriction`** | 摩擦（0〜1。大きいほど滑らない） | 0.2 |
-| `mRestitution` | 反発（0〜1。大きいほどよく跳ねる） | 0 |
-| `mLinearDamping` | 速度の減衰（空気抵抗。0〜1） | 0.05 |
-| `mAngularDamping` | 回転の減衰 | 0.05 |
-| `mGravityFactor` | 重力の倍率（0 で、浮く） | 1 |
-| `mIsSensor` | センサー（衝突せず重なりだけ検出） | false |
-| `mAllowSleeping` | 休止を許可 | true |
-| `mMotionQuality` | 連続衝突判定（`LinearCast`）で、高速な物体のすり抜けを防ぐ | `Discrete` |
-| `mOverrideMassProperties` / `mMassPropertiesOverride.mMass` | 質量を直接指定 | 形の密度から計算 |
-| `mAllowedDOFs` | 動ける自由度（2D 風に軸を固定） | すべて |
-| `mUserData` | 自分のデータ（エンティティ ID など）を64 ビットで持たせる | 0 |
-| `mObjectLayer` | レイヤー | 作成時に指定 |
-
-### 質量
-
-質量は形の体積 × 密度で、自動計算されます。
-
-- 形の密度（`ShapeSettings::mDensity`）: 体積から、質量が決まる（既定 1000 kg/m³ ＝ 水）
-- `mOverrideMassProperties = EOverrideMassProperties::CalculateInertia`、`mMassPropertiesOverride.mMass = 80.0f`: 質量を直接指定（慣性は、形から計算）
-
-質量の違いが大きすぎる物体（1kg と 100 万 kg）が接触すると、不安定になります。質量比は極端にしない（10 倍程度までが、安定）。
-
-### 摩擦と反発
-
-| 値 | 効果 |
-| --- | --- |
-| 摩擦 0 | 氷のように滑る |
-| 摩擦 1 | ほぼ滑らない |
-| 反発 0 | 跳ねない（粘土） |
-| 反発 1 | 完全に跳ね返る（ゴムボール） |
-
-2 つの物体の摩擦・反発は混ぜられます（既定は、摩擦＝掛け算の平方根、反発＝大きい方）。
+どうしても 1 つずつ追加するしかないときは、追加が終わってから `PhysicsSystem::OptimizeBroadPhase()` で木を作り直します（[世界の初期化と更新](system.md)）。
 
 ## 動き方の種類（EMotionType）
 
-| 種類 | 動き | 用途 |
-| --- | --- | --- |
-| **`Static`** | 動かない（質量が無限大） | 地面・壁・建物 |
-| `Kinematic` | プログラムが動かす。力を受けないがほかの物体を押す | 動く床・エレベーター・ドア・プレイヤーが操作する足場 |
-| `Dynamic` | 物理で動く。力・衝突・重力で動く | ボール・箱・敵（物理で動くもの） |
+`EMotionType` は、物体がどう動くかを決めます。
 
-`Static` の物体を動かす（位置を変える）ことは、避けます（ブロードフェーズの木の再構築が重い）。動かしたいなら `Kinematic` にします。
+<strong>静的（`Static`）</strong>は、シミュレーションの対象外で動きません。地面・壁・建物のように、ほかの物体から見て「動かない障害物」になるものに使います。質量は無限大として扱われます。
 
-## 位置・向き・速度
+<strong>動的（`Dynamic`）</strong>は、力・重力・衝突で動きます。ボール・箱・物理で動く敵など、普通に「物理で動く物」はこれです。
 
-### 読み取り
+<strong>キネマティック（`Kinematic`）</strong>は、速度だけで動きます。力を受けない代わりに、プログラムが決めた速度で動いて、ぶつかった動的な物体を押しのけます。動く床・エレベーター・扉のように、物理に従わず決まった動きをするものに使います。
+
+Jolt は、動く物体にだけ `MotionProperties`（速度・質量・減衰などを持つ内部のデータ）を持たせて、静的な物体には持たせません。メモリを節約するためです。だから、静的として作った物体を、あとで動的やキネマティックに切り替えることは、そのままでは**できません**。切り替える予定があるなら、`BodyCreationSettings::mAllowDynamicOrKinematic = true` にして作ります。静的でも `MotionProperties` が確保されるので、切り替えられます。
+
+静的な物体の位置を頻繁に変えるのは避けます。静的な物体は更新の少ない専用のブロードフェーズ レイヤーに入れる前提で設計されているので、動かすとそのレイヤーの木を作り直す必要が出て重くなります。動かしたいなら、最初からキネマティックにします。
+
+## 質量と慣性
+
+動的な物体の動きやすさは、<strong>質量</strong>（押したとき加速のしにくさ）と<strong>慣性テンソル</strong>（回したとき回しにくさ）で決まります。通常は、形の体積と密度から自動で計算されます。形の密度は `ShapeSettings::mDensity` で、既定は 1000 kg/m³（水と同じ）です。
+
+質量の決め方は `BodyCreationSettings::mOverrideMassProperties`（`EOverrideMassProperties`）で、3 通りあります。
+
+- `CalculateMassAndInertia`（既定）: 質量も慣性も、形の密度から計算します
+- `CalculateInertia`: 質量は `mMassPropertiesOverride.mMass` の値を使い、慣性は密度から計算してから、その質量に合うようにスケールします
+- `MassAndInertiaProvided`: 質量も慣性も `mMassPropertiesOverride` の値をそのまま使います
+
+たとえば、体重 80 kg のキャラクターを、カプセルの形はそのままで質量だけ指定するなら次のようにします。
 
 ```cpp
-RVec3 position = bodies.GetCenterOfMassPosition(id);
+settings.mOverrideMassProperties = EOverrideMassProperties::CalculateInertia;
+settings.mMassPropertiesOverride.mMass = 80.0f;   // kg
+```
+
+`MassAndInertiaProvided` が必須になるのは、形が自分で質量を計算できない場合です。典型は `MeshShape` で、三角形の集まりには「内側」がないので体積が決まりません。動的なメッシュを作るときは、次のように両方を渡します。
+
+```cpp
+settings.mOverrideMassProperties = EOverrideMassProperties::MassAndInertiaProvided;
+settings.mMassPropertiesOverride.mMass = 100.0f;
+settings.mMassPropertiesOverride.mInertia = Mat44::sScale(10.0f);   // 慣性テンソル
+```
+
+自動計算された慣性を少しだけ調整したいときは、`mInertiaMultiplier` を使います。1 より大きいと回しにくく、小さいと回しやすくなります。たとえば `2.0f` にすると、箱が倒れにくくなります。この倍率は `MassAndInertiaProvided` のときは使われません（慣性を直接渡しているため）。
+
+質量が極端に違う物体どうし（1 kg と 100 万 kg など）が接触すると、ソルバーの収束が悪くなって不安定になりやすいです。これは物理ソルバー一般の経験則で、Jolt の資料に数値の指針は書かれていません。比率は小さめに保つのが安全です。
+
+## 動ける自由度（mAllowedDOFs）
+
+物体は、3 軸の移動と 3 軸の回転で、合計 6 自由度を持ちます。`BodyCreationSettings::mAllowedDOFs` に `EAllowedDOFs` のフラグを組み合わせて渡すと、動ける自由度を制限できます。フラグは `TranslationX`・`TranslationY`・`TranslationZ`・`RotationX`・`RotationY`・`RotationZ` で、ワールド空間の軸です。
+
+既定は `EAllowedDOFs::All` です。2D ゲームのために、XY 平面の移動と Z 軸まわりの回転だけを許すプリセット `EAllowedDOFs::Plane2D`（`TranslationX | TranslationY | RotationZ` と同じ）もあります。
+
+```cpp
+settings.mAllowedDOFs = EAllowedDOFs::Plane2D;   // 2D 風。Z 方向には動かず、Z 軸まわりにしか回らない
+```
+
+`EAllowedDOFs::None` は無効な値で、クラッシュします。何も動かしたくないなら、静的な物体にします。
+
+## 摩擦と反発
+
+`mFriction` と `mRestitution` は、どちらも単位のない値で、通常は 0 から 1 の範囲で使います。
+
+摩擦は、0 なら氷のように滑り、1 なら摩擦力が垂直抗力と同じ大きさになります。反発は、0 なら跳ねず、1 なら完全に弾性的に跳ね返ります。Jolt の既定は、摩擦 0.2、反発 0 です。個々の値は負にもできますが、2 つを混ぜたあとの値が 0 を下回ってはいけません。
+
+接触する 2 つの物体の値は、1 つに混ぜて使われます。既定の混ぜ方は、摩擦が幾何平均（`sqrt(friction1 * friction2)`）、反発が大きい方（`max(restitution1, restitution2)`）です。幾何平均なので、片方が 0 の氷なら、もう片方がどれだけ粗くても結果は 0 になります。反発が大きい方なのは、ゴムボールが何に当たっても跳ねるという感覚に合わせているためです。
+
+混ぜ方を変えたいときは、`PhysicsSystem::SetCombineFriction` と `SetCombineRestitution` に関数を渡します。関数は、2 つの物体と、それぞれの `SubShapeID`（どの部分形状が当たったか）を受け取ります。
+
+```cpp
+// 摩擦を、小さい方の値にする例
+physics_system.SetCombineFriction(
+    [](const Body& body1, const SubShapeID&, const Body& body2, const SubShapeID&) {
+      return std::min(body1.GetFriction(), body2.GetFriction());
+    });
+```
+
+`SubShapeID` を使えば、メッシュの三角形ごとに摩擦を変えるような使い方もできます（公式のサンプルに `FrictionPerTriangleTest` があります）。作成後に値を変えるなら、`BodyInterface::SetFriction` と `SetRestitution` です。
+
+## 減衰（ダンピング）
+
+`mLinearDamping` と `mAngularDamping` は、物体の速度を毎ステップ少しずつ減らします。速度の変化は、`dv/dt = -c * v` の形（`c` が減衰の値）です。空気抵抗や水の抵抗のように、速度に比例して減る物理モデルの簡易版で、接触や制約があるかどうかとは関係なく、いつでも働きます。0 を指定すると、その減衰は無効になります。負の値は指定できません。
+
+既定は、どちらも 0.05 です。実際の空気抵抗の近似ではなく単純な指数減衰なので、「止まりやすくしたい」「いつまでも回り続けるのを防ぎたい」といった調整に使います。作成後に変えるには、`Body::GetMotionProperties()` から `SetLinearDamping`・`SetAngularDamping` を呼びます。
+
+```cpp
+settings.mLinearDamping = 0.2f;    // 速度が減りやすい
+settings.mAngularDamping = 0.5f;   // 回転が止まりやすい
+```
+
+## 位置・向き・速度を読む
+
+`BodyInterface` から、位置・向き・速度を読み取ります。
+
+```cpp
+RVec3 com = bodies.GetCenterOfMassPosition(id);
 Quat rotation = bodies.GetRotation(id);
 Vec3 velocity = bodies.GetLinearVelocity(id);
 RMat44 world = bodies.GetWorldTransform(id);
 ```
 
-| 関数 | 意味 |
-| --- | --- |
-| **`GetCenterOfMassPosition`** | 重心の位置（物理が動かしている点） |
-| `GetPosition` | 物体の原点の位置（形によって、重心と違うことがある） |
-| `GetRotation` | 向き |
-| `GetWorldTransform` | 位置と向きの 4×4 行列（描画に使う） |
-| `GetLinearVelocity` / `GetAngularVelocity` | 速度・角速度 |
+`GetCenterOfMassPosition` は重心の位置で、物理が実際に動かしている点です。`GetPosition` は物体の原点の位置で、形によっては重心と一致しません。描画するときは、メッシュの原点と合っている `GetPosition` か、向きと位置をまとめた `GetWorldTransform` を使うと間違いにくいです。`OffsetCenterOfMassShape` で重心をずらした物体では、2 つが明確に違います。
 
-ゲームの見た目の位置に使うのは、`GetPosition`（物体の原点）がメッシュの原点と合うことが多いです。重心がずれた形（`OffsetCenterOfMassShape`）では違いが出ます。
+## 力・衝撃・速度を与える
 
-### 力・衝撃・速度を与える
+物体を動かす方法は、力、衝撃、速度の直接指定の 3 つに分けられます。
 
-| 関数 | 意味 | 使いどころ |
-| --- | --- | --- |
-| `AddForce(id, force)` | 力を加える（毎ステップ、加え続ける） | 推進・風・磁力 |
-| `AddImpulse(id, impulse)` | 衝撃（瞬間の力） | ジャンプ・爆風・弾を撃つ反動 |
-| `AddTorque(id, torque)` | 回転の力 | 回す |
-| `SetLinearVelocity(id, v)` | 速度を直接設定 | キャラの移動・射出 |
-| `SetAngularVelocity` | 角速度を設定 | |
-| `SetPosition(id, pos, activation)` | 位置を瞬間移動 | リスポーン |
-| `SetRotation` / `SetPositionAndRotation` | 向き・位置と向き | |
+`AddForce` は、力を加えます。力は次の 1 ステップにしか効かないので、推進力や風のように継続して押すときは、固定ステップごとに呼び続けます。`AddTorque` は、回転させる力です。
+
+`AddImpulse` は、衝撃（瞬間の力）です。ジャンプ、爆風、弾を撃ったときの反動のように、1 回だけ押したいときに使います。衝撃で変わる速度は、質量に反比例します。同じ衝撃でも、軽い物体ほど大きく動きます。
+
+`SetLinearVelocity` と `SetAngularVelocity` は、速度を直接上書きします。射出するときなどに使いますが、衝突の結果として決まるはずの速度を無視するので、キャラクターの移動などで毎フレーム上書きすると、押し合いの挙動が不自然になることがあります。
 
 ```cpp
-bodies.AddImpulse(id, Vec3(0, 500.0f, 0));
-bodies.SetLinearVelocity(id, Vec3(5.0f, 0, 0));
+bodies.AddImpulse(id, Vec3(0.0f, 500.0f, 0.0f));         // 上へ。単位は N·s
+bodies.SetLinearVelocity(id, Vec3(5.0f, 0.0f, 0.0f));    // +X 方向へ 5 m/s
 ```
 
-- 力は毎フレーム加える（`AddForce`）: 1 回だけでは、すぐ消える。固定ステップごとに
-- 衝撃は質量に反比例して効く: 軽い物体は、大きく動く
-- `Update` の外で呼ぶ: 物理が動いている間は、触らない
-- 休止中の物体は動かない: `ActivateBody`、または`EActivation::Activate` を渡す
+位置を直接変える `SetPosition`・`SetRotation`・`SetPositionAndRotation` は、瞬間移動です。リスポーンやテレポートに使います。
 
-## キネマティック物体の動かし方
+次の点は、どれも間違えると「動かない」「おかしい」になる落とし穴です。
 
-**キネマティック物体**を`SetPosition` で、直接動かすとほかの物体を突き飛ばせません（瞬間移動なので、速度がない）。
+- 物理の更新中は呼ばない。`PhysicsSystem::Update` の最中に物体を変更することはできません。呼ぶのは `Update` の前後です
+- 休止中の物体は動かない。`AddForce` などをしても休止のままのことがあるので、`ActivateBody` を呼ぶか、`EActivation::Activate` を渡します
+- `Body` に直接 `SetLinearVelocity` を呼ぶと、物体が起きない。`BodyInterface::SetLinearVelocity` は必要なら物体を起こしますが、`Body::SetLinearVelocity` は起こしません
+
+## キネマティックな物体を動かす
+
+キネマティックな物体を `SetPosition` で動かすと、瞬間移動になります。移動前後で速度がないので、上に乗っているものを運べず、ぶつかった相手も押せません。動く床やエレベーターは、`MoveKinematic` を使います。
 
 ```cpp
+// dt 秒後に、target の位置と向きにいるように、速度を計算して設定する
 bodies.MoveKinematic(platform_id, target_position, target_rotation, dt);
 ```
 
-- `MoveKinematic(id, 位置, 向き, dt)`: `dt` 後に目標の位置にいるよう、速度を計算して設定。乗っている物を運べる
-- `SetPosition`: 瞬間移動。速度なし（乗っている物を運べない）
-
-動く床・エレベーターは`MoveKinematic` を固定ステップごとに呼びます。
+`MoveKinematic` は、「`dt` 秒後に目標へ着く速度」を物体に設定します。実際に動くのは次の `Update` のときで、そこで速度に従って位置が進みます。そのため、固定ステップごとに、ステップの長さを `dt` にして呼びます。
 
 ## スリープ（休止）
 
-**止まった物体**は自動で休止（スリープ）して、計算を省きます。
+画面のどこにも動きがない積み木まで毎フレーム計算するのは無駄です。Jolt は、動かなくなった物体を自動で休止させます。
 
-- アクティブ: 毎ステップ、計算される
-- スリープ: 一定時間、ほぼ動かないと休止。計算されず軽い
+休止の単位は<strong>島（island）</strong>です。接触や制約でつながっている動的な物体のかたまりを島と呼びます。静的な物体は島に含まれません。ステップの終わりに、島の中のすべての物体が静止しているなら、島ごとスリープします。スリープ中の物体も衝突の検出は続くので、ほかの物体が当たれば起きます。
 
 ```cpp
-bodies.ActivateBody(id);
-bodies.DeactivateBody(id);
-bool active = bodies.IsActive(id);
+bodies.ActivateBody(id);       // 起こす
+bodies.DeactivateBody(id);     // 寝かせる
+bool awake = bodies.IsActive(id);
 ```
 
-- 起こす: 休止中の物体に力を加える・ほかの物体が当たると、自動で起きる。`ActivateBody` で手動でも
-- 力が効かない: 休止中だと`AddForce` が、効かないことがある。`ActivateBody` を呼ぶ
-- 無効にする: `mAllowSleeping = false`（常に動かしたい物体）
+起きるのは、起きている物体が接触したときと、`ActivateBody` を呼んだときです。物体を `RemoveBody` で消しても、周りの物体は自動では起きません。上に積んでいた箱を支えていた床を消したのに、箱が宙に浮いたまま、といったことが起きます。消したあとで、その物体の AABB（軸に平行な箱の範囲）を渡して `BodyInterface::ActivateBodiesInAABox` を呼びます。複数を消したときは、それらをまとめた AABB を渡します。
 
-大量の物体がある場合、スリープが大きな節約になります。
+休止までの条件は、`PhysicsSettings` で調整します。`mTimeBeforeSleep` は、静止してから休止するまでの時間（秒）で、`mPointVelocitySleepThreshold` は、静止とみなす点の速度の上限です。Jolt は、物体のローカルな境界箱の大きい 2 軸と重心の計 3 点の動きを見て、それが一定の範囲に収まっている時間を数えています。
+
+休止させたくない物体は、`BodyCreationSettings::mAllowSleeping = false` にします。
 
 ## センサー（トリガー）
 
-**センサー**は 物理的には衝突せず（すり抜け）、「重なった」ことだけを通知します。エリアの判定（ゴール・ダメージ床・イベント開始）に使います。
+ゴール地点、ダメージを受ける床、イベントの開始位置のように、「入った」ことだけを知りたい領域があります。<strong>センサー</strong>は、物理的な衝突（めり込みの解決）をせず、接触したことだけを `ContactListener` で通知する物体です。
 
 ```cpp
-BodyCreationSettings sensor_settings(new BoxShape(Vec3(2, 2, 2)), position, Quat::sIdentity(),
-                                     EMotionType::Static, Layers::TRIGGER);
-sensor_settings.mIsSensor = true;
-bodies.CreateAndAddBody(sensor_settings, EActivation::DontActivate);
+BodyCreationSettings sensor(new BoxShape(Vec3(2.0f, 2.0f, 2.0f)), position, Quat::sIdentity(),
+                            EMotionType::Static, Layers::SENSOR);
+sensor.mIsSensor = true;
+bodies.CreateAndAddBody(sensor, EActivation::DontActivate);
 ```
 
-- `mIsSensor = true`: 衝突しない。接触リスナーで重なりを通知
-- レイヤー: センサー専用のレイヤーを作り反応させたい相手とだけ `true`
-- 静的なセンサーは動く物体だけを検出する場合がある: バージョンで違う（`mSensorDetectsStatic`）。ドキュメントで確認
+作るときに `mIsSensor = true` にするか、作ったあとで `Body::SetIsSensor` を呼びます。センサーが検出できるのは動的またはキネマティックな物体です。
 
-## 接触リスナー（衝突の通知）
+センサーの動き方で、コストと検出の範囲が変わります。
 
-**物体どうしが接触した・離れたとき**に通知を受け取る仕組みです。
+静的なセンサーは、いちばん安いセンサーです。検出できるのは起きている物体だけで、物体が休止すると接触が失われます。位置を動かすには `BodyInterface::SetPosition` を使います。
+
+キネマティックまたは動的なセンサーは、作ったあとで起こしておく必要があります。休止している物体も検出できますが、そのぶん実行時のコストが高くなります。
+
+静的な物体を検出したいときは、`mCollideKinematicVsNonDynamic = true` にします（作成後は `Body::SetCollideKinematicVsNonDynamic`）。
+
+センサーが対応しているモーション クオリティは、今のところ `Discrete` だけです。
+
+大きなセンサーが巨大なメッシュやハイトフィールドに重なると、コールバックが大量に呼ばれて、接触キャッシュが埋まります。センサーは、静的な物体とあまり衝突しない専用の ObjectLayer に入れて、必要な相手とだけ衝突するように設定します。
+
+センサーを一時的に無効にするには、`RemoveBody` して、あとで `AddBody` します。または `BodyInterface::SetObjectLayer` で、何とも衝突しないレイヤーに移します。その場合、ブロードフェーズのレイヤーも、何とも衝突しないものにしておくと確実です。
+
+## 接触リスナー
+
+物体が当たった、離れた、といった出来事を受け取るのが `ContactListener` です。
 
 ```cpp
 class MyContactListener : public ContactListener {
@@ -251,32 +298,30 @@ MyContactListener listener;
 physics_system.SetContactListener(&listener);
 ```
 
-| 関数 | 呼ばれるとき |
-| --- | --- |
-| `OnContactValidate` | 接触が判定される前（接触を無視することもできる） |
-| `OnContactAdded` | 新しく接触したとき |
-| `OnContactPersisted` | 接触が続いているとき（毎ステップ） |
-| `OnContactRemoved` | 接触がなくなったとき |
+4 つのコールバックの役割を説明します。
 
-!!! warning "リスナーは、物理スレッドから呼ばれる"
-    接触リスナーは物理のジョブ（複数スレッド）から、同時に呼ばれることがあります。スレッド安全に書きます（ミューテックス、またはスレッドごとのバッファ）。リスナーの中で物体を削除・変更しません。イベントを溜めて `Update` の後にメインスレッドで処理します（[ECS・ゲームとの連携](integration.md)）。
+`OnContactValidate` は、接触の詳細が計算された直後、まだ接触として登録される前に呼ばれます。ここで `Reject...` を返すと、その接触を無視できます。ただし、フィルタリングの最後の段階で、コストが最も高いので、ここで捨てるくらいなら前の段階（レイヤーやグループ フィルター）で除外するほうが速くなります（[レイヤー](layers.md)）。
 
-### 接触の情報
+`OnContactAdded` は、新しい接触ができたときに 1 回呼ばれます。`ContactManifold` に接触点と法線、貫入の深さがあり、`ContactSettings` を書き換えると、その接触の混ぜ後の摩擦・反発をその場で変えられます。
 
-- どの物体か: `body1.GetID()`、`body.GetUserData()`（エンティティ ID）
-- 接触点・法線: `ContactManifold`（`mBaseOffset`、`mWorldSpaceNormal`、`mPenetrationDepth`）
-- 接触の性質: `ContactSettings`（`mCombinedFriction`、`mCombinedRestitution`）を書き換えて摩擦・反発をその場で変えられる
+`OnContactPersisted` は、接触が続いているあいだ毎ステップ呼ばれます。
 
-## BodyID と Body へのアクセス
+`OnContactRemoved` は、接触がなくなったときに呼ばれます。物体は壊れているかもしれないので、この関数には `SubShapeIDPair`（2 つの物体の ID と部分形状 ID）だけが渡されます。
 
-| 型 | 説明 |
-| --- | --- |
-| **`BodyID`** | 物体を指す ID（インデックス ＋ 連番）。ハンドルに近く安全 |
-| **`Body*` | 物体そのものへのポインタ。危険（物体が消えるとぶら下がり**） |
+リスナーは、物理のジョブから複数のスレッドで同時に呼ばれます。ミューテックスで守るか、スレッドごとのバッファに書くなど、スレッド安全に作ります。そして、リスナーの中では物体を読むだけにします。物体の削除や追加、位置の変更をしてはいけません。この例のように、イベントを溜めておいて、`Update` が終わったあとに、メインのスレッドで処理します（[ECS・ゲームとの連携](integration.md)）。
 
-普通は、`BodyID` ＋ `BodyInterface` を使います。**`Body*` を直接触る必要があるとき（詳細な情報）は、ロック**を使います。
+`BodyActivationListener`（物体が起きた・寝た）も同じ規則です。`PhysicsStepListener` だけは、ステップ中に呼ばれますが、物体と制約を読み書きしてもよい代わりに、追加と削除はできません。
+
+## BodyID と、マルチスレッドからのアクセス
+
+物体を指す方法は 2 つあります。`BodyID` は、インデックスと連番を詰めた 32 ビットの ID で、物体が消えたあとに使っても、連番が違うので別の物体と取り違えにくい作りです。同じ ID が再利用されるのは、追加と削除を何度も繰り返したあとです。`Body*` は、物体そのものへのポインタです。物体が消えるとぶら下がるので、危険です。普通は、`BodyID` を持っておいて、`BodyInterface` から操作します。
+
+`BodyInterface` には、ロックありとロックなしの 2 種類があります。ロックありは、内部で物体ごとのミューテックスを取ります。物体ごとに個別のミューテックスを持つとメモリが多くなるので、固定数のミューテックスの配列（`MutexArray`）に、物体をハッシュで割り振っています。ロックなしは、ユーザーが安全に使う責任を持ちます。
+
+`BodyInterface` に無い操作は、ロックして `Body` を直接触ります。
 
 ```cpp
+// 読む。Succeeded で、物体がまだあるか（取り除かれていないか）を確かめる
 BodyLockRead lock(physics_system.GetBodyLockInterface(), id);
 if (lock.Succeeded()) {
   const Body& body = lock.GetBody();
@@ -284,46 +329,81 @@ if (lock.Succeeded()) {
 }
 ```
 
-`BodyLockRead` / `BodyLockWrite`は物体をスレッド安全に読み書きできるロックです（[ハンドル](../../engine/handle.md)に、近い考え方）。
+書くときは `BodyLockWrite` です。ロックは、スコープを抜けると自動で解除されます。
+
+複数の物体を同時に読み書きするときは、`BodyLockRead` を複数並べてはいけません。スレッド A が `a` → `b`、スレッド B が `b` → `a` の順に取ると、デッドロックします。`BodyLockMultiRead` と `BodyLockMultiWrite` は、決まった順序でロックを取るので、この問題が起きません。
+
+単一スレッドで使うなら、ロックなしのインターフェース（`GetBodyInterfaceNoLock`）と `Body*` を使えます。ただし、次の制限があります。
+
+- `PhysicsSystem::Update` の最中は、物体も制約も読み書きできません。`Update` が始まると、すべての物体と制約のミューテックスがロックされます
+- `ContactListener` と `SoftBodyContactListener` のコールバックは、`Update` の最中に複数のスレッドから呼ばれます。中では物体のデータを読むだけにします
+- `BodyActivationListener` も同じで、読むだけです
+- `PhysicsStepListener` も複数のスレッドから呼ばれますが、物体と制約の読み書きはできます。追加と削除はできません
+
+マルチスレッドで使うなら、`BodyID` とロックありのインターフェースを使います。ポインタを使ってよいのは、所有者がはっきりしているときだけです。
+
+## BodyCreationSettings のそのほかの項目
+
+ここまでで取り上げなかった、よく使う項目です。
+
+- `mGravityFactor`: 重力の倍率です。既定は 1 で、0 にすると重力を受けません
+- `mMotionQuality`: `EMotionQuality` です。既定は `Discrete` で、高速な小さな物体が薄い壁をすり抜けることがあります。`LinearCast` にすると、通常のステップのあとに、取りこぼした衝突を形状キャストで探して、当たった位置まで物体を戻します。仕組みと限界は、[衝突検出の詳細](collision.md)で説明します
+- `mUserData`: 64 ビットの自分用のデータです。エンティティ ID を入れておくと、接触リスナーから相手のエンティティが分かります
+- `mObjectLayer`: 物体が属するレイヤーです。作ったあとは `BodyInterface::SetObjectLayer` で変えられます
 
 ## よくあるミス
 
-??? failure "`Static` の物体を `SetPosition` で動かして、重い・おかしい"
-    動かすなら `Kinematic`。
+??? failure "静的な物体を `SetPosition` で動かして、重くなる・おかしくなる"
+    静的な物体を動かすと、ブロードフェーズの更新が重くなります。動かすなら、最初から `Kinematic` にします。静的から切り替えたいなら、`mAllowDynamicOrKinematic = true` で作ります。
 
 ??? failure "`RemoveBody` だけで、メモリが増え続ける"
-    `DestroyBody` も呼びます。
+    `RemoveBody` は世界から外すだけです。完全に消すなら `DestroyBody` も呼びます。
 
-??? failure "休止した物体に `AddForce` して、動かない"
-    `ActivateBody`、または `EActivation::Activate`。
+??? failure "1 つずつ `CreateAndAddBody` して、読み込みが遅い・abort する"
+    ブロードフェーズの木の質が落ちて、極端な場合はノードが足りなくなります。`AddBodiesPrepare` と `AddBodiesFinalize` でまとめて追加します。
 
-??? failure "キネマティックを `SetPosition` で動かして、乗っている物が運ばれない"
-    `MoveKinematic` を使います。
+??? failure "休止した物体に `AddForce` しても動かない"
+    `ActivateBody` を呼ぶか、`EActivation::Activate` を渡します。
 
-??? failure "接触リスナーの中で、物体を削除してクラッシュする"
-    イベントを溜めて、あとで処理します。
+??? failure "物体を消したのに、上に乗っていた物が宙に浮く"
+    `RemoveBody` では、周りの物体は起きません。消した物体の AABB で `ActivateBodiesInAABox` を呼びます。
 
-??? failure "質量が極端に違う物体どうしで不安定になる"
-    質量比を 10 倍程度に抑えます。
+??? failure "キネマティックを `SetPosition` で動かしたら、乗っている物が運ばれない"
+    瞬間移動には速度がありません。`MoveKinematic` を使います。
+
+??? failure "接触リスナーの中で物体を削除して、クラッシュする"
+    コールバックは物理のジョブから呼ばれます。イベントを溜めて、`Update` のあとに処理します。
+
+??? failure "`mAllowedDOFs = EAllowedDOFs::None` でクラッシュする"
+    `None` は無効です。何も動かさないなら、静的な物体にします。
 
 ??? failure "高速な弾が壁をすり抜ける"
-    `mMotionQuality = LinearCast`、または`collision_steps` を増やす。
+    `mMotionQuality = EMotionQuality::LinearCast` にするか、`collision_steps` を増やします。
 
 ## これだけ覚える
 
 !!! abstract "まとめ"
-    - [x] `BodyCreationSettings` ＋ `CreateAndAddBody` で作り `BodyID` で扱う。削除は `RemoveBody` → `DestroyBody`
-    - [x] 動き方は`Static`（動かない）・`Kinematic`（プログラムが動かす）・`Dynamic`（物理）。動かすなら Kinematic
-    - [x] 力は `AddForce`（毎ステップ）、衝撃は `AddImpulse`、速度は `SetLinearVelocity`。`Update` の外で
-    - [x] キネマティックは `MoveKinematic`。休止中は `ActivateBody`
-    - [x] センサー ＝ 衝突せず重なりだけ。接触リスナーはスレッド安全に
-    - [x] `mUserData` にエンティティ ID を入れる（[統合](integration.md)）
+    - [x] `BodyCreationSettings` ＋ `CreateAndAddBody` で作って、`BodyID` で扱う。削除は `RemoveBody` → `DestroyBody`
+    - [x] 大量に追加するときは、`AddBodiesPrepare` → `AddBodiesFinalize`
+    - [x] 動き方は `Static`・`Kinematic`・`Dynamic`。動かすなら、静的でなくキネマティックにする
+    - [x] 質量は `mOverrideMassProperties` で決める。メッシュは `MassAndInertiaProvided` が必須
+    - [x] 力は毎ステップ `AddForce`、衝撃は `AddImpulse`、キネマティックは `MoveKinematic`
+    - [x] 物体を消したら、周りを `ActivateBodiesInAABox` で起こす
+    - [x] 接触リスナーは複数のスレッドから呼ばれる。中では読むだけで、変更はあとで
+
+## 参考資料
+
+このページは、Jolt Physics の公式ドキュメント「Architecture of Jolt Physics」の、Bodies・Sensors・Sleeping・Collision Filtering の節と、既存のサンプルコードを元に書いています。API リファレンス（Doxygen のクラスの詳細）は読んでいません。関数の引数の細かい型や、`BodyLockMultiRead` の使い方などは、使うバージョンのヘッダーで確認してください。
+
+- Jorrit Rouwé. *Architecture of Jolt Physics*. <https://jrouwe.github.io/JoltPhysics/>（Bodies、Sensors、Sleeping の各節）
+- JoltPhysics リポジトリ（HelloWorld と Samples）. <https://github.com/jrouwe/JoltPhysics>
 
 ## 関連ページ
 
 - [Jolt Physics](index.md)
 - [形（Shape）](shapes.md)
 - [レイヤー](layers.md)
+- [衝突検出の詳細](collision.md)
 - [世界の初期化と更新](system.md)
 - [ECS・ゲームとの連携](integration.md)
 - [ハンドル](../../engine/handle.md)

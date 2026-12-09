@@ -315,5 +315,6 @@ bodies.DestroyBody(id);
 
 - [Jolt Physics](index.md)
 - [物体（Body）](bodies.md)
-- [車両・ソフトボディ](vehicles.md)
+- [車両](vehicles.md)
+- [ソフトボディ](softbody.md)
 - [スキニングとアニメーション](../../3d/skinning-animation.md)

@@ -5,12 +5,15 @@ nav:
   - quickstart.md
   - build.md
   - system.md
+  - simulation-step.md
   - layers.md
   - bodies.md
   - shapes.md
+  - collision.md
   - queries.md
   - constraints.md
   - character.md
   - debug-renderer.md
   - integration.md
+  - softbody.md
   - vehicles.md

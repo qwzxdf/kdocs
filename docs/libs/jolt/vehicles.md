@@ -1,21 +1,19 @@
 ---
-title: 車両・ソフトボディ
+title: 車両
 tags:
   - 外部ライブラリ
   - 物理演算
 ---
 
-# 車両・ソフトボディ
+# 車両
 
-Jolt には**剛体・制約・キャラクター**のほかに車両（エンジン・タイヤ・サスペンション）と、ソフトボディ（布・ゴム・ぬいぐるみのような柔らかい物体）の機能があります。このページは車両の仕組み（車輪付き車両・追従車両（戦車）・バイク）とソフトボディの基本を概要としてまとめます。どちらも設定項目が多くバージョンで API が変わりやすいので、公式のサンプル（`VehicleTest`、`SoftBodyTest`）を参考にします。
+Jolt には**剛体・制約・キャラクター**のほかに車両（エンジン・タイヤ・サスペンション）の機能があります。このページは車両の仕組み（車輪付き車両・追従車両（戦車）・バイク）を概要としてまとめます。設定項目が多くバージョンで API が変わりやすいので、公式のサンプル（`VehicleTest`）を参考にします。ソフトボディは[別のページ](softbody.md)です。
 
 !!! tip "ポイント"
     - <strong>車両は「車体（剛体）＋ 車両制約（`VehicleConstraint`）」</strong>。<strong>車輪は物体ではなく制約の中の「レイキャスト」</strong>で、地面に触れる。
     - タイヤの動きはサスペンション（バネ）と摩擦（縦・横）で決まる。エンジン・変速機・差動装置で駆動を表現。
     - 種類：車輪付き（`WheeledVehicleController`）・追従（戦車、`TrackedVehicleController`）・バイク（`MotorcycleController`）。
     - 入力（アクセル・ブレーキ・ハンドル）を毎フレーム、コントローラーに渡す。
-    - ソフトボディは頂点（質点）とエッジ（バネ）で、形を保つ。布・風船・ゴムに使う。
-    - ソフトボディは重く、制限もある（数が多いと遅い）。
     - 車両はリアルさとゲームらしさのバランス調整が大変。アーケード風は設定を大きく盛る。
 
 !!! info "このページを読む前に"
@@ -127,72 +125,7 @@ controller->SetDriverInput(forward, right, brake, hand_brake);
 
 ## ソフトボディ
 
-**ソフトボディ**は形が変わる柔らかい物体です。頂点（質点）をエッジ（バネ）でつなぎ形を保つ力を与えます。布・旗・風船・ゴム・ぬいぐるみに使えます。
-
-### 仕組み
-
-| 要素 | 内容 |
-| --- | --- |
-| 頂点（Vertex） | 質点（質量を持つ点）。位置と速度 |
-| エッジ（Edge）制約 | 2 つの頂点の距離を保つ（バネ） |
-| 体積（Volume）制約 | 四面体の体積を保つ（膨らんだ形を保つ） |
-| 面（Face） | 三角形（衝突判定・描画に使う） |
-| 圧力 | 内側から膨らむ力（風船） |
-
-### 作り方
-
-```cpp
-Ref<SoftBodySharedSettings> shared = new SoftBodySharedSettings;
-
-for (...) {
-  SoftBodySharedSettings::Vertex v;
-  v.mPosition = Float3(x, y, z);
-  shared->mVertices.push_back(v);
-}
-
-for (...) {
-  SoftBodySharedSettings::Face f(i0, i1, i2);
-  shared->AddFace(f);
-}
-
-shared->CreateConstraints(...);
-
-SoftBodyCreationSettings settings(shared, RVec3(0, 5, 0), Quat::sIdentity(), Layers::MOVING);
-settings.mPressure = 10.0f;
-
-BodyID id = bodies.CreateAndAddSoftBody(settings, EActivation::Activate);
-```
-
-- `SoftBodySharedSettings`: 頂点・面・制約の定義（共有できる）
-- `CreateConstraints`: 面からエッジ制約を自動生成
-- `SoftBodyCreationSettings`: 位置・レイヤー・圧力などの個別の設定
-- `mPressure`: 膨らむ圧力（風船）
-- `CreateAndAddSoftBody`: ソフトボディとして、追加（普通の `CreateAndAddBody` ではない）
-
-### 描画
-
-ソフトボディの頂点位置は毎フレーム変わるので位置を取り出して、メッシュに反映して描画します。
-
-```cpp
-BodyLockRead lock(physics_system.GetBodyLockInterface(), id);
-const SoftBodyMotionProperties* props = static_cast<const SoftBodyMotionProperties*>(lock.GetBody().GetMotionProperties());
-for (const auto& vertex : props->GetVertices()) {
-  Vec3 position = vertex.mPosition;
-}
-```
-
-頂点バッファを毎フレーム更新（`D3D11_USAGE_DYNAMIC` ＋ `Map`）して、描きます（[メッシュとテクスチャ](../../3d/mesh-textures.md)）。
-
-### 制限と性能
-
-- 重い: 頂点・制約が多いほど遅い（数百〜数千頂点程度に）
-- 剛体との相互作用: 剛体との衝突は、できるが押し返す力は限定的
-- ソフトボディどうしの衝突: 機能が限られる（バージョンによる）
-- 布のシミュレーション: 専用の布のライブラリ（NVIDIA Cloth、Chaos Cloth など）や頂点シェーダーでの簡易な布のほうが、ゲーム向きなことも
-- 用途の絞り込み: 数を限る（主人公のマントなど）。多数のオブジェクトは剛体・アニメーション
-
-!!! note "ソフトボディは慎重に使う"
-    見た目の効果（旗・草・髪）は、頂点シェーダーでの簡易な風の揺れやボーンベースの物理（ジグルボーン）で、軽く実現するのがゲームでは一般的です。本物のソフトボディは特別な見せ場に使います。
+ソフトボディ（布・風船・ゴム）は、車両とは別の仕組みなので、[ソフトボディ](softbody.md)のページに分けました。
 
 ## 使い分け
 
