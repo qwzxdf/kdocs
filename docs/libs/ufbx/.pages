@@ -3,6 +3,7 @@ nav:
   - install.md
   - quickstart.md
   - elements.md
+  - other-elements.md
   - nodes.md
   - meshes.md
   - materials.md
@@ -10,6 +11,7 @@ nav:
   - animation.md
   - load-options.md
   - errors-memory.md
+  - io-streams.md
   - fbx-transforms.md
   - build-options.md
   - reading.md

@@ -7,12 +7,12 @@ tags:
 
 # FBX SDK のシーンとノード
 
-FBX SDK のシーンはノードの木です。メッシュもカメラもライトもボーンもまず「ノード」があって、そこに中身（ノード属性）が付く、という形で表されます。この「位置を決める係」と「中身を決める係」を分けた設計を理解すると、シーンをたどるコードが書けるようになります。
+FBX SDK のシーンはノードの木です。メッシュもカメラもライトもボーンもまず「ノード」があってそこに中身（ノード属性）が付く、という形で表されます。この「位置を決める係」と「中身を決める係」を分けた設計を理解すると、シーンをたどるコードが書けるようになります。
 
 このページはシーンの作り方、ノードの階層、ノード属性の種類、カメラとライト、全体の設定、アニメーション評価器、SDK が扱えるシーンの要素の一覧を説明します。
 
 !!! tip "ポイント"
-    `FbxScene` は 1 ファイルに 1 つで、ルートの `FbxNode` と全体の設定（`FbxGlobalSettings`）を持ちます。ノードは位置・回転・拡大縮小を持ちメッシュなどの中身は `FbxNodeAttribute` を継承したクラスで、`SetNodeAttribute()` で付けます。1 つのノードは複数の属性を持てます（LOD に使えます）。1 つの属性を複数のノードで共有すると、メモリを節約できます。ルートのノードは書き出しでは保存されません。
+    `FbxScene` は 1 ファイルに 1 つでルートの `FbxNode` と全体の設定（`FbxGlobalSettings`）を持ちます。ノードは位置・回転・拡大縮小を持ちメッシュなどの中身は `FbxNodeAttribute` を継承したクラスで、`SetNodeAttribute()` で付けます。1 つのノードは複数の属性を持てます（LOD に使えます）。1 つの属性を複数のノードで共有するとメモリを節約できます。ルートのノードは書き出しでは保存されません。
 
 !!! info "このページを読む前に"
     - [FBX SDK の基本](quickstart.md)
@@ -20,7 +20,7 @@ FBX SDK のシーンはノードの木です。メッシュもカメラもライ
 
 ## シーン
 
-`FbxScene` はシーン グラフを表します。`FbxManager` を渡して作るとルートの `FbxNode` と既定値の `FbxGlobalSettings` が、一緒にできます。
+`FbxScene` はシーン グラフを表します。`FbxManager` を渡して作るとルートの `FbxNode` と既定値の `FbxGlobalSettings` が一緒にできます。
 
 ```cpp
 FbxScene* scene = FbxScene::Create(manager, "Scene Name");
@@ -45,7 +45,7 @@ root->AddChild(child);
 
 ## ノード
 
-ノードはシーンの要素の位置・回転・拡大縮小を決めます。親子の階層があり子の変換は親の座標系から見た値です。親を動かすと子も動きますが無関係なノードは動きません。公式のページは立方体とライトとカメラの例で、立方体のノードを動かすとその子のライトが動きカメラは動かないと説明しています。
+ノードはシーンの要素の位置・回転・拡大縮小を決めます。親子の階層があり子の変換は親の座標系から見た値です。親を動かすと子も動きますが無関係なノードは動きません。公式のページは立方体とライトとカメラの例で立方体のノードを動かすとその子のライトが動きカメラは動かないと説明しています。
 
 階層は `GetChild(i)`・`GetChildCount()`・`GetParent()` でたどります。回転や拡大縮小が親から子へどう伝わるかは、`ETransformInheritType`（`SetTransformationInheritType()` で設定）で決まります。
 
@@ -101,7 +101,7 @@ void Visit(FbxNode* node) {
 
 1 つのノードは複数の属性を持てます。LOD のメッシュを入れる用途です（`GetNodeAttributeCount()`・`GetNodeAttributeByIndex()`）。逆に、1 つの属性を複数のノードで共有できます。これを**インスタンス**と呼びメモリが減り書き出す FBX の大きさも減ります。マテリアル、テクスチャ、アニメーションのカーブも共有できます（[メッシュとマテリアル](meshes.md)）。
 
-マテリアル（`FbxSurfaceMaterial`）はノードに付いて、その属性に適用されますが `FbxNodeAttribute` のサブクラスではありません。
+マテリアル（`FbxSurfaceMaterial`）はノードに付いてその属性に適用されますが `FbxNodeAttribute` のサブクラスではありません。
 
 ## カメラ
 
@@ -116,7 +116,7 @@ scene->GetRootNode()->AddChild(camera_node);
 scene->GetGlobalSettings().SetDefaultCamera(camera->GetName());   // 1 つでも、明示的に設定する
 ```
 
-シーンの既定のカメラはカメラが 1 つしかなくても、明示的に設定しなければなりません。カメラをターゲットに向け続けるにはターゲットのノードを作り `FbxMarker` を付けて、カメラのノードの `SetTarget()` に渡します。焦点は既定ではカメラの注視点にあります（`FocusSource` の `eFocusSrcCameraInterest`）。固定の距離に合わせるなら `FocusSource` を `eFocusSpecificDistance` にして、`FocusDistance` を設定します（既定は 200.0）。
+シーンの既定のカメラはカメラが 1 つしかなくても明示的に設定しなければなりません。カメラをターゲットに向け続けるにはターゲットのノードを作り `FbxMarker` を付けて、カメラのノードの `SetTarget()` に渡します。焦点は既定ではカメラの注視点にあります（`FocusSource` の `eFocusSrcCameraInterest`）。固定の距離に合わせるなら `FocusSource` を `eFocusSpecificDistance` にして `FocusDistance` を設定します（既定は 200.0）。
 
 ## ライト
 
@@ -126,15 +126,15 @@ scene->GetGlobalSettings().SetDefaultCamera(camera->GetName());   // 1 つでも
 
 減衰の種類は `DecayType` で `eNone`（減衰なし）、`eLinear`、`eQuadratic`（距離の 2 乗、物理的にもっとも正確）、`eCubic` です。影は `CastShadows` で有効にし `ShadowColor` で色を決めます。
 
-ライトをターゲットに向けるときはカメラと同じく `SetTarget()` を使います。ノードの狙う方向の既定は +X で、ライトの既定は −Y なので、ずれを `SetPostTargetRotation()` で 90 度回して直します。
+ライトをターゲットに向けるときはカメラと同じく `SetTarget()` を使います。ノードの狙う方向の既定は +X でライトの既定は −Y なので、ずれを `SetPostTargetRotation()` で 90 度回して直します。
 
 ## FBX SDK が扱えるシーンの要素
 
-公式のドキュメントは SDK が読み書きできる要素として、次の 16 種類を挙げています。メッシュ（`FbxMesh`）、LOD グループ、カメラ、ライトとゴボ、NURBS、テクスチャ、マテリアル、拘束（`FbxConstraint`）、頂点キャッシュ アニメーション（`FbxDeformer`）、シーンの設定（`FbxGlobalSettings`、`FbxAxisSystem`）、変換のデータ（`FbxNode`）、マーカー、ライン、スケルトン（`FbxSkeleton`、ルート・リム・リム ノードの区分がある）、アニメーションのカーブ（`FbxAnimCurve`）、レスト ポーズとバインド ポーズ（`FbxPose`）です。
+公式のドキュメントは SDK が読み書きできる要素として次の 16 種類を挙げています。メッシュ（`FbxMesh`）、LOD グループ、カメラ、ライトとゴボ、NURBS、テクスチャ、マテリアル、拘束（`FbxConstraint`）、頂点キャッシュ アニメーション（`FbxDeformer`）、シーンの設定（`FbxGlobalSettings`、`FbxAxisSystem`）、変換のデータ（`FbxNode`）、マーカー、ライン、スケルトン（`FbxSkeleton`、ルート・リム・リム ノードの区分がある）、アニメーションのカーブ（`FbxAnimCurve`）、レスト ポーズとバインド ポーズ（`FbxPose`）です。
 
 ## よくあるミス
 
-??? failure "ルート ノードに属性を付けて、書き出しで消える"
+??? failure "ルート ノードに属性を付けて書き出しで消える"
     ルート ノードは保存されません。子ノードに付けます。
 
 ??? failure "ノードの属性の種類を確かめずキャストして `NULL` や不正なポインタを触る"
@@ -154,4 +154,4 @@ scene->GetGlobalSettings().SetDefaultCamera(camera->GetName());   // 1 つでも
 
 - Autodesk「FBX scenes」「FBX nodes」「FBX node attributes」「Cameras」「Lights」「Geometry」「Supported scene elements」（FBX SDK 2020 ドキュメント）: <https://help.autodesk.com/cloudhelp/2020/ENU/FBX-Developer-Help/files/FBX_Developer_Help_nodes_and_scene_graph_html.html>
 
-上の各ページを読んで書きました。カメラのプロパティの一覧とステレオ カメラ、NURBS、LOD グループの詳細は公式のドキュメントでも別のクラス リファレンスにあり、読んでおらず解説していません。コードの一部は公式の例をもとにしていますが、コンパイルしていません。
+上の各ページを読んで書きました。カメラのプロパティの一覧とステレオ カメラ、NURBS、LOD グループの詳細は公式のドキュメントでも別のクラス リファレンスにあり、読んでおらず解説していません。コードの一部は公式の例をもとにしていますがコンパイルしていません。

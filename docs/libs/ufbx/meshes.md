@@ -192,7 +192,7 @@ for (const ufbx_uv_set& set : mesh->uv_sets) {
 }
 ```
 
-接線 `vertex_tangent` と従接線 `vertex_bitangent` はノーマルマップのために使います。FBX に入っていないことも多く、そのときは `exists` が `false` です。ufbx は接線を自動で作る機能について、公式の資料の範囲では確認できなかったので、必要なら自前で計算するかツール側で書き出してもらいます。
+接線 `vertex_tangent` と従接線 `vertex_bitangent` はノーマルマップのために使います。FBX に入っていないことも多く、そのときは `exists` が `false` です。`ufbx.h` を検索した範囲では、接線を自動で作る関数はありません（法線の生成 `generate_missing_normals` と `ufbx_compute_normals` だけです）。必要なら自前で計算するか、ツール側で書き出してもらいます。
 
 法線・接線・従接線には W 成分（4 番目の値）を持つファイルがあります。通常は捨てられますが `retain_vertex_attrib_w` を `true` にすると、`values_w` として読めます。
 

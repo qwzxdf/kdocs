@@ -10,7 +10,7 @@ tags:
 FBX SDK でモデルを読むとまず「位置が合わない」「向きがおかしい」「大きさが 100 倍になる」といった問題に当たります。原因はノードの変換の持ち方と座標系・単位の違いです。このページはノードの変換のデータ、全体の変換行列を求める関数、ピボットの焼き込み座標系・単位の変換を公式のドキュメントに沿って説明します。
 
 !!! tip "ポイント"
-    ノードのローカルな変換は `LclTranslation`・`LclRotation`・`LclScaling` の 3 つのプロパティで、親から見た値です。ワールドの変換行列は `EvaluateGlobalTransform()` で得ます（直接設定する API はありません）。メッシュのような中身だけを動かす変換が、ジオメトリ変換で子には伝わりません。座標系は `FbxAxisSystem::ConvertScene`、単位は `FbxSystemUnit::ConvertScene` で変換しますがどちらもメッシュの頂点の値は変えません。
+    ノードのローカルな変換は `LclTranslation`・`LclRotation`・`LclScaling` の 3 つのプロパティで、親から見た値です。ワールドの変換行列は `EvaluateGlobalTransform()` で得ます（直接設定する API はありません）。メッシュのような中身だけを動かす変換がジオメトリ変換で子には伝わりません。座標系は `FbxAxisSystem::ConvertScene`、単位は `FbxSystemUnit::ConvertScene` で変換しますがどちらもメッシュの頂点の値は変えません。
 
 !!! info "このページを読む前に"
     - [FBX SDK の基本](quickstart.md)（マネージャーとシーン）
@@ -18,7 +18,7 @@ FBX SDK でモデルを読むとまず「位置が合わない」「向きがお
 
 ## 変換のデータ
 
-ノードは位置・回転・拡大縮小を親ノードから見た値として、プロパティで持っています。名前の `Lcl` は「ローカル」の略です。
+ノードは位置・回転・拡大縮小を親ノードから見た値としてプロパティで持っています。名前の `Lcl` は「ローカル」の略です。
 
 ```cpp
 FbxDouble3 translation = node->LclTranslation.Get();         // 位置（親から見た）
@@ -49,7 +49,7 @@ FbxAMatrix& at2 = node->EvaluateGlobalTransform(time);       // アニメーシ�
 
 `GeometricTranslation`・`GeometricRotation`・`GeometricScaling` はノードの**中身（ノード属性）だけ**をずらす変換です。ノードのローカルな変換を計算したあとに属性に掛かります。子ノードには伝わりません。3ds Max のピボットの表現（オブジェクト オフセット）に対応する、と公式のページは説明しています。
 
-ゲームのエンジンはこの仕組みを持たないことが多いので、メッシュを描くときはジオメトリ変換を含めたワールド行列を作る必要があります（ufbx の `geometry_to_world` に当たる）。
+ゲームのエンジンはこの仕組みを持たないことが多いのでメッシュを描くときはジオメトリ変換を含めたワールド行列を作る必要があります（ufbx の `geometry_to_world` に当たる）。
 
 ## 変換行列の計算式
 
@@ -67,19 +67,19 @@ WorldTransform = ParentWorldTransform * T * Roff * Rp * Rpre * R * Rpost^-1 * Rp
 WorldTransform = ParentWorldTransform * T * R * S * OT * OR * OS
 ```
 
-`OT`・`OR`・`OS` がジオメトリ変換です。ジオメトリ変換は継承されないので、`ParentWorldTransform` には親の `OT`・`OR`・`OS` は含まれません。3ds Max 用の FBX のインポーターとエクスポーターは、この 2 つの式の違いを自動で変換します。
+`OT`・`OR`・`OS` がジオメトリ変換です。ジオメトリ変換は継承されないので `ParentWorldTransform` には親の `OT`・`OR`・`OS` は含まれません。3ds Max 用の FBX のインポーターとエクスポーターは、この 2 つの式の違いを自動で変換します。
 
 ## ピボットを焼き込む
 
-ピボット、事前回転・事後回転、オフセットを持つ FBX は扱いにくい形をしています。これらを標準の位置・回転・拡大縮小に焼き込む関数が、`FbxNode::ConvertPivotAnimationRecursive()` です。
+ピボット、事前回転・事後回転、オフセットを持つ FBX は扱いにくい形をしています。これらを標準の位置・回転・拡大縮小に焼き込む関数が `FbxNode::ConvertPivotAnimationRecursive()` です。
 
 手順は公式のページによると次のとおりです。
 
 1. 元（source）と先（destination）の両方で、ピボットの処理を有効にします。
 2. 先のピボット、オフセット、事前・事後回転をゼロにします。ゼロにしたものが焼き込まれます。先の値を元と同じにするとその値は焼かれずそのまま残ります。
-3. 先の環境が対応していれば、回転の順序とジオメトリ変換を元と同じにします。対応していないならゼロにします。
+3. 先の環境が対応していれば回転の順序とジオメトリ変換を元と同じにします。対応していないならゼロにします。
 4. クォータニオンの補間の設定を合わせます。
-5. シーンのルートノードに対して、サンプリング レートを指定して呼びます。
+5. シーンのルートノードに対してサンプリング レートを指定して呼びます。
 
 ```cpp
 void SetupPivotBake(FbxNode* node) {
@@ -129,7 +129,7 @@ FbxSystemUnit::m.ConvertScene(scene, options);                // センチメー
 
 拡大縮小が変換後に合わないときは継承タイプが違うノード（`ETransformInheritType`、特に `eInherit_Rrs`）が原因のことがあります。それを避けるため上のコードのように `mConvertRrsNodes` を `false` にした変換のオプションを使います。
 
-`FbxAxisSystem::ConvertScene()` は**回転するだけ**で、手の向きの変更（右手系から左手系への鏡映）はできません。公式の API リファレンスにそう書かれています。`FbxAxisSystem::eDirectX` は Y 上・左手系ですが回転だけで右手系のシーンを左手系にはできないので、手の向きの違いは自前で扱う必要があります（ルートに X や Z を反転する行列を掛け、面の巻き順を入れ替えるという方法が定番です。[座標系](../../gamemath/coordinate-systems.md)）。変換のあと必ず画面で確かめます。
+`FbxAxisSystem::ConvertScene()` は**回転するだけ**で手の向きの変更（右手系から左手系への鏡映）はできません。公式の API リファレンスにそう書かれています。`FbxAxisSystem::eDirectX` は Y 上・左手系ですが回転だけで右手系のシーンを左手系にはできないので、手の向きの違いは自前で扱う必要があります（ルートに X や Z を反転する行列を掛け、面の巻き順を入れ替えるという方法が定番です。[座標系](../../gamemath/coordinate-systems.md)）。変換のあと必ず画面で確かめます。
 
 定義済みの座標系は `eMayaZUp`、`eMayaYUp`、`eMax`（Z 上、右手系）、`eMotionBuilder`、`eOpenGL`（Y 上、右手系）、`eDirectX`（Y 上、左手系）、`eLightwave`（Y 上、左手系）です。
 
@@ -142,7 +142,7 @@ FbxSystemUnit::m.ConvertScene(scene, options);                // センチメー
 ??? failure "ワールド行列を `LclTranslation` などから自前で組み立てて、ピボットや事前回転が抜ける"
     `EvaluateGlobalTransform()` を使います。
 
-??? failure "`ConvertScene` を呼んだのに、頂点の座標が変わっていない"
+??? failure "`ConvertScene` を呼んだのに頂点の座標が変わっていない"
     変換されるのはノードの変換とアニメーションだけです。メッシュの頂点の値は変わりません。
 
 ??? failure "メッシュの描画にジオメトリ変換を含めずに位置がずれる"
@@ -161,4 +161,4 @@ FbxSystemUnit::m.ConvertScene(scene, options);                // センチメー
 - Autodesk「FBX Transformation data」「Computing transformation matrices」「Scene axis and unit conversion」（FBX SDK 2020 ドキュメント、Nodes and the Scene Graph）: <https://help.autodesk.com/cloudhelp/2020/ENU/FBX-Developer-Help/files/nodes_and_scene_graph/FBX_Developer_Help_nodes_and_scene_graph_fbx_nodes_html.html>
 - Autodesk「FbxAxisSystem Class Reference」（FBX SDK 2020 API リファレンス）: <https://help.autodesk.com/cloudhelp/2020/ENU/FBX-API-Reference/cpp_ref/class_fbx_axis_system.html>
 
-上の 3 つのドキュメントと `FbxAxisSystem` のリファレンスを読んで書きました。`FbxTransform` クラスや回転の順序、クォータニオン補間、`FbxAMatrix` の API の細部は読んでおらず解説していません。コードの一部は公式の例をもとにしていますが、コンパイルしていません。
+上の 3 つのドキュメントと `FbxAxisSystem` のリファレンスを読んで書きました。`FbxTransform` クラスや回転の順序、クォータニオン補間、`FbxAMatrix` の API の細部は読んでおらず解説していません。コードの一部は公式の例をもとにしていますがコンパイルしていません。

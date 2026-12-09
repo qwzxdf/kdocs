@@ -154,7 +154,7 @@ ufbx_scene* c = ufbx_load_stream(&stream, &opts, &error);
 
 `ufbx_load_memory` はゲームのパッケージの中に FBX を入れていて、ファイルシステムに触れずに読みたいときに使います。ufbx はデータを読むだけで、`data` の所有権は持ちません。ただし、読み込みが終わるまでは有効でなければなりません。
 
-`ufbx_load_stream` は `ufbx_stream` 構造体の `read_fn` などのコールバックでデータを渡します。`ufbx_stream` の細かい項目はこのページでは扱いません。ヘッダー（`ufbx_stream`）を見てください。末尾に `_prefix` が付いた版（`ufbx_load_stdio_prefix` など）は、先頭の数バイトを自分で先に読んで形式を調べたあとにその分を ufbx に渡して続きを読ませるための関数です。
+`ufbx_load_stream` は `ufbx_stream` 構造体の `read_fn` などのコールバックでデータを渡します。`ufbx_stream` の各関数は[入出力コールバック](io-streams.md)で説明します。末尾に `_prefix` が付いた版（`ufbx_load_stdio_prefix` など）は、先頭の数バイトを自分で先に読んで形式を調べたあとにその分を ufbx に渡して続きを読ませるための関数です。
 
 `ufbx_load_file` のパスは UTF-8 の文字列として渡します。日本語のパスもそのまま渡せます（Windows での扱いは、公式の資料に詳しい記述がないので、実機で確かめてください）。パスの長さを明示する `ufbx_load_file_len` という版もあります。
 
@@ -240,4 +240,4 @@ FBX は右手系なので反時計回りが表です。このサイトの Direct
 - ufbx 公式ドキュメント（Getting started、Elements、Nodes、Meshes、Animation、Deformers、FBX、Build Options の各ページ）: <https://ufbx.github.io/>
 - ufbx のヘッダー `ufbx.h`（エラー、警告、データ型のコメント）: <https://github.com/ufbx/ufbx>
 
-公式ドキュメントの本文と `ufbx.h` の中の型・関数の説明を読んで書きました。`ufbx_stream` の項目、`ufbx_load_*_len` 系の細かい引数、`ufbx.natvis` の中身は読んでおらずここでは解説していません。このページのコードはコンパイルしていません。
+公式ドキュメントの本文と `ufbx.h` の中の型・関数の説明を読んで書きました。`ufbx_load_*_len` 系の細かい引数、`ufbx.natvis` の中身は読んでおらずここでは解説していません。このページのコードはコンパイルしていません。
