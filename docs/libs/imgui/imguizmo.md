@@ -472,7 +472,7 @@ void SetGizmoSizeClipSpace(float value);
 bool IsUsingAny();
 ```
 
-ID に関係なく、どれかのギズモが、移動・回転・拡大、またはバウンディング ボックスの操作中なら `true` です。ソースでは、内部の「操作中」の旗か、「バウンディング ボックスの操作中」の旗の、どちらかが立っていれば `true` を返します。これに対して `IsUsing()` は、いま `PushID` で選んでいる ID のギズモが操作中のときだけ `true` になります（複数のギズモを出しているとき、どれが動いているかを区別できる）。ビュー用の立方体は、この 2 つに含まれません。`IsUsingViewManipulate()` で別に調べます。カメラ操作との競合を避けるなら、`IsUsingAny()` と `IsUsingViewManipulate()` の両方を見ます。
+ID に関係なくどれかのギズモが、移動・回転・拡大、またはバウンディング ボックスの操作中なら `true` です。ソースでは内部の「操作中」の旗か「バウンディング ボックスの操作中」の旗の、どちらかが立っていれば `true` を返します。これに対して `IsUsing()` はいま `PushID` で選んでいる ID のギズモが操作中のときだけ `true` になります（複数のギズモを出しているとき、どれが動いているかを区別できる）。ビュー用の立方体はこの 2 つに含まれません。`IsUsingViewManipulate()` で別に調べます。カメラ操作との競合を避けるなら `IsUsingAny()` と `IsUsingViewManipulate()` の両方を見ます。
 
 ### IsUsingViewManipulate と IsViewManipulateHovered {#isusingviewmanipulate}
 
@@ -537,9 +537,9 @@ void SetPlaneLimit(float value);              // この値より薄くなった�
 void SetAxisMask(bool x, bool y, bool z);     // true の軸を、常に隠す
 ```
 
-視点によってはある軸が画面の奥行き方向にほぼ重なり矢印が点のようになります。そのとき操作するとわずかなマウスの動きで、大きく動いてしまうので ImGuizmo は、短くなりすぎた軸や薄くなりすぎた平面を自動で隠します。その閾値が `SetAxisLimit`（ソースの初期値 0.0025）と `SetPlaneLimit`（初期値 0.02）です。値の単位は、ヘッダーに書かれていません。
+視点によってはある軸が画面の奥行き方向にほぼ重なり矢印が点のようになります。そのとき操作するとわずかなマウスの動きで、大きく動いてしまうので ImGuizmo は、短くなりすぎた軸や薄くなりすぎた平面を自動で隠します。その閾値が `SetAxisLimit`（ソースの初期値 0.0025）と `SetPlaneLimit`（初期値 0.02）です。値の単位はヘッダーに書かれていません。
 
-`SetAxisMask` は閾値と無関係に軸を固定で隠します。2D のゲームで Z 軸を動かしたくないとき `SetAxisMask(false, false, true)` を `Manipulate` の前に呼びます。ソースでは、軸を 1 つだけ隠したとき、その軸に垂直な平面だけが残ります（Z を隠せば XY 平面だけ）。2D の操作に向いた表示になります。マスクは呼んだあとも残るので、元に戻すには `SetAxisMask(false, false, false)` を呼びます。
+`SetAxisMask` は閾値と無関係に軸を固定で隠します。2D のゲームで Z 軸を動かしたくないとき `SetAxisMask(false, false, true)` を `Manipulate` の前に呼びます。ソースでは軸を 1 つだけ隠したときその軸に垂直な平面だけが残ります（Z を隠せば XY 平面だけ）。2D の操作に向いた表示になります。マスクは呼んだあとも残るので、元に戻すには `SetAxisMask(false, false, false)` を呼びます。
 
 ### AllowAxisFlip と SetGizmoSizeClipSpace
 

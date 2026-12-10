@@ -383,11 +383,11 @@ int Edit(Delegate& delegate, const ImVec2& size, unsigned int id,
 
 必ず実装するのは `GetCurveCount`、`GetMin`、`GetMax`、`GetPointCount`、`GetCurveColor`、`GetPoints`、`EditPoint`、`AddPoint` の 8 つです。
 
-`GetMin` と `GetMax` が参照（`ImVec2&`）を返すのは `Edit` が、ズームやスクロールのたびにこの値を直接書き換えるためだと考えられます（ソースでは、`Edit` が `GetMin()` と `GetMax()` の参照を取り、ホイールのズームで `min.y` と `max.y` を書き換えています）。表示範囲を保持する変数をデリゲートのメンバーに持たせて、そのまま返します。
+`GetMin` と `GetMax` が参照（`ImVec2&`）を返すのは `Edit` が、ズームやスクロールのたびにこの値を直接書き換えるためだと考えられます（ソースでは、`Edit` が `GetMin()` と `GetMax()` の参照を取りホイールのズームで `min.y` と `max.y` を書き換えています）。表示範囲を保持する変数をデリゲートのメンバーに持たせて、そのまま返します。
 
 `CurveType` は点の間のつなぎ方です。`CurveNone` は線を描かず `CurveDiscrete` は階段状に `CurveLinear` は直線で、`CurveSmooth` はなめらかな補間で `CurveBezier` はベジェ曲線で、つなぎます。`GetCurveType` を上書きしなければ `CurveLinear` です。
 
-`EditPoint` の戻り値は点を動かしたあとのその点の新しい番号です。点が x 方向に動いて隣の点を追い越すと並びが変わるので、`Edit` は、返された番号で、選択を付け替えます（デリゲート側で、x の昇順に並べ直すのが定番です）。`AddPoint` はカーブ上の空いた所をダブルクリックしたときに新しい点を足します。
+`EditPoint` の戻り値は点を動かしたあとのその点の新しい番号です。点が x 方向に動いて隣の点を追い越すと並びが変わるので `Edit` は、返された番号で選択を付け替えます（デリゲート側で、x の昇順に並べ直すのが定番です）。`AddPoint` はカーブ上の空いた所をダブルクリックしたときに新しい点を足します。
 
 `Edit` の戻り値は `int` です。戻り値の意味はヘッダーに書かれていません。`selectedPoints` を渡すと選択中の点（`EditPoint`）の配列が、この引数へ書き込まれます。`id` は ImGui の ID スタックと同じ役割で、1 つの画面に複数のカーブ エディタを置くときに別々の値にします。
 
