@@ -38,7 +38,7 @@ ImGui にはフォントを何も読み込まなくても文字が出るよう�
 - `AddFontDefaultBitmap()` は ProggyClean を読み込みます。13 ピクセル前後で拡大しない使い方に向いています。
 - `AddFontDefault()` はサイズを見て自動で選びます。`style.FontSizeBase * style.FontScaleMain * style.FontScaleDpi` が 15 以上なら ProggyForever です。
 
-何も読み込まずに `NewFrame()` を呼ぶと ImGui は `AddFontDefault()` を自分で呼びます。実行ファイルを小さくしたいときは、`imconfig.h` で `IMGUI_DISABLE_DEFAULT_FONT` を定義すると埋め込みのフォントを外して約 26 KB 減らせます。そのときは必ず自分でフォントを読み込んでください。フォントが 1 つもない状態では描けずアサートで止まることがあります。マクロの扱いは [imconfig.h の設定マクロ](config.md)にまとめています。
+何も読み込まずに `NewFrame()` を呼ぶと ImGui は `AddFontDefault()` を自分で呼びます。実行ファイルを小さくしたいときは `imconfig.h` で `IMGUI_DISABLE_DEFAULT_FONT` を定義すると埋め込みのフォントを外して約 26 KB 減らせます。そのときは必ず自分でフォントを読み込んでください。フォントが 1 つもない状態では描けずアサートで止まることがあります。マクロの扱いは [imconfig.h の設定マクロ](config.md)にまとめています。
 
 <svg class="fig flow" viewBox="0 0 894 112" role="img" aria-label="文字を出すまでの流れ"><defs><marker id="fl30661" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker></defs><text x="14" y="22" class="fig-title">文字を出すまでの流れ</text><line x1="189" y1="64" x2="241" y2="64" stroke="currentColor" stroke-width="2" marker-end="url(#fl30661)"/><line x1="453" y1="64" x2="505" y2="64" stroke="currentColor" stroke-width="2" marker-end="url(#fl30661)"/><line x1="685" y1="64" x2="737" y2="64" stroke="currentColor" stroke-width="2" marker-end="url(#fl30661)"/><rect x="28" y="44" width="158" height="40" rx="9" fill="rgba(76,139,245,0.22)" stroke="#4c8bf5" stroke-width="2"/><text x="107.0" y="64" text-anchor="middle" dominant-baseline="central" style="font-weight:600">フォントファイル</text><rect x="244" y="44" width="206" height="40" rx="9" fill="rgba(46,160,67,0.22)" stroke="#2ea043" stroke-width="2"/><text x="347.0" y="64" text-anchor="middle" dominant-baseline="central" style="font-weight:600">アトラス（テクスチャ）</text><rect x="508" y="44" width="174" height="40" rx="9" fill="rgba(229,170,40,0.25)" stroke="#e5a828" stroke-width="2"/><text x="595.0" y="64" text-anchor="middle" dominant-baseline="central" style="font-weight:600">文字の絵を切り出す</text><rect x="740" y="44" width="126" height="40" rx="9" fill="rgba(229,72,77,0.20)" stroke="#e5484d" stroke-width="2"/><text x="803.0" y="64" text-anchor="middle" dominant-baseline="central" style="font-weight:600">四角形で描く</text></svg>
 
@@ -212,7 +212,7 @@ ImGui::Text(ICON_FA_TRASH " 削除");
 
 ### 色付きのグリフと絵文字
 
-絵文字のようなカラーのグリフは FreeType のレンダラー（`imgui_freetype`）と FreeType 2.10 以上、そして `FontLoaderFlags` に `ImGuiFreeTypeBuilderFlags_LoadColor` を立てると表示できます。0xFFFF より大きい文字コードを扱うには、`imconfig.h` で `IMGUI_USE_WCHAR32` を定義します。肌の色の修飾子など一部の種類のカラー フォントには対応していません。
+絵文字のようなカラーのグリフは FreeType のレンダラー（`imgui_freetype`）と FreeType 2.10 以上、そして `FontLoaderFlags` に `ImGuiFreeTypeLoaderFlags_LoadColor`（1.92.0 より前の名前は `ImGuiFreeTypeBuilderFlags_LoadColor` を立てると表示できます。0xFFFF より大きい文字コードを扱うには、`imconfig.h` で `IMGUI_USE_WCHAR32` を定義します。肌の色の修飾子など一部の種類のカラー フォントには対応していません。
 
 ### 自作のアイコン（カスタム矩形）
 
@@ -252,16 +252,58 @@ io.Fonts->AddFontFromMemoryCompressedTTF(
 
 ## FreeType で文字をきれいにする {#freetype}
 
-標準のレンダラーは `stb_truetype` です。小さな文字では線が細くてにじんで見えることがあります。公式の `misc/freetype/imgui_freetype.cpp` を組み込むと FreeType のオートヒンティングで小さな文字が読みやすくなります。
+標準のレンダラーは `stb_truetype` です。小さな文字では線が細くてにじんで見えることがあります。公式の `misc/freetype/imgui_freetype.cpp` を組み込むと FreeType が文字を描きます。FONTS.md は「FreeType のオートヒンティングは、特に小さな解像度で小さな文字の読みやすさを大きく改善する」と書いています。また stb_truetype で必要だった、オーバーサンプリング（`OversampleH`）が FreeType では不要で、たいてい結果も良いとも書いています。
+
+使い方は 2 つです。`imgui_freetype.cpp` をビルドに加えて `imconfig.h`（かビルドの設定）に `IMGUI_ENABLE_FREETYPE` を定義すると、自動で FreeType が既定のローダーになります。これは `io.Fonts->SetFontLoader(ImGuiFreeType::GetFontLoader())` を呼ぶのと同じ意味です（`imgui_freetype.h` の冒頭のコメント）。実行中に切り替えたいときはその関数を自分で呼びます。
 
 ```cpp
 // imconfig.h
 #define IMGUI_ENABLE_FREETYPE   // imgui_freetype.cpp を使う（FreeType ライブラリのリンクも必要）
 ```
 
+```cpp
+#include "misc/freetype/imgui_freetype.h"
+
+// 実行中にローダーを切り替える（`IMGUI_ENABLE_FREETYPE` を定義せずに、コードで選びたいとき）
+io.Fonts->SetFontLoader(ImGuiFreeType::GetFontLoader());     // FreeType にする
+```
+
 FreeType の入手と設定（vcpkg での入れ方、`imconfig.h` のマクロ）は [imconfig.h の設定マクロ](config.md)で説明しています。FONTS.md には「正しい sRGB ブレンドが品質に影響する」という注意があります。色が暗く見えたり明るく見えたりする場合は、レンダーターゲットの sRGB の扱いを見直してください。
 
-`ImFontConfig::FontLoaderFlags` に FreeType のフラグを渡せます。`ImGuiFreeTypeBuilderFlags_LoadColor` は色付きグリフを読み込みほかにもヒンティングの切り替えや太字・斜体のフォントがなくても擬似的な太字にする指定などがあります。
+### FreeType のフラグ（ImGuiFreeTypeLoaderFlags_） {#freetype-flags}
+
+FreeType 用のフラグは `imgui_freetype.h` の `ImGuiFreeTypeLoaderFlags_` です。1.92.0（2025 年 6 月）で、`ImGuiFreeTypeBuilderFlags_` から改名されました（古い名前は `IMGUI_DISABLE_OBSOLETE_FUNCTIONS` を定義しない限り使えます。FONTS.md の文章には旧名が残っています）。渡し方は 2 つあります。`ImFontAtlas::FontLoaderFlags` はアトラスの**全フォント共通**、`ImFontConfig::FontLoaderFlags` は**そのフォントだけ**です。値はどちらも 0 が既定で**ローダーの実装ごとに意味が決まる**値なので、stb_truetype に FreeType のフラグを渡しても何も起きません。
+
+```cpp
+ImFontConfig cfg;
+cfg.FontLoaderFlags |= ImGuiFreeTypeLoaderFlags_LightHinting;    // このフォントだけ、軽いヒンティングにする
+io.Fonts->AddFontFromFileTTF("C:/Windows/Fonts/meiryo.ttc", 0.0f, &cfg);
+```
+
+ヘッダーの説明ではヒンティングは見た目と文字の大きさの両方に強く影響します。既定ではヒンティングは有効で、**フォントが持つ元のヒンターが、オートヒンターより優先**されます。
+
+- `NoHinting`: ヒンティングを切ります。文字がぼやけますが stb_truetype の見た目に近づきます。
+- `NoAutoHint`: オートヒンターを使いません。
+- `ForceAutoHint`: フォント自身のヒンターよりオートヒンターを優先します。
+- `LightHinting`: 軽いヒンティングです。ヘッダーによると文字は少しぼやけますが、元の形に近く Microsoft のラスタライザーの見た目に近くなります。グリフを**縦方向（Y 軸）だけ**ピクセルの格子に合わせる方式で、ClearType や Adobe のレンダラーと同じ考え方です。横方向は合わせないので横書きの文字の間隔が保たれます。
+- `MonoHinting`: 強いヒンティングで、**白黒（モノクロ）の出力にだけ**使います。
+- `Monochrome`: アンチエイリアスを切ります。`MonoHinting` と組み合わせると最も良い結果になります（ヘッダーのコメント）。
+- `Bold`: 太字のフォントがなくても、FreeType の変換で**擬似的に太く**します。
+- `Oblique`: 斜体のフォントがなくても、文字を**斜めに傾けて**斜体の代わりにします。
+- `LoadColor`: 色付きの層でできたグリフ（カラー絵文字）を読み込みます。FreeType 2.10 以上が必要です。
+- `Bitmap`: フォントの中のビットマップのグリフを使います。`imgui_freetype.cpp` の実装ではこのフラグがないときビットマップのグリフは読み込まれません（`FT_LOAD_NO_BITMAP`）。
+
+`Bold` と `Oblique` は実際のフォントの太字や斜体ではなく、FreeType の変形を当てているだけです。字形の質は本物の太字や斜体のフォントより落ちます。
+
+### そのほかの関数 {#freetype-functions}
+
+- `ImGuiFreeType::SetAllocatorFunctions(alloc_func, free_func, user_data = nullptr)`: FreeType のメモリ確保を別のヒープに向けます。FreeType は大量にメモリを確保するので、ImGui の `IM_ALLOC` と `IM_FREE`（既定の確保先）とは別の領域に分けたいときに使います。
+- `ImGuiFreeType::DebugEditFontLoaderFlags(ImGuiFreeTypeLoaderFlags* p_flags)`: フラグをチェックボックスで編集する UI を出します。`ImFontAtlas::FontLoaderFlags`（共通）か `ImFontConfig::FontLoaderFlags`（1 つのフォント）を渡して、見た目を実際に見ながら決められます。変更があれば `true` を返します。
+- `ImGuiFreeType::GetFontLoader()`: ローダーを返します。上の `SetFontLoader` に渡します。ホットリロードなどで静的なデータが壊れる環境では、自分の `ImFontLoader` へ深いコピーを取って使うようヘッダーは書いています。
+
+### SVG フォント {#freetype-svg}
+
+OpenType の SVG フォント（絵文字など）は、別のライブラリを足すと使えます。`IMGUI_ENABLE_FREETYPE_PLUTOSVG`（plutosvg）か `IMGUI_ENABLE_FREETYPE_LUNASVG`（lunasvg）を定義します。どちらのライブラリも ImGui には同梱されていないので、自分で入れます（`imgui_freetype.h`）。
 
 ## 旧版（〜1.91）の書き方 {#legacy}
 
@@ -331,7 +373,8 @@ io.Fonts->AddFontFromFileTTF("font.ttf", 18.0f, nullptr, ranges.Data);
 
 - Dear ImGui `docs/FONTS.md`（https://github.com/ocornut/imgui/blob/master/docs/FONTS.md）。このページの骨格はこれです。全体を読みました。
 - Dear ImGui `imgui.h`（`ImFontConfig`、`ImFontAtlas`、`ImFont`、`ImGuiStyle` の節）。メンバーと既定値はここのコメントによります。版は 1.93.2 WIP でした。
-- 読んでいないもの: `misc/freetype/imgui_freetype.h` の全フラグの一覧、`ImFontLoader` の自作の手順、`docs/CHANGELOG.txt` の 1.92 の節。「FreeType のフラグ」は FONTS.md の記述の範囲でしか書いていません。
+- `misc/freetype/imgui_freetype.h` の全文と `imgui_freetype.cpp` のフラグを FreeType の読み込みに変換する部分を読みました。
+- 読んでいないもの: `ImFontLoader` の自作の手順、`docs/CHANGELOG.txt` の 1.92 の節、`misc/freetype/README.md`。
 - このページのコードは**コンパイルして確かめていません**。1.92 以降の API（サイズ引数の省略、`PushFont(nullptr, size)`）は `imgui.h` の宣言と FONTS.md に従っています。
 
 ## よくあるミス
