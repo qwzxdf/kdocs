@@ -40,7 +40,9 @@ while (running) {
 前のフレームから何秒経ったか（デルタタイム、dt）を測って動きに掛けます。
 
 ```cpp
+#include <chrono>
 #include <print>
+#include <thread>
 
 struct Player {
   float x = 0.0f;
@@ -48,28 +50,32 @@ struct Player {
 };
 
 int main() {
+  using Clock = std::chrono::steady_clock;
+  using namespace std::chrono_literals;
+
   Player player;
+  const auto start = Clock::now();
+  auto previous = start;
 
-  // 実際には毎フレーム now() で測るが、ここでは 30FPS と 60FPS を再現する
-  for (float dt : {1.0f / 30.0f, 1.0f / 30.0f}) {
-    player.x += player.speed * dt;
-  }
-  float at30fps = player.x;
+  // 0.5 秒だけ回す。1 フレームの重さは sleep_for で仮に作る（実際のゲームでは描画などの処理）
+  while (Clock::now() - start < 500ms) {
+    std::this_thread::sleep_for(2ms);
 
-  player.x = 0.0f;
-  for (int i = 0; i < 4; ++i) {
-    player.x += player.speed * (1.0f / 60.0f);
+    const auto now = Clock::now();
+    const float dt = std::chrono::duration<float>(now - previous).count();  // 前のフレームからの秒数
+    previous = now;
+
+    player.x += player.speed * dt;  // 速さ × 経過時間
   }
-  std::println("30FPS で 2 フレーム: {:.2f} / 60FPS で 4 フレーム: {:.2f}", at30fps,
-               player.x);
+  std::println("0.5 秒で進んだ距離: {:.0f}", player.x);
 }
 ```
 
 ```text title="実行結果"
-30FPS で 2 フレーム: 6.67 / 60FPS で 4 フレーム: 6.67
+0.5 秒で進んだ距離: 50
 ```
 
-フレームレートが違っても同じ時間（1/15 秒）で同じ距離だけ進みます。
+1 フレームが 2 ミリ秒でも 16 ミリ秒でも、**進む距離は「速さ × 経過時間」の合計**になります。`sleep_for` の長さは環境で変わりますが、結果は変わりません。
 
 <svg class="fig flow" viewBox="0 0 412 172" role="img" aria-label="ゲームループ：1 フレームの流れ"><defs><marker id="fl61423" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker></defs><text x="14" y="22" class="fig-title">ゲームループ：1 フレームの流れ</text><line x1="107.0" y1="124.0" x2="165.0" y2="124.0" stroke="currentColor" stroke-width="2" marker-end="url(#fl61423)"/><line x1="247.0" y1="124.0" x2="305.0" y2="124.0" stroke="currentColor" stroke-width="2" marker-end="url(#fl61423)"/><path d="M346.0,102.0 Q206.0,50.0 66.0,102.0" fill="none" stroke="currentColor" stroke-width="2" marker-end="url(#fl61423)"/><text x="206.0" y="64.0" text-anchor="middle" style="font-size:12px">次のフレーム</text><rect x="28.0" y="104.0" width="76" height="40" rx="9" fill="rgba(76,139,245,0.22)" stroke="#4c8bf5" stroke-width="2"/><text x="66.0" y="124.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">入力</text><rect x="168.0" y="104.0" width="76" height="40" rx="9" fill="rgba(76,139,245,0.22)" stroke="#4c8bf5" stroke-width="2"/><text x="206.0" y="124.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">更新</text><rect x="308.0" y="104.0" width="76" height="40" rx="9" fill="rgba(76,139,245,0.22)" stroke="#4c8bf5" stroke-width="2"/><text x="346.0" y="124.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">描画</text></svg>
 
@@ -83,36 +89,174 @@ int main() {
 
 ### 固定タイムステップ
 
-**ゲームの状態はいつも決まった時間（例: 1/60 秒）ずつ進める**方法です。実際に経過した時間を「貯金」しておき 1/60 秒ぶん貯まるたびに Update を 1 回呼びます。
+可変タイムステップは、dt が毎回違うことが問題の元でした。そこで逆に、**Update に渡す時間をいつも同じ値（例: 1/60 秒）に固定**します。物理や当たり判定の計算が、PC の速さや処理落ちに左右されなくなります。
+
+ただ、「毎回 1/60 秒ずつ進める」と決めても、Update を**いつ・何回**呼ぶかは決まっていません。ここでは、いちばん素朴な書き方から始めて、時計（`Now`）を使う形まで順に直していきます。
+
+#### フレームを数える（Frame++）
+
+最初に思いつくのは、「1 フレームにつき Update を 1 回呼ぶ。1 回で 1/60 秒進む」と決める書き方です。
 
 ```cpp
+constexpr double kDt = 1.0 / 60.0;  // 1 回の Update で進む時間（秒）
+int frame = 0;                      // 数えたフレーム。ゲームの中の時間は frame * kDt
+
+while (IsRunning()) {
+  ProcessInput();
+  Update(kDt);  // 1 フレームにつき必ず 1 回、必ず kDt ぶん進める
+  ++frame;
+  Render();
+}
+```
+
+時計を使わないので、同じ入力を与えれば毎回まったく同じ結果になります。リプレイやオンライン同期には都合がよい形です。
+
+ただし、「1 フレーム = 1/60 秒」が成り立つのは、**画面の更新（VSync）がちょうど 60Hz で、1 フレームの処理がそれより軽いとき**だけです。外れると、次のようになります。
+
+- 144Hz のモニターで VSync を待つと、1 秒に 144 回 Update が呼ばれて、ゲームが 2.4 倍速になる
+- 処理が重くて 1 フレームが 1/30 秒かかると、ゲームが半分の速さ（スローモーション）になる
+- VSync を切ると、PC が回せるだけ回す
+
+最後の例を、実際に確かめてみます。待ちを入れずに 1 秒間ループを回して、Update が何回呼ばれたかを数えます。
+
+```cpp
+#include <chrono>
 #include <print>
-#include <vector>
 
 int main() {
-  constexpr double kFixedDt = 1.0 / 60.0;
-  double accumulator = 0.0;
+  using Clock = std::chrono::steady_clock;
+  using namespace std::chrono_literals;
+
+  const auto start = Clock::now();
+  long long updates = 0;
+
+  // 1 秒だけ回す。待ちは入れない（VSync を切った状態）
+  while (Clock::now() - start < 1s) {
+    ++updates;  // Update(kDt) を呼んだことにする
+  }
+  std::println("1 秒間の Update: {} 回", updates);
+}
+```
+
+```text title="実行結果（環境で変わる）"
+1 秒間の Update: 28341907 回
+```
+
+本当は 1 秒で 60 回のはずが、桁違いの回数になります。回数は PC の速さで変わるので、数字そのものに意味はありません。**「現実の 1 秒」と「ゲームの中の 1 秒」が結び付いていない**ことが問題です。
+
+#### Now で、あるべき回数を求める
+
+結び付けるには、時計を見るしかありません。ゲームを始めてから**実際に何秒経ったか**を `Now` で測れば、「その時点までに Update が何回済んでいるべきか」が計算できます。足りない分だけ Update を呼べば、フレームを数える書き方（`++frame`）はそのままで、進む速さだけが時計に合います。
+
+```cpp
+using Clock = std::chrono::steady_clock;
+constexpr double kDt = 1.0 / 60.0;
+
+const auto start = Clock::now();  // ゲームを始めた時刻
+int frame = 0;                    // 済ませた Update の回数
+
+while (IsRunning()) {
+  ProcessInput();
+
+  // 始めてから実際に経った秒数
+  const double elapsed = std::chrono::duration<double>(Clock::now() - start).count();
+  // その時点で済んでいるべき Update の回数（切り捨て）
+  const int due = static_cast<int>(elapsed / kDt);
+
+  while (frame < due) {  // 足りない分だけ、固定の kDt で進める
+    Update(kDt);
+    ++frame;
+  }
+  Render();
+}
+```
+
+`due` が現実の時計で決まるので、フレームの重さによって Update の回数が変わります。軽いフレームでは `frame` が `due` に追いついているので 0 回。重いフレームのあとでは `due` が 2 以上増えているので、**遅れた分をまとめて取り戻します**。どちらでも、ゲームの時間は現実の時間と同じ速さで進みます。
+
+先ほどと同じく、待ちなしで 1 秒間回して確かめます。
+
+```cpp
+#include <chrono>
+#include <print>
+
+int main() {
+  using Clock = std::chrono::steady_clock;
+  constexpr double kDt = 1.0 / 60.0;
+
+  const auto start = Clock::now();
+  int frame = 0;
+  long long renders = 0;
+
+  while (true) {
+    const double elapsed = std::chrono::duration<double>(Clock::now() - start).count();
+    const int due = static_cast<int>(elapsed / kDt);  // 済んでいるべき回数
+
+    while (frame < due) {
+      ++frame;  // Update(kDt) を呼んだことにする
+    }
+    ++renders;  // Render() を呼んだことにする
+
+    if (elapsed >= 1.0) break;  // 1 秒たったら終わる（取り戻したあとで判定する）
+  }
+  std::println("描画 {} 回 / Update {} 回", renders, frame);
+}
+```
+
+```text title="実行結果（描画の回数は環境で変わる）"
+描画 27975286 回 / Update 60 回
+```
+
+描画は PC が回せるだけ回りますが、Update はきっちり 60 回です。**描画の速さと、ゲームの進む速さが切り離せました。**
+
+#### 差分を貯める（アキュムレータ）
+
+この書き方は、ゲーム開始からの合計時間で回数を決めるので、次の弱点があります。
+
+- デバッガで止めたり、ウィンドウをドラッグして固まったりすると、再開した瞬間に `due` が一気に跳ね上がる。数秒ぶんの Update を一度に実行して、さらに重くなる
+- ポーズやスロー再生で、「ゲームの時間だけ止める」ことができない
+- 合計時間が長くなると、`double` の誤差が `elapsed` に溜まる
+
+そこで、**始めからの合計ではなく、前のフレームからの差分を見る**形に変えます。差分を「貯金」箱（アキュムレータ）に入れて、1 回ぶん（1/60 秒）貯まるたびに Update を 1 回呼び、貯金から引きます。
+
+```cpp
+#include <chrono>
+#include <print>
+
+int main() {
+  using Clock = std::chrono::steady_clock;
+  using namespace std::chrono_literals;
+
+  // 1 回の Update で進む時間。ナノ秒の整数で持つ（1/60 秒 ≒ 16,666,666 ナノ秒。端数は切り捨て）
+  constexpr Clock::duration kStep = 1'000'000'000ns / 60;
+
+  Clock::duration accumulator = 0ns;  // 貯金（まだ Update に使っていない時間）
+  Clock::duration total = 0ns;        // 動かした合計時間
   int updates = 0;
 
-  // 実際のフレーム時間（重いフレームや軽いフレームが混ざっている）
-  std::vector<double> frame_times = {0.016, 0.050, 0.008, 0.016};
+  auto previous = Clock::now();
+  while (total < 1s) {
+    const auto now = Clock::now();
+    const Clock::duration frame_time = now - previous;  // 前のフレームから経った時間
+    previous = now;
 
-  for (double frame_time : frame_times) {
-    accumulator += frame_time;
-    while (accumulator >= kFixedDt) {  // 貯まった分だけ固定の dt で進める
-      ++updates;                       // Update(kFixedDt) を呼ぶ
-      accumulator -= kFixedDt;
+    total += frame_time;
+    accumulator += frame_time;      // 経った時間を貯める
+    while (accumulator >= kStep) {  // 1 回ぶん貯まっている間は
+      ++updates;                    // Update(kStep) を呼んだことにする
+      accumulator -= kStep;         // 使ったぶんを引く（端数は次のフレームに持ち越す）
     }
   }
-  std::println("合計 {:.3f} 秒で Update は {} 回", 0.090, updates);
+  std::println("Update {} 回", updates);
 }
 ```
 
 ```text title="実行結果"
-合計 0.090 秒で Update は 5 回
+Update 60 回
 ```
 
-重いフレーム（0.050 秒）のあとは Update が複数回呼ばれ軽いフレームでは 0 回のこともあります。**ゲームの中の時間はいつも 1/60 秒単位で正確に進みます**。
+時間を `double` の秒ではなく、`std::chrono` のナノ秒（整数）で持っているのは、足し引きで誤差が出ないようにするためです。`accumulator` の端数（1/60 秒に満たない時間）は捨てずに次のフレームへ持ち越すので、**長く動かしても Update の回数がずれません。**
+
+差分の方式なら、ポーズ中は `accumulator` に足さなければ時間が止まります。次の節の本番の形のように、`frame_time` に上限を付ければ、デバッガで止めたあとに一気に走り出すこともありません。
 
 ### 本番に近い形
 
