@@ -37,17 +37,29 @@ tags:
 | [安定 ABI](stable-abi.md) | abi3・abi3t |
 | [変更・アップグレード・非推奨](changes-deprecations.md) | v3 の変更・移行・旧 API の置き換え |
 
-## 導入（Visual Studio） {#setup}
+## 導入 {#setup}
 
-vcpkg で入れます。
+=== "Visual Studio"
 
-```json
-{
-  "dependencies": ["pybind11"]
-}
-```
+    pybind11 はヘッダーのみのライブラリです。GitHub のリポジトリを取得して（サブモジュールにする方法は[ビルドと導入](build.md#installing)）、その `include` フォルダーを追加のインクルード ディレクトリに加えます。
 
-Python の開発用ファイル（ヘッダーと `.lib`）も必要です。Python のインストーラーで開発用のファイルとデバッグ用のバイナリーを含めておくか vcpkg の `python3` を使います。インクルードとライブラリのパスはプロジェクトの設定に追加します。そのほかの方法は[ビルドと導入](build.md)で扱います。
+    Python の開発用ファイル（ヘッダーと `.lib`）も必要です。Python のインストーラーで開発用のファイルとデバッグ用のバイナリーを含めておきます。そのインクルードとライブラリのパスも、プロジェクトの設定に追加します。
+
+=== "vcpkg"
+
+    ```json
+    {
+      "dependencies": ["pybind11"]
+    }
+    ```
+
+    Python の開発用ファイル（ヘッダーと `.lib`）は、vcpkg の `python3` で入れることもできます。インクルードとライブラリのパスはプロジェクトの設定に追加します。
+
+=== "CMake"
+
+    `find_package(pybind11 CONFIG REQUIRED)` と `pybind11_add_module` を使います。書き方は[ビルドと導入](build.md#cmake)で扱います。
+
+そのほかの方法（PyPI・conda-forge・Homebrew など）も[ビルドと導入](build.md)で扱います。
 
 ## 最小の例 {#minimal}
 
