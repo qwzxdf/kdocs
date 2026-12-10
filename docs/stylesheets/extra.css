@@ -1,3 +1,28 @@
+/* ホームの目次カード: 小さめにして、1 画面に多く並べる */
+.md-typeset .grid.cards > ul {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: 0.4rem;
+  margin: 0.5em 0;
+}
+
+.md-typeset .grid.cards > ul > li {
+  padding: 0.4rem 0.6rem;
+  line-height: 1.35;
+}
+
+.md-typeset .grid.cards > ul > li > p {
+  margin: 0;
+  font-size: 0.68rem;
+}
+
+.md-typeset .grid.cards > ul > li > p:first-child {
+  font-size: 0.78rem;
+}
+
+.md-typeset .grid.cards > ul > li > p:first-child + p {
+  margin-top: 0.15rem;
+}
+
 /* 画面の外にある重い要素は、見えるまで描画しない（長いページの最初の表示が速くなる） */
 .md-typeset > div.highlight,
 .md-typeset > table,

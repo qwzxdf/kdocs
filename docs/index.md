@@ -19,10 +19,6 @@ C++ の入門書や cppreference のようなリファレンスは、「何が�
 
 <div class="grid cards" markdown>
 
-- [**このサイトの読み方**](how-to-read.md)
-
-    表記や、重要度のバッジの見方
-
 - [**学習ロードマップ**](roadmap.md)
 
     何から読むか、順番の案
