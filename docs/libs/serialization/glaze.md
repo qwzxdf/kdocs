@@ -28,13 +28,17 @@ tags:
     - 既定では JSON にあって C++ に無いキーはエラーになる（`error_on_unknown_keys`）。
     - 入力は末尾が `'\0'` の `std::string` が一番速い。
 
-## 導入
+## 導入 {#install}
 
-### Visual Studio で導入する（最初に読む）
+=== "Visual Studio"
 
-Visual Studio を使っているならここから読みます。ライブラリを入れる基本の手順は [Visual Studio：外部ライブラリの入れ方](../../vs/libraries.md) にまとめています。ここでは Glaze だけの部分を書きます。
+    1. [リリースページ](https://github.com/stephenberry/glaze/releases) から zip を取り中の `include/glaze/` フォルダーを `third_party/glaze/` に置く（`third_party/glaze/glaze/glaze.hpp` の形になる）
+    2. プロジェクトのプロパティを開き（[画面つきの手順](../../vs/include-dirs.md#additional)）、構成を すべての構成、プラットフォームを x64 にする
+    3. C/C++ → 全般 → 追加のインクルード ディレクトリ に、`$(SolutionDir)third_party\glaze` を追加する
+    4. C++ 言語標準を C++23 以降にして、追加のオプションに `/Zc:preprocessor` を足す
+    5. `#include <glaze/glaze.hpp>` と書いてビルドする
 
-Glaze は**ヘッダーだけのライブラリ**です。`.cpp` をビルドに足す必要も `.lib` をリンクする必要もありません。要件は C++23 です。公式の説明では MSVC は Visual Studio 2026（MSVC Build Tools 14.50 以降）で試験していて、Clang は 19 以降、GCC は 13 以降です。古い Visual Studio では動かない可能性があります。
+    ライブラリを入れる基本の手順は [Visual Studio：外部ライブラリの入れ方](../../vs/libraries.md) にまとめています。
 
 === "vcpkg"
 
@@ -50,40 +54,38 @@ Glaze は**ヘッダーだけのライブラリ**です。`.cpp` をビルドに
     4. C/C++ → コマンド ライン の「追加のオプション」に `/Zc:preprocessor` を足す
     5. `#include <glaze/glaze.hpp>` と書けば使える
 
-=== "ファイルを置く"
+=== "CMake"
 
-    1. [リリースページ](https://github.com/stephenberry/glaze/releases) から zip を取り中の `include/glaze/` フォルダーを `third_party/glaze/` に置く（`third_party/glaze/glaze/glaze.hpp` の形になる）
-    2. プロジェクトのプロパティを開き（[画面つきの手順](../../vs/include-dirs.md#additional)）、構成を すべての構成、プラットフォームを x64 にする
-    3. C/C++ → 全般 → 追加のインクルード ディレクトリ に、`$(SolutionDir)third_party\glaze` を追加する
-    4. C++ 言語標準を C++23 以降にして、追加のオプションに `/Zc:preprocessor` を足す
-    5. `#include <glaze/glaze.hpp>` と書いてビルドする
+    CMake なら FetchContent が公式の推奨です。本番では `GIT_TAG` にリリースのタグを固定します。
+
+    ```cmake
+    include(FetchContent)
+
+    FetchContent_Declare(
+      glaze
+      GIT_REPOSITORY https://github.com/stephenberry/glaze.git
+      GIT_TAG v9.1.0   # 公式は main も使うが、固定した版を勧める。最新版は Releases で確認する
+      GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(glaze)
+
+    target_link_libraries(my_game PRIVATE glaze::glaze)
+    if(MSVC)
+      target_compile_options(my_game PRIVATE /Zc:preprocessor)  # MSVC では必須
+    endif()
+    ```
+
+=== "Conan"
+
+    依存に `glaze/[>=5.0.0]` のように書き、CMake では `find_package(glaze REQUIRED)` で見つけます。
+
+ほかに、build2（`depends: libglaze ^5.0.0`）、Arch Linux の `pacman -S glaze`、手動でのコピー（`include/` をインクルード パスに足す）でも使えます。公式は新規プロジェクトの雛形として [glaze_example](https://github.com/stephenberry/glaze_example) も案内しています。
+
+Glaze は**ヘッダーだけのライブラリ**です。`.cpp` をビルドに足す必要も `.lib` をリンクする必要もありません。要件は C++23 です。公式の説明では MSVC は Visual Studio 2026（MSVC Build Tools 14.50 以降）で試験していて、Clang は 19 以降、GCC は 13 以降です。古い Visual Studio では動かない可能性があります。
 
 !!! warning "/Zc:preprocessor を忘れない"
     公式は MSVC では標準に準拠したプリプロセッサーが必要だと書いています。フラグは `/Zc:preprocessor` です。付けないと Glaze のヘッダーの中のマクロがコンパイルエラーになります。Visual Studio ではプロジェクトのプロパティ → C/C++ → プリプロセッサ →「準拠したプリプロセッサを使用する」を「はい」にしても同じです。
 
 vcpkg でどの版が入るかは vcpkg のポートの更新に依存します。この文書は公式リポジトリの最新版（v9.1.0 のドキュメント）を読んで書いていて、vcpkg で入る版とは違うことがあります。違う版のときは機能の一部が無い可能性があります。
-
-### そのほかの方法（CMake など）
-
-CMake なら FetchContent が公式の推奨です。本番では `GIT_TAG` にリリースのタグを固定します。
-
-```cmake
-include(FetchContent)
-
-FetchContent_Declare(
-  glaze
-  GIT_REPOSITORY https://github.com/stephenberry/glaze.git
-  GIT_TAG v9.1.0   # 公式は main も使うが、固定した版を勧める。最新版は Releases で確認する
-  GIT_SHALLOW TRUE)
-FetchContent_MakeAvailable(glaze)
-
-target_link_libraries(my_game PRIVATE glaze::glaze)
-if(MSVC)
-  target_compile_options(my_game PRIVATE /Zc:preprocessor)  # MSVC では必須
-endif()
-```
-
-Conan（`glaze/[>=5.0.0]` のように依存を書き `find_package(glaze REQUIRED)`）、build2（`depends: libglaze ^5.0.0`）、Arch Linux の `pacman -S glaze`、手動でのコピー（`include/` をインクルード パスに足す）でも使えます。公式は新規プロジェクトの雛形として [glaze_example](https://github.com/stephenberry/glaze_example) も案内しています。
 
 CMake にはビルドの性質を変えるスイッチがあります。`FetchContent_MakeAvailable` の前に設定します。
 
