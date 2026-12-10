@@ -24,7 +24,7 @@ ImGui で画面を作っていると、ボタンを押しても反応しない�
     - [ゲームでのデバッグ画面](debug-ui.md)（ゲーム側の調整画面）
 
 !!! note "このページの資料"
-    GitHub の wiki「Debug Tools」「Error Handling」、`docs/FAQ.md` の ID Stack の節、`imgui.h`・`imgui.cpp` の `ShowMetricsWindow` と `ShowDebugLogWindow` と `ShowIDStackToolWindow` の実装（いずれも `docking` ブランチ、版の表記 `1.93.2 WIP`）を読みました。Metrics ウィンドウの各項目の中身は、画面を実際に見ていないのでソースのラベルと説明文から書いています。コードはコンパイルして確かめていません。
+    GitHub の wiki「Debug Tools」「Error Handling」、`docs/FAQ.md` の ID Stack の節、`imgui.h`・`imgui.cpp` の `ShowMetricsWindow` と `ShowDebugLogWindow` と `ShowIDStackToolWindow` の実装（いずれも `docking` ブランチ、版の表記 `1.93.2 WIP`）を読みました。Metrics ウィンドウの各項目は、`ShowMetricsWindow` の実装（`imgui.cpp` の 22856 行付近から 23500 行付近まで）を上から全部読んで書いています。画面は実際には見ていません。コードはコンパイルして確かめていません。
 
 ## 開き方
 
@@ -60,23 +60,84 @@ if (show_idstack) ImGui::ShowIDStackToolWindow(&show_idstack);
 
 `ShowMetricsWindow()` は ImGui の内部状態を一覧する窓です。名前は紛らわしいのですがパフォーマンスの計測窓ではなく、ライブラリ全体のデバッガーです。公式の Glossary もこの名前を「紛らわしい」と書いています。
 
-先頭には基本の情報が並びます。ImGui の版、1 フレームあたりの平均時間と FPS、描画した頂点数・インデックス数・三角形数、表示しているウィンドウ数、メモリの割り当て数です。頂点数とインデックス数は `io.MetricsRenderVertices` と `io.MetricsRenderIndices` の値で、自分のコードからも読めます。ImGui の描画が重いのかどうかを最初に見る場所です。
+先頭には基本の情報が並びます。ImGui の版（`IMGUI_VERSION` と `IMGUI_VERSION_NUM`）、コンテキスト名（設定していれば）、1 フレームの平均時間と FPS（`1000 / io.Framerate` ミリ秒）、描画した頂点数・インデックス数・三角形数（インデックス数を 3 で割った値）、表示しているウィンドウ数、現在のメモリ確保の数（確保の総数から解放の総数を引いた値）です。頂点数とインデックス数は `io.MetricsRenderVertices` と `io.MetricsRenderIndices` の値で、自分のコードからも読めます。ImGui の描画が重いのかどうかを最初に見る場所です。
 
-その下にツリー状の節が続きます。ソースのラベルから次の節があることが分かります。
+その下にツリー状の節が続きます。`imgui.cpp` の `ShowMetricsWindow` を上から順に読んで書き出します。
 
-- Tools: 後述の Item Picker、Debug Log、ID Stack Tool の開閉と矩形の可視化
-- Windows: ウィンドウの一覧。ウィンドウを選ぶと位置・大きさ・スクロール・フラグ・ドッキング状態などの詳細を見られる
-- DrawLists: 描画リストの一覧。`ImDrawCmd` を選ぶとそのコマンドが描くメッシュが画面に重ねて表示される
-- Viewports: ビューポートの一覧とモニターの一覧、ウィンドウの最小地図、前後関係（Z 順）の推定
-- Popups: 開いているポップアップのスタック
-- Tab Bars、Tables: タブバーとテーブルの一覧と内部状態
-- InputText、TypingSelect、MultiSelect: 入力ボックスの内部状態、文字入力による選択、複数選択の状態
-- Docking: ドックノードの木と各ノードの詳細
-- Settings: `imgui.ini` に書く内容の読み込んだ設定とバイト数。展開前のテキストの全文も見られる
-- Memory allocations: 割り当ての記録
-- Inputs: 入力の状態。マウスやキー、ゲームパッドの現在の値
+### Tools {#metrics-tools}
 
-`Tools` の中には次の切り替えがあります。「Show windows begin order」はウィンドウを `Begin` された順に番号づけして表示します。「Show windows rectangles」は、選んでいるウィンドウの矩形（`OuterRect`、`InnerRect`、`WorkRect`、`Content`、`ContentRegionRect` など）を画面に枠として描きます。余白が思ったより広いクリップされて切れる、といったレイアウトの疑問はここで見ると、一目で分かります。「Show tables rectangles」は、テーブルの `OuterRect`、`InnerRect`、列ごとの矩形などを描きます。「Show ImDrawCmd mesh when hovering」と「bounding boxes」は、DrawLists の節でコマンドにカーソルを重ねたときそのメッシュと外接矩形を画面に重ねます。「UTF-8 Encoding viewer」は、あとの節の文字コードの確認です。
+3 つの小見出しに分かれています。
+
+**Debug breaks** には、Item Picker のチェックボックスと `io.ConfigDebugIsDebuggerPresent` のチェックボックスがあります。Item Picker をオンにすると、画面の部品をクリックするだけで、その部品を作った `ImGui::` の呼び出しの場所でデバッガーが止まります（後の節）。「Debug Break のボタンを他の節に出す」チェックボックスは、他の節の項目の横に `**DebugBreak**` ボタンを出します。デバッガーを付けずに押すとクラッシュするおそれがあると、画面のヘルプに書かれています。
+
+**Visualize** は画面に重ねて見るための切り替えです。
+
+- Show Debug Log、Show ID Stack Tool: それぞれ別ウィンドウを開きます。自分のコードから `ShowDebugLogWindow()` と `ShowIDStackToolWindow()` を呼んでも開けます。
+- Show windows begin order: ウィンドウの左上に、`Begin` された順の番号を四角で重ねます（子ウィンドウは除く）。
+- Show windows rectangles: 右のコンボボックスで選んだ種類の矩形を、全部のウィンドウに赤紫の枠で描きます。選べる種類は `OuterRect`・`OuterRectClipped`・`InnerRect`・`InnerClipRect`・`WorkRect`・`Content`・`ContentIdeal`・`ContentRegionRect` の 8 つです。いまナビゲーションの対象になっているウィンドウは、8 種類すべての座標と大きさが、数字の一覧として出ます。余白が思ったより広いクリップされて切れる、といったレイアウトの疑問はここで見ると一目で分かります。
+- Show tables rectangles: テーブルの矩形を同じように描きます。種類は `OuterRect`・`InnerRect`・`WorkRect`・`HostClipRect`・`InnerClipRect`・`BackgroundClipRect`・`ColumnsRect`・`ColumnsWorkRect`・`ColumnsClipRect`・`ColumnsContentHeadersUsed`・`ColumnsContentHeadersIdeal`・`ColumnsContentFrozen`・`ColumnsContentUnfrozen` の 13 個です。ウィンドウの一覧の行にカーソルを重ねると、その矩形が黄色い太い枠で強調されます。列ごとの矩形ではマウスの下にある列が太く黄色で出ます。
+- Show groups rectangles: `BeginGroup` と `EndGroup` で作ったグループの矩形を描きます。
+
+**Validate** はコードの間違いを見つける道具です。「Debug Begin/BeginChild return value」は `io.ConfigDebugBeginReturnValueLoop` で、一部の `Begin` と `BeginChild` が `false` を返すようにして、ウィンドウの深さを順に回します。ウィンドウがちらつくので `false` のときの `End` を忘れていないかを調べられます。「UTF-8 Encoding viewer」は文字コードの確認（あとの節の `DebugTextEncoding`）です。
+
+### Windows {#metrics-windows}
+
+`Windows (数)` の節です。中は 3 つに分かれます。「By display order」は画面の重なり順、「By focus order (root windows)」はフォーカスされた順（ルートのウィンドウだけ）、「By submission order (begin stack)」は `Begin` された順の入れ子です。ただし、この最後の入れ子は親子の関係を表すものではありません（ソースのコメント）。ウィンドウを選ぶと位置・大きさ・スクロール・フラグ・ドッキングの状態などの詳細が見られ、ウィンドウの上へカーソルを重ねると、そのウィンドウが画面の上で強調されます。
+
+### DrawLists {#metrics-drawlists}
+
+`DrawLists (数)` の節です。「Show ImDrawCmd mesh when hovering」と「Show ImDrawCmd bounding boxes when hovering」の 2 つのチェックボックスがあり、描画リストの中の `ImDrawCmd` にカーソルを重ねたときその命令が描くメッシュと外接矩形を、画面に重ねます。下にはビューポートごとに「Active DrawLists in Viewport」として、描画リストの一覧が並びます。描画リストの意味は [ImDrawList と ImDrawData](drawlist.md) にあります。見た目がおかしい部品の頂点数を調べたり「この矩形はどのコマンドか」を探すのに使います。
+
+### Viewports {#metrics-viewports}
+
+`Viewports (数)` の節です。マルチビューポートを使っていなくても、メインのビューポートが 1 つ出ます。
+
+- Monitors: OS から渡されたモニターの一覧とフォールバック（モニター情報がないときに使う仮のモニター）。ImGui はモニターの情報を「モニターごとの DPI を調べる」ことと「ポップアップとツールチップがモニターをまたがないように置く」ことに使います。項目にカーソルを重ねるとそのモニターが画面で強調されます。
+- Windows Minimap: ビューポートの配置の縮小図。
+- MouseViewport: マウスの下にあるビューポートの ID（ユーザーが渡した値と、最後にホバーされたもの）。
+- Inferred Z order (front-to-back): ビューポートの前後関係の推定。最後にフォーカスされた順で並べます。
+- ビューポートごとの詳細（ID・位置・大きさ・フラグ・描画データなど）。
+
+### Fonts と Textures {#metrics-fonts}
+
+`Fonts (数), Textures (数)` の節です。フォントのアトラスの内容を見られます（`ShowFontAtlas` が描きます）。この関数の中身は読んでいないので、項目の細かい名前は書きません。文字が出ないテクスチャが大きすぎるといったときに開く節です。
+
+### Popups・Tab Bars・Tables {#metrics-widgets}
+
+`Popups (数)` は開いているポップアップのスタックをポップアップの ID・ウィンドウ名・親ウィンドウと一緒に、そのまま一覧にします（ツリー操作がポップアップを閉じてしまうため、すべて展開した形で出ます）。`Tab Bars (数)` はタブバー、`Tables (数)` はテーブルの一覧で選ぶと内部状態が見られます。
+
+### InputText・TypingSelect・MultiSelect {#metrics-input-state}
+
+`InputText` はいま編集中の入力欄の内部状態（カーソル、選択、undo の履歴など）です。`TypingSelect` はリストで文字をタイプして項目を選ぶ機能（`ImGuiTypingSelectFlags`）の検索中の文字列です。`MultiSelect` は `BeginMultiSelect` の複数選択の状態とボックス選択（`BoxSelect`）の開始・実行中の状態です。
+
+### Docking {#metrics-docking}
+
+ドッキングが有効なビルドでだけ出ます。
+
+- List root nodes: ルートのノードだけを一覧にするかどうか（既定はオン）。
+- Ctrl shows window dock info: オンにして Ctrl を押すと、マウスの下のドック ノードの ID とそのノードの `WindowClass` の ID、中央ノードかどうかなどが画面に重ねて表示されます。
+- Clear nodes: すべてのドック ノードを消します。
+- Rebuild all: ドックの全体を再構築します。
+
+下にはノードの木が並びます。ドッキングの配置が思ったとおりにならないときこのノードの木を `imgui.ini` の `[Docking]` の節と見比べると、原因が分かります（[ドッキングとビューポート](docking.md)）。
+
+### Settings {#metrics-settings}
+
+設定ファイルの中身を見る節です。ボタンが 3 つあります。Clear は読み込んだ設定を消す Save to memory は設定をメモリに書き出す、Save to disk は `io.IniFilename` のファイルへ書き出すです。そのほか `SettingsDirtyTimer`（次の保存までの時間）、`SessionDate`（`platform_io.Platform_SessionDate`。0 なら未設定）、「Highlight Entries Older Than」（指定した月数より古い項目を赤く強調し、Discard ボタンで捨てられる。`Platform_SessionDate` が必要）、`io.ConfigDebugIniSettings` のチェックボックスがあります。
+
+その下に 4 つのツリーがあります。登録された設定ハンドラー（`Window`・`Table`・`Docking` など）の名前の一覧、ウィンドウの設定のパック済みデータ（バイト数つき）、テーブルの設定のパック済みデータ、ドッキングの設定のパック済みデータ（ウィンドウがどの `DockId` に属しているかと、ノードの親子関係）、そして `.ini` の展開前の全文です。全文は読み取り専用のテキスト欄で見られます。
+
+### Memory allocations {#metrics-memory}
+
+現在のメモリ確保の数、`io.ConfigMemoryCompactTimer`（使っていないバッファを解放するまでの秒数）、「GC now」ボタン（すぐに解放する）、直近のフレームごとの確保と解放の数が出ます。毎フレームのように確保が起きていれば、`ImGui` の使い方かバッファを毎回作る部品がないかを疑います。
+
+### Inputs {#metrics-inputs}
+
+入力の状態をまとめて見る節です。キーボード・ゲームパッド・マウスのキーの押している状態と押された瞬間と離された瞬間、修飾キー、文字入力のキュー、キーボードの絵（押しているキーが光る）、マウスの位置と移動量・ボタンの押下時間・クリックの回数・ホイール・マウスの入力元、そして**キーの持ち主（Key owners）**と**ショートカットのルーティング（Shortcut routing）**の一覧があります。後ろの 2 つは[キー・マウス・ショートカットの入力](input.md) の `Shortcut` と `SetItemKeyOwner` の結果を、実際に見る場所です。「Ctrl+S が効かない」と思ったら、ここを見るとそのキーの組み合わせが誰に割り当てられているかが分かります。一覧の項目にカーソルを重ねると、その部品が画面で強調されます。
+
+### Internal state {#metrics-internal}
+
+ImGui の内部のポインターと ID をそのまま出す節です。WINDOWING（ホバーされているウィンドウ・ドック ノード、移動中のウィンドウ、マウスのビューポート）、ITEMS（操作中の部品の ID と継続時間、ホバー中の ID、ドラッグ アンド ドロップのペイロード）、NAV,FOCUS（ナビゲーションの対象のウィンドウと ID、操作の元、フォーカスの経路）に分かれています。「ボタンを押しているのに反応しない」ときの `ActiveId` と `HoveredId` の確認に使えます。ID の見方は後の節の ID Stack Tool で説明します。
 
 ### 自分で呼ぶときの注意
 
