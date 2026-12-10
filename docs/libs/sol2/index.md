@@ -33,19 +33,25 @@ tags:
 | [所有権とカスタマイズ](ownership-customization.md) | オブジェクトの寿命、`stack` の拡張点、`unique_usertype_traits` |
 | [基本型・参照型・走査キー](core-types.md) | `sol::type`、`reference`、`stack_reference`、`lua_value`、`create_if_nil` |
 
-## 導入（Visual Studio） {#setup}
+## 導入 {#setup}
 
-vcpkg で sol2 と Lua を入れます。
+=== "Visual Studio"
 
-```json
-{
-  "dependencies": ["sol2", "lua"]
-}
-```
+    GitHub のリリースにある単一ヘッダー（`sol.hpp`）をダウンロードして、インクルードパスに置きます。バージョン管理に入れて持ち運びやすいので、公式はこちらを勧めています。リポジトリを clone して `single/sol/sol.hpp` か `sol.hpp` を指す方法もあります。
 
-sol2 はヘッダーのみのライブラリで、Lua 本体は別のライブラリです。どちらも `vcpkg.json` に書けば Visual Studio が自動で入れます。公式のドキュメントでは Lua は「素の Lua」と「LuaJIT」のどちらでもよいとされています。公式は初心者に素の Lua を勧めています。LuaJIT は速い代わりに Lua 5.1 相当で、いくつか注意点があります。sol2 の書き方はどちらでも変わりません。
+    sol2 はヘッダーのみのライブラリで、Lua 本体は別のライブラリです。どちらの方法でも Lua のヘッダーとライブラリは別に用意します。Visual Studio で Lua を自分でビルドするなら Lua のソースをプロジェクトに入れて静的ライブラリとして作ります。DLL にした場合はプリプロセッサに `LUA_BUILD_AS_DLL=1` を定義します。
 
-そのほかの方法は 2 つあります。1 つは GitHub のリリースにある単一ヘッダー（`sol.hpp`）をダウンロードして、インクルードパスに置く方法です。バージョン管理に入れて持ち運びやすいので、公式はこちらを勧めています。もう 1 つはリポジトリを clone して `single/sol/sol.hpp` か `sol.hpp` を指す方法です。どちらでも Lua のヘッダーとライブラリは別に用意します。Visual Studio で Lua を自分でビルドするなら Lua のソースをプロジェクトに入れて静的ライブラリとして作ります。DLL にした場合はプリプロセッサに `LUA_BUILD_AS_DLL=1` を定義します。
+=== "vcpkg"
+
+    ```json
+    {
+      "dependencies": ["sol2", "lua"]
+    }
+    ```
+
+    sol2 も Lua も `vcpkg.json` に書けば Visual Studio が自動で入れます。
+
+公式のドキュメントでは Lua は「素の Lua」と「LuaJIT」のどちらでもよいとされています。公式は初心者に素の Lua を勧めています。LuaJIT は速い代わりに Lua 5.1 相当で、いくつか注意点があります。sol2 の書き方はどちらでも変わりません。
 
 C++ の標準は C++14 以上が要ります。`auto` に関する大量のエラーが出たら、C++ の標準の指定を疑ってください。g++ と clang++ は `--std=c++17` のようなオプションが必要です。Visual C++ は既定で有効です。
 
