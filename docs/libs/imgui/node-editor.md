@@ -13,13 +13,13 @@ tags:
 `#include <imgui_node_editor.h>`
 </div>
 
-**imgui-node-editor**（イムグイ・ノード・エディタ）は、[Dear ImGui](index.md) の上で動くノード エディタのライブラリです。四角いノード（箱）を並べてピン（接続口）をリンク（線）でつなぐあの画面を作れます。Unreal Engine の Blueprint、Unity の Shader Graph、Blender のシェーダー ノードと同じ形式です。ゲームではシェーダーやマテリアルの編集、ビジュアル スクリプト、会話・クエストの分岐、AI（ビヘイビア ツリー）の編集などに使います。作者は thedmd（Michał Cichoń）です。
+**imgui-node-editor**（イムグイ・ノード・エディタ）は[Dear ImGui](index.md) の上で動くノード エディタのライブラリです。四角いノード（箱）を並べてピン（接続口）をリンク（線）でつなぐあの画面を作れます。Unreal Engine の Blueprint、Unity の Shader Graph、Blender のシェーダー ノードと同じ形式です。ゲームではシェーダーやマテリアルの編集、ビジュアル スクリプト、会話・クエストの分岐、AI（ビヘイビア ツリー）の編集などに使います。作者は thedmd（Michał Cichoń）です。
 
 !!! tip "ポイント"
     - ノードエディタは <strong>「ノード」「ピン」「リンク」の 3 つ</strong>で成り立つ。それぞれに**一意な ID** を付けて渡す。
     - 描き方は ImGui と同じ即時モード。毎フレーム、`ed::Begin` → `ed::BeginNode` ... `ed::EndNode` → `ed::Link` → `ed::End` と呼ぶ。
     - データ（ノードの一覧、リンクの一覧）は自分で持つ。ライブラリは描画とユーザーの操作の通知だけをする。
-    - リンクを新しく作る・消す操作は、`BeginCreate` / `BeginDelete`<strong> で受け取り </strong>自分のデータに反映する（`AcceptNewItem` で許可）。
+    - リンクを新しく作る・消す操作は `BeginCreate` / `BeginDelete`<strong> で受け取り </strong>自分のデータに反映する（`AcceptNewItem` で許可）。
     - ノードの位置などはライブラリが設定ファイル（JSON）に自動で保存する。
 
 !!! info "このページを読む前に"
@@ -28,7 +28,7 @@ tags:
 
 ## 導入（Visual Studio）
 
-imgui-node-editor は、**ソースを数ファイル、プロジェクトに追加する**のが一番確実です。先に [Dear ImGui の導入](install.md) を済ませておきます。
+imgui-node-editor は**ソースを数ファイル、プロジェクトに追加する**のが一番確実です。先に [Dear ImGui の導入](install.md) を済ませておきます。
 
 ### 方法 1：ソースを入れる
 
@@ -44,10 +44,10 @@ imgui-node-editor は、**ソースを数ファイル、プロジェクトに追
 | `imgui_node_editor.h` / `imgui_node_editor_internal.h` / `imgui_node_editor_internal.inl` / `imgui_bezier_math.h` / `imgui_bezier_math.inl` / `imgui_extra_math.h` / `imgui_extra_math.inl` / `imgui_canvas.h` / `crude_json.h` | ヘッダ（フォルダーごと置けばよい） |
 
 3. 追加のインクルード ディレクトリ に `$(SolutionDir)third_party\imgui-node-editor` を追加する
-4. ImGui の `imgui_internal.h` を使うので、ImGui のインクルード パスも通っていること
+4. ImGui の `imgui_internal.h` を使うので ImGui のインクルード パスも通っていること
 
 !!! warning "ImGui のバージョンとの組み合わせ"
-    imgui-node-editor は、ImGui の内部の仕組みを使っているので、新しすぎる ImGui だとビルドエラーになることがあります。`master` ブランチと同じころの ImGui（リポジトリのタグ、`develop` ブランチなど）の組み合わせを使います。うまくいかないときは ImGui のバージョンを 1 つ前に下げます。
+    imgui-node-editor は ImGui の内部の仕組みを使っているので、新しすぎる ImGui だとビルドエラーになることがあります。`master` ブランチと同じころの ImGui（リポジトリのタグ、`develop` ブランチなど）の組み合わせを使います。うまくいかないときは ImGui のバージョンを 1 つ前に下げます。
 
 ### 方法 2：vcpkg
 
@@ -55,11 +55,11 @@ imgui-node-editor は、**ソースを数ファイル、プロジェクトに追
 vcpkg search imgui-node-editor
 ```
 
-ポートがある場合は `vcpkg install` で入れられます。ポートの有無・名前・バージョンは変わるので、必ず `vcpkg search` で確認します。見つからなければ方法 1 を使います。
+ポートがある場合は `vcpkg install` で入れられます。ポートの有無・名前・バージョンは変わるので必ず `vcpkg search` で確認します。見つからなければ方法 1 を使います。
 
 ### 名前空間の別名
 
-ライブラリの名前空間は `ax::NodeEditor` で長いので、別名を付けて使います（サンプルも同じ書き方です）。
+ライブラリの名前空間は `ax::NodeEditor` で長いので別名を付けて使います（サンプルも同じ書き方です）。
 
 ```cpp
 #include <imgui_node_editor.h>
@@ -78,7 +78,7 @@ namespace ed = ax::NodeEditor;  // 以降、ed:: と書ける
 | ピン（Pin） | ノードの接続口。左側の入力と右側の出力 | `ed::PinId` |
 | リンク（Link） | 2 つのピンをつなぐ線 | `ed::LinkId` |
 
-- 3 つの ID は別々の型ですが、中身は整数（ポインタ）です。種類が違っても同じ数字を使わないほうが安全です（たとえば、ノードは 1〜、ピンは 100〜、リンクは 1000〜、のように範囲を分ける）
+- 3 つの ID は別々の型ですが中身は整数（ポインタ）です。種類が違っても同じ数字を使わないほうが安全です（たとえば、ノードは 1〜、ピンは 100〜、リンクは 1000〜、のように範囲を分ける）
 - 自分のデータとして `std::vector<Node>`、`std::vector<Link>` のようなものを持ちます。ライブラリはそれを描くだけです
 
 ## 基本の使い方
@@ -220,11 +220,11 @@ void DestroyEditor(EditorContext* ctx);
 | `ctx` | `EditorContext*` | 破棄するエディタ |
 
 - 戻り値: `CreateEditor` はエディタを表す `EditorContext*`
-- エディタ 1 つにつき**1 回**作って、使い終わったら `DestroyEditor` で破棄します（クラスのコンストラクタ・デストラクタが向いています）
+- エディタ 1 つにつき**1 回**作って使い終わったら `DestroyEditor` で破棄します（クラスのコンストラクタ・デストラクタが向いています）
 
 ### Config {#config}
 
-`CreateEditor` に渡す設定の構造体です。コンストラクターが下の既定値を入れるので、変えたい項目だけを代入します。
+`CreateEditor` に渡す設定の構造体です。コンストラクターが下の既定値を入れるので変えたい項目だけを代入します。
 
 ```cpp
 ed::Config config;
@@ -233,19 +233,19 @@ config.EnableSmoothZoom = true;                // ホイールのズームをな
 ed::EditorContext* editor = ed::CreateEditor(&config);
 ```
 
-`SettingsFile`（既定は `"NodeEditor.json"`）はノードの位置、ビューの位置、ズームを保存する JSON ファイルの名前です。エディタを複数持つとき同じ名前にすると、位置が混ざります。公式のサンプルは保存先のパスを `std::string` のメンバーに組み立てて、その `c_str()` を渡しています。ポインターを保持する実装かどうかはヘッダーに書かれていないので、エディタが生きている間は文字列を残しておくのが安全です。
+`SettingsFile`（既定は `"NodeEditor.json"`）はノードの位置、ビューの位置、ズームを保存する JSON ファイルの名前です。エディタを複数持つとき同じ名前にすると位置が混ざります。公式のサンプルは保存先のパスを `std::string` のメンバーに組み立ててその `c_str()` を渡しています。ポインターを保持する実装かどうかはヘッダーに書かれていないのでエディタが生きている間は文字列を残しておくのが安全です。
 
-保存の仕組みをファイル以外に変えるための関数ポインターが、6 つあります。`SaveSettings` と `LoadSettings` はエディタ全体の設定を自分の仕組み（プロジェクトの保存ファイルなど）へ入れ替えます。`SaveNodeSettings` と `LoadNodeSettings` はノード 1 つごとの設定を入れ替えます。`BeginSaveSession` と `EndSaveSession` は保存の前後に呼ばれる関数で、何度も呼ばれる `Save…` を 1 回のまとまりとして扱うために使います。`UserPointer` はこれらのコールバックに渡される、自分のデータへのポインターです。
+保存の仕組みをファイル以外に変えるための関数ポインターが、6 つあります。`SaveSettings` と `LoadSettings` はエディタ全体の設定を自分の仕組み（プロジェクトの保存ファイルなど）へ入れ替えます。`SaveNodeSettings` と `LoadNodeSettings` はノード 1 つごとの設定を入れ替えます。`BeginSaveSession` と `EndSaveSession` は保存の前後に呼ばれる関数で何度も呼ばれる `Save…` を 1 回のまとまりとして扱うために使います。`UserPointer` はこれらのコールバックに渡される自分のデータへのポインターです。
 
 `SaveSettings` に渡される `SaveReasonFlags reason` は保存の理由です。`Navigation`（ビューの移動・ズーム）、`Position`（ノードの移動）、`Size`（ノードやグループの大きさ）、`Selection`（選択の変更）、`AddNode`、`RemoveNode`、`User` のビットの組み合わせで「ビューを動かしただけなら保存し直さない」といった絞り込みができます。コールバックは `bool` を返し保存に成功したかを伝えます。`Load…` は読み込んだバイト数を返す形（`size_t`）です。
 
 `CustomZoomLevels` はズーム倍率の段階を `ImVector<float>` で指定します。空ならエディタの既定の段階を使います。
 
-`CanvasSizeMode` はエディタのウィンドウの大きさが変わったとき前のビューをどう合わせるかです。`FitVerticalView`（既定）は縦に合わせて拡縮し `FitHorizontalView` は、横に合わせて拡縮し `CenterOnly` は拡縮せず中央を保ちます。
+`CanvasSizeMode` はエディタのウィンドウの大きさが変わったとき前のビューをどう合わせるかです。`FitVerticalView`（既定）は縦に合わせて拡縮し `FitHorizontalView` は横に合わせて拡縮し `CenterOnly` は拡縮せず中央を保ちます。
 
-`DragButtonIndex`（既定 0）、`SelectButtonIndex`（0）、`NavigateButtonIndex`（1）、`ContextMenuButtonIndex`（1）は操作に使うマウス ボタンで、0 が左、1 が右、2 が中ボタンです。既定では左ボタンでノードを動かして選択し、右ボタンでビューをスクロールし、右クリックでコンテキスト メニューを出します。右ボタンがスクロールとメニューの両方に割り当てられているので、右クリックしてもほとんど動かさなければ、メニューとして扱われます（この動きの詳細は、ヘッダーに書かれていません）。
+`DragButtonIndex`（既定 0）、`SelectButtonIndex`（0）、`NavigateButtonIndex`（1）、`ContextMenuButtonIndex`（1）は操作に使うマウス ボタンで、0 が左、1 が右、2 が中ボタンです。既定では左ボタンでノードを動かして選択し右ボタンでビューをスクロールし、右クリックでコンテキスト メニューを出します。右ボタンがスクロールとメニューの両方に割り当てられているので右クリックしてもほとんど動かさなければメニューとして扱われます（この動きの詳細は、ヘッダーに書かれていません）。
 
-`EnableSmoothZoom`（既定 `false`）と `SmoothZoomPower`（既定 1.3。macOS では 1.1）は更新履歴の v0.9.4 に載っている、スムーズ ズームの設定です。有効にするとホイールの 1 目盛りの倍率が段階的ではなく、連続して変わります。
+`EnableSmoothZoom`（既定 `false`）と `SmoothZoomPower`（既定 1.3。macOS では 1.1）は更新履歴の v0.9.4 に載っているスムーズ ズームの設定です。有効にするとホイールの 1 目盛りの倍率が段階的ではなく連続して変わります。
 
 ### SetCurrentEditor {#set_current_editor}
 
@@ -315,7 +315,7 @@ enum class PinKind { Input, Output };
 - 戻り値: なし
 - `BeginNode` と `EndNode` の間で使います。この間に描いた ImGui の部品（文字や絵）の範囲がピンの当たり判定になります
 - 入力ピンは左側、出力ピンは右側に置くのが普通です。`ImGui::SameLine()` でノードの中の左右に並べます
-- 当たり判定の範囲を変えたいときは、`PinRect`<strong>（当たり判定の矩形）と </strong>`PinPivotRect`（リンクがつながる点）を使います
+- 当たり判定の範囲を変えたいときは `PinRect`<strong>（当たり判定の矩形）と </strong>`PinPivotRect`（リンクがつながる点）を使います
 
 ```cpp
 ed::BeginPin(pin.id, ed::PinKind::Input);
@@ -383,7 +383,7 @@ if (ed::QueryNewLink(&from, &to)) {
 ```
 
 !!! note "ピンから何もない所にドラッグしたとき"
-    `QueryNewNode(&pin)` を使うとピンから、何もない場所までドラッグして離したことを受け取れます（Blueprint の「引き出してノードを作る」メニュー）。`AcceptNewItem()` のあとメニューを開いて新しいノードを作ります。
+    `QueryNewNode(&pin)` を使うとピンから何もない場所までドラッグして離したことを受け取れます（Blueprint の「引き出してノードを作る」メニュー）。`AcceptNewItem()` のあとメニューを開いて新しいノードを作ります。
 
 <svg class="fig flow" viewBox="0 0 564 196" role="img" aria-label="リンクを作る操作（BeginCreate）"><defs><marker id="fl55422" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker></defs><text x="14" y="22" class="fig-title">リンクを作る操作（BeginCreate）</text><line x1="253.0" y1="148.0" x2="311.0" y2="148.0" stroke="currentColor" stroke-width="2" marker-end="url(#fl55422)"/><text x="282.0" y="142.0" text-anchor="middle" style="font-size:12px">QueryNewLink</text><rect x="28.0" y="44.0" width="76" height="40" rx="9" fill="rgba(76,139,245,0.22)" stroke="#4c8bf5" stroke-width="2"/><text x="66.0" y="64.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">数値</text><rect x="460.0" y="44.0" width="76" height="40" rx="9" fill="rgba(76,139,245,0.22)" stroke="#4c8bf5" stroke-width="2"/><text x="498.0" y="64.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">足し算</text><rect x="168.0" y="128.0" width="82" height="40" rx="9" fill="rgba(76,139,245,0.22)" stroke="#4c8bf5" stroke-width="2"/><text x="209.0" y="148.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">出力ピン</text><rect x="314.0" y="128.0" width="82" height="40" rx="9" fill="rgba(76,139,245,0.22)" stroke="#4c8bf5" stroke-width="2"/><text x="355.0" y="148.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">入力ピン</text></svg>
 
@@ -408,7 +408,7 @@ void EndDelete();
 | `EndDelete()` | 受け付けを終える（必ず呼ぶ） |
 
 - ノードを削除するとつながっていたリンクもまとめて削除対象になります（`deleteDependencies = true`）
-- 自分のデータ（`std::vector`）から消すのを忘れると、次のフレームでまた描かれて「消えない」ように見えます
+- 自分のデータ（`std::vector`）から消すのを忘れると次のフレームでまた描かれて「消えない」ように見えます
 
 <div class="anim" data-type="graph" data-label="リンクを消す操作（BeginDelete）">
 n a 数値 0 0
@@ -437,11 +437,11 @@ ImVec2 GetNodeSize(NodeId nodeId);
 | 引数 | 型 | 意味 |
 | --- | --- | --- |
 | `nodeId` | `NodeId` | ノードの ID |
-| `editorPosition` | `const ImVec2&` | エディタの座標での位置（画面の座標ではなく、ズームや移動の影響を受けない座標） |
+| `editorPosition` | `const ImVec2&` | エディタの座標での位置（画面の座標ではなくズームや移動の影響を受けない座標） |
 
 - 戻り値: `Get...` は位置・大きさ
 - ノードを最初に置く位置に `SetNodePosition` を使います（毎フレーム呼ぶとドラッグで動かせなくなります。作ったフレームに 1 回だけ）
-- 位置は設定ファイルに保存されるので、2 回目以降の起動では保存された位置が使われます
+- 位置は設定ファイルに保存されるので 2 回目以降の起動では保存された位置が使われます
 
 ### NavigateToContent {#navigate}
 
@@ -466,7 +466,7 @@ void Resume();
 ```
 
 - 戻り値: なし
-- ポップアップ（右クリック メニューなど）を出すときに使います。エディタはズームや移動の変換をかけた特殊な状態で描いているので、そのまま `ImGui::OpenPopup` / `BeginPopup` を使うと位置がずれたりズームで拡大されたりします。`Suspend()` で変換を一時的に解除して、`Resume()` で戻します
+- ポップアップ（右クリック メニューなど）を出すときに使います。エディタはズームや移動の変換をかけた特殊な状態で描いているのでそのまま `ImGui::OpenPopup` / `BeginPopup` を使うと位置がずれたりズームで拡大されたりします。`Suspend()` で変換を一時的に解除して `Resume()` で戻します
 
 ```cpp
 ed::Suspend();
@@ -505,7 +505,7 @@ void DeselectNode(NodeId nodeId);
 void DeselectLink(LinkId linkId);
 ```
 
-`GetSelectedNodes(nodes, size)` は選択中のノードの ID を `nodes`（要素数 `size`）に入れて、入れた個数を返します。まず `GetSelectedObjectCount()` で個数を調べてその大きさの配列（`std::vector<ed::NodeId>`）を用意するのが定番です。`SelectNode` の `append` が `false`（既定）ならいまの選択を置き換え `true` なら足します。
+`GetSelectedNodes(nodes, size)` は選択中のノードの ID を `nodes`（要素数 `size`）に入れて入れた個数を返します。まず `GetSelectedObjectCount()` で個数を調べてその大きさの配列（`std::vector<ed::NodeId>`）を用意するのが定番です。`SelectNode` の `append` が `false`（既定）ならいまの選択を置き換え `true` なら足します。
 
 `HasSelectionChanged()` はヘッダーのコメントに「最後のフレームで選択が変わったか。`Begin()` と `End()` の間で尋ねてもよい」とあります。インスペクター（別ウィンドウ）の表示を選択が変わったときだけ更新するために使います。
 
@@ -518,7 +518,7 @@ if (ed::HasSelectionChanged()) {                       // 選択が変わった�
 }
 ```
 
-このコードはコンパイルしていません。`GetSelectedObjectCount` はノードとリンクの合計なので、ノードだけの数ではありません。そのため、配列の大きさを合計で確保して、戻り値で縮めています。
+このコードはコンパイルしていません。`GetSelectedObjectCount` はノードとリンクの合計なのでノードだけの数ではありません。そのため、配列の大きさを合計で確保して戻り値で縮めています。
 
 ### ノードとリンクの操作 {#node-ops}
 
@@ -535,7 +535,7 @@ bool PinHadAnyLinks(PinId pinId);       // 前のフレームの時点でのリ�
 bool GetLinkPins(LinkId linkId, PinId* startPinId, PinId* endPinId);   // リンクの両端のピン
 ```
 
-`DeleteNode` と `DeleteLink` はキーボードの Delete キーと同じ確認の流れ（[BeginDelete](#delete)）に乗せて消す、という意味に読めますがヘッダーに説明はないので動きは、試して確かめてください。`GetLinkPins` は見つからない `LinkId` に対して `false` を返します。興味のないピンには `nullptr` を渡せます（ヘッダーのコメント）。
+`DeleteNode` と `DeleteLink` はキーボードの Delete キーと同じ確認の流れ（[BeginDelete](#delete)）に乗せて消すという意味に読めますがヘッダーに説明はないので動きは試して確かめてください。`GetLinkPins` は見つからない `LinkId` に対して `false` を返します。興味のないピンには `nullptr` を渡せます（ヘッダーのコメント）。
 
 ### ノードの位置・大きさ・前後関係 {#node-pos}
 
@@ -552,7 +552,7 @@ int  GetNodeCount();                                  // Begin 以降に描い�
 int  GetOrderedNodeIds(NodeId* nodes, int size);      // 描かれる順の ID
 ```
 
-`SetNodeZPosition` はヘッダーのコメントによると、「値が大きいノードは小さいノードの上に描かれる」関数で、既定は 0.0 です。ノードが重なったときいま選んでいるノードを前に出すといった使い方をします。`GetOrderedNodeIds` は「描かれる順」の ID の配列を埋めて、実際に入れた個数を返します。`size` を超える分は入りません。`GetNodeCount` は `Begin()` 以降に描いたノードの数です。
+`SetNodeZPosition` はヘッダーのコメントによると「値が大きいノードは小さいノードの上に描かれる」関数で、既定は 0.0 です。ノードが重なったときいま選んでいるノードを前に出すといった使い方をします。`GetOrderedNodeIds` は「描かれる順」の ID の配列を埋めて実際に入れた個数を返します。`size` を超える分は入りません。`GetNodeCount` は `Begin()` 以降に描いたノードの数です。
 
 `RestoreNodeState` は保存された位置の状態をそのノードに復元する関数です。ヘッダーに説明はありません。
 
@@ -571,13 +571,13 @@ void EndGroupHint();
 ImDrawList* GetNodeBackgroundDrawList(NodeId nodeId);  // EndNode のあとで使う
 ```
 
-`Group(size)` はそのノードの内側を `size` の大きさの空間として確保し、グループ ノードとして扱います。グループの中にほかのノードをドラッグして入れる動きになります。`BeginGroupHint` から `EndGroupHint` はグループの上にラベル（ヒント）を描くための区間で、`GetGroupMin()` と `GetGroupMax()` がグループの範囲、`GetHintForegroundDrawList()` と `GetHintBackgroundDrawList()` がヒントの描画先です。`GetNodeBackgroundDrawList` はヘッダーのコメントによると、`EndNode()` のあとで有効で `Begin()` と `End()` の外やそのフレームに描かれていないノードに対しては、`nullptr` を返します。ノードの背景に自分で絵（ヘッダーの色の帯など）を足すときに使います。
+`Group(size)` はそのノードの内側を `size` の大きさの空間として確保しグループ ノードとして扱います。グループの中にほかのノードをドラッグして入れる動きになります。`BeginGroupHint` から `EndGroupHint` はグループの上にラベル（ヒント）を描くための区間で `GetGroupMin()` と `GetGroupMax()` がグループの範囲、`GetHintForegroundDrawList()` と `GetHintBackgroundDrawList()` がヒントの描画先です。`GetNodeBackgroundDrawList` はヘッダーのコメントによると `EndNode()` のあとで有効で `Begin()` と `End()` の外やそのフレームに描かれていないノードに対しては、`nullptr` を返します。ノードの背景に自分で絵（ヘッダーの色の帯など）を足すときに使います。
 
 `StyleColor_GroupBg`、`StyleColor_GroupBorder`、`StyleVar_GroupRounding`、`StyleVar_GroupBorderWidth` がグループの見た目です。
 
 ### ピンの当たり判定を調整する {#pin-rect}
 
-`BeginPin` から `EndPin` の間でピンの当たり判定（`PinRect`）とリンクの根元の位置（ピボット）を、中身の描画と別に決められます。
+`BeginPin` から `EndPin` の間でピンの当たり判定（`PinRect`）とリンクの根元の位置（ピボット）を中身の描画と別に決められます。
 
 ```cpp
 void PinRect(const ImVec2& a, const ImVec2& b);         // 当たり判定の矩形
@@ -587,7 +587,7 @@ void PinPivotScale(const ImVec2& scale);
 void PinPivotAlignment(const ImVec2& alignment);        // 0 から 1。既定は (0.5, 0.5) で中央
 ```
 
-既定ではピンの当たり判定は `BeginPin` から `EndPin` の間に描いた中身の矩形です。アイコンを小さく描いたとき当たり判定も小さくなってしまうので、`PinRect` で広げます。リンクはピボット（既定ではピンの矩形の中央）へつながります。ノードの縁にリンクをつなぎたいなら `PinPivotAlignment` を `ImVec2(0.0f, 0.5f)`（左端の中央）などにします。
+既定ではピンの当たり判定は `BeginPin` から `EndPin` の間に描いた中身の矩形です。アイコンを小さく描いたとき当たり判定も小さくなってしまうので `PinRect` で広げます。リンクはピボット（既定ではピンの矩形の中央）へつながります。ノードの縁にリンクをつなぎたいなら `PinPivotAlignment` を `ImVec2(0.0f, 0.5f)`（左端の中央）などにします。
 
 ### 位置の変換とビュー {#view}
 
@@ -600,7 +600,7 @@ void NavigateToContent(float duration = -1);
 void NavigateToSelection(bool zoomIn = false, float duration = -1);
 ```
 
-`ScreenToCanvas` は右クリックの位置に新しいノードを置くときに使います（`SetNodePosition` に渡す座標は、エディタの座標）。`NavigateToSelection(zoomIn, duration)` は選択中のノードへビューを動かす関数です。`duration` の既定 -1 はスタイルの `ScrollDuration`（既定 0.35 秒）を使うという意味に読めます（ヘッダーには書かれていない）。
+`ScreenToCanvas` は右クリックの位置に新しいノードを置くときに使います（`SetNodePosition` に渡す座標はエディタの座標）。`NavigateToSelection(zoomIn, duration)` は選択中のノードへビューを動かす関数です。`duration` の既定 -1 はスタイルの `ScrollDuration`（既定 0.35 秒）を使うという意味に読めます（ヘッダーには書かれていない）。
 
 ### ホバーとクリックの検出 {#hover}
 
@@ -614,7 +614,7 @@ bool IsActive();                // エディタが操作中か
 bool IsSuspended();             // Suspend 中か
 ```
 
-戻り値の `NodeId`・`PinId`・`LinkId` は対象がなければ、無効な ID（`Invalid`、値は 0）です。`bool(id)` で有効かを確かめます（`explicit operator bool` が、ヘッダーにある）。ID の型が 3 つとも別の型なので、`NodeId` を `PinId` にうっかり渡すとコンパイル エラーになります。この型のおかげでピンとノードの ID の取り違えをコンパイラーが見つけてくれます。ID は整数、またはポインターから作れます（`ed::NodeId(1)`、`ed::NodeId(&node)`）。3 種類の ID は別の型なので、ノードとピンに同じ数値を付けても、型の上では区別されます（内部の扱いは、ヘッダーに書かれていません）。
+戻り値の `NodeId`・`PinId`・`LinkId` は対象がなければ無効な ID（`Invalid`、値は 0）です。`bool(id)` で有効かを確かめます（`explicit operator bool` がヘッダーにある）。ID の型が 3 つとも別の型なので `NodeId` を `PinId` にうっかり渡すとコンパイル エラーになります。この型のおかげでピンとノードの ID の取り違えをコンパイラーが見つけてくれます。ID は整数、またはポインターから作れます（`ed::NodeId(1)`、`ed::NodeId(&node)`）。3 種類の ID は別の型なのでノードとピンに同じ数値を付けても型の上では区別されます（内部の扱いはヘッダーに書かれていません）。
 
 ### ショートカット（切り取り・コピー・貼り付け） {#shortcuts}
 
@@ -634,7 +634,7 @@ if (ed::BeginShortcut()) {
 }
 ```
 
-ショートカットは既定で有効です。`BeginShortcut()` から `EndShortcut()` の間で押されたショートカットを `Accept…` で受け取ります。`GetActionContextSize` と `GetActionContextNodes`、`GetActionContextLinks` はそのショートカットの対象になるノードとリンクを調べる関数です。ホスト側のウィジェット（入力欄など）が操作されているときは、エディタがショートカットを無視する、と更新履歴にあります。キーの割り当てなどの詳細はヘッダーに書かれていないので、解説していません。
+ショートカットは既定で有効です。`BeginShortcut()` から `EndShortcut()` の間で押されたショートカットを `Accept…` で受け取ります。`GetActionContextSize` と `GetActionContextNodes`、`GetActionContextLinks` はそのショートカットの対象になるノードとリンクを調べる関数です。ホスト側のウィジェット（入力欄など）が操作されているときはエディタがショートカットを無視する、と更新履歴にあります。キーの割り当てなどの詳細はヘッダーに書かれていないので解説していません。
 
 ### 動き（Flow）とリンクの色 {#flow}
 
@@ -642,7 +642,7 @@ if (ed::BeginShortcut()) {
 void Flow(LinkId linkId, FlowDirection direction = FlowDirection::Forward);
 ```
 
-`Flow` はリンクに沿って動く印を流して、データの流れを見せる関数です。`FlowDirection::Forward` は始点から終点へ `Backward` はその逆です。色、速さ間隔は `StyleColor_Flow`、`StyleColor_FlowMarker`、`StyleVar_FlowSpeed`（既定 150）、`StyleVar_FlowDuration`（既定 2.0 秒）、`StyleVar_FlowMarkerDistance`（既定 30）が決めます。
+`Flow` はリンクに沿って動く印を流してデータの流れを見せる関数です。`FlowDirection::Forward` は始点から終点へ `Backward` はその逆です。色、速さ間隔は `StyleColor_Flow`、`StyleColor_FlowMarker`、`StyleVar_FlowSpeed`（既定 150）、`StyleVar_FlowDuration`（既定 2.0 秒）、`StyleVar_FlowMarkerDistance`（既定 30）が決めます。
 
 ### 新規作成の詳細（QueryNewNode など） {#create-more}
 
@@ -654,7 +654,7 @@ bool AcceptNewItem();   void RejectNewItem();
 void EndCreate();
 ```
 
-ヘッダーのコメントは `QueryNewLink` の `startId` を「ドラッグを始めたピン」、`endId` を「いま重なっているピン」と説明しています。どちらも、入力か出力かの種類は決まっていません（`startId` が入力ピンのこともある）。つなげられるかを `PinKind` や型で確かめてから、`AcceptNewItem()` または `RejectNewItem()` を呼びます。色と太さを渡す形（`AcceptNewItem(color, thickness)`）はつなげられる場合は緑、つなげられない場合は赤、のようにドラッグ中のリンクの色を変えるためのものです。
+ヘッダーのコメントは `QueryNewLink` の `startId` を「ドラッグを始めたピン」、`endId` を「いま重なっているピン」と説明しています。どちらも、入力か出力かの種類は決まっていません（`startId` が入力ピンのこともある）。つなげられるかを `PinKind` や型で確かめてから `AcceptNewItem()` または `RejectNewItem()` を呼びます。色と太さを渡す形（`AcceptNewItem(color, thickness)`）はつなげられる場合は緑、つなげられない場合は赤、のようにドラッグ中のリンクの色を変えるためのものです。
 
 `QueryNewNode(&pinId)` はリンクをピンから空きスペースへドラッグして放したときに `true` になります。Blueprint のようにその場所に新しいノードを作るメニューを開くきっかけにします。
 
@@ -679,7 +679,7 @@ if (ed::BeginCreate()) {
 ed::EndCreate();                            // BeginCreate が false でも、必ず呼ぶ
 ```
 
-このコードはコンパイルしていません。`CanConnect`、`NextId`、`links`、`pending_pin` は説明のために置いた名前です。`EndCreate` は `BeginCreate` の戻り値に関わらず呼ぶというのが、`BeginDelete` と `EndDelete` を含めたこのライブラリの流儀です（ヘッダーに理由はありませんが、サンプルはすべてこの形です）。
+このコードはコンパイルしていません。`CanConnect`、`NextId`、`links`、`pending_pin` は説明のために置いた名前です。`EndCreate` は `BeginCreate` の戻り値に関わらず呼ぶというのが `BeginDelete` と `EndDelete` を含めたこのライブラリの流儀です（ヘッダーに理由はありませんが、サンプルはすべてこの形です）。
 
 ### 削除の詳細 {#delete-more}
 
@@ -696,7 +696,7 @@ else if (ed::ShowBackgroundContextMenu())     ImGui::OpenPopup("background_menu"
 ed::Resume();
 ```
 
-この 4 つは右クリック（`ContextMenuButtonIndex`）で、それぞれ対象のノード、ピン、リンク、背景が選ばれた瞬間に `true` を返し、ID を引数のポインターに入れます。`ImGui::OpenPopup` は `Suspend` と `Resume` の間で呼ぶのが、サンプルの形です。`Suspend` の間はエディタの座標変換が外れて、ImGui のウィジェットが、画面の座標で描かれます。
+この 4 つは右クリック（`ContextMenuButtonIndex`）でそれぞれ対象のノード、ピン、リンク、背景が選ばれた瞬間に `true` を返し ID を引数のポインターに入れます。`ImGui::OpenPopup` は `Suspend` と `Resume` の間で呼ぶのがサンプルの形です。`Suspend` の間はエディタの座標変換が外れて ImGui のウィジェットが画面の座標で描かれます。
 
 ### Suspend と Resume の補足 {#suspend-more}
 
@@ -704,7 +704,7 @@ ed::Resume();
 
 ### バージョンと依存の目安 {#version-notes}
 
-README によると依存は Dear ImGui 1.80 以上（1.93.0 WIP まで確認）と C++14 です。ソースを自分のプロジェクトにコピーして使います（`imgui_node_editor.h`、`imgui_node_editor.cpp`、`imgui_node_editor_api.cpp`、`imgui_node_editor_internal.h` などのリポジトリの直下のファイル）。更新履歴の v0.9.4（開発中）では、Dear ImGui 1.93 に合わせた修正（描画の flag の名前、ピクセル密度の設定、枠線の位置）が入りました。例のプログラムは CMake 3.24 以上でビルドし、Windows では Win32 と DirectX 11 を使います（`IMGUI_NODE_EDITOR_EXAMPLES_BACKEND` と `…RENDERER` で、GLFW と OpenGL にもできる）。
+README によると依存は Dear ImGui 1.80 以上（1.93.0 WIP まで確認）と C++14 です。ソースを自分のプロジェクトにコピーして使います（`imgui_node_editor.h`、`imgui_node_editor.cpp`、`imgui_node_editor_api.cpp`、`imgui_node_editor_internal.h` などのリポジトリの直下のファイル）。更新履歴の v0.9.4（開発中）では Dear ImGui 1.93 に合わせた修正（描画の flag の名前、ピクセル密度の設定、枠線の位置）が入りました。例のプログラムは CMake 3.24 以上でビルドし Windows では Win32 と DirectX 11 を使います（`IMGUI_NODE_EDITOR_EXAMPLES_BACKEND` と `…RENDERER` で、GLFW と OpenGL にもできる）。
 
 ### スタイルの変更（PushStyleColor など） {#style}
 
@@ -726,7 +726,7 @@ void PopStyleVar(int count = 1);
 | `StyleVar_NodeRounding` | ノードの角の丸み |
 | `StyleVar_NodeBorderWidth` | 枠の太さ |
 
-- ノードの種類ごとに色を変えるときは、`BeginNode` の前に `PushStyleColor` し `EndNode` の後に `PopStyleColor` します
+- ノードの種類ごとに色を変えるときは `BeginNode` の前に `PushStyleColor` し `EndNode` の後に `PopStyleColor` します
 
 ### スタイルの全項目 {#style-all}
 
@@ -736,17 +736,17 @@ void PopStyleVar(int count = 1);
 
 値は `NodePadding`（`ImVec4`、既定 8, 8, 8, 8。左、上、右、下の余白）、`NodeRounding`（12）、`NodeBorderWidth`（1.5）、`HoveredNodeBorderWidth`（3.5）、`SelectedNodeBorderWidth`（3.5）、`PinRounding`（4）、`PinBorderWidth`（0）、`LinkStrength`（100。リンクの曲がりの強さ）、`SourceDirection`（1, 0）、`TargetDirection`（-1, 0）、`ScrollDuration`（0.35 秒）、`FlowMarkerDistance`（30）、`FlowSpeed`（150）、`FlowDuration`（2 秒）、`PivotAlignment`（0.5, 0.5）、`PivotSize`（0, 0）、`PivotScale`（1, 1）、`PinCorners`（全部の角）、`PinRadius`（0）、`PinArrowSize`（0）、`PinArrowWidth`（0）、`GroupRounding`（6）、`GroupBorderWidth`（1）、`HighlightConnectedLinks`（0）、`SnapLinkToPinDir`（0）です。ほかにスタイルの構造体には `HoverNodeBorderOffset` と `SelectedNodeBorderOffset`（どちらも 0）があり `PushStyleVar` の側にもその名前の `StyleVar` があります。
 
-`SourceDirection` と `TargetDirection` はリンクがピンから出ていく向き（始点）と入ってくる向き（終点）です。既定では始点は右向き終点は左向きなので、リンクは左から右へ流れる S 字のベジェ曲線になります。上下に流れるグラフなら `(0, 1)` と `(0, -1)` にします。`LinkStrength` がその向きにどれだけ伸びてから曲がるかです。
+`SourceDirection` と `TargetDirection` はリンクがピンから出ていく向き（始点）と入ってくる向き（終点）です。既定では始点は右向き終点は左向きなのでリンクは左から右へ流れる S 字のベジェ曲線になります。上下に流れるグラフなら `(0, 1)` と `(0, -1)` にします。`LinkStrength` がその向きにどれだけ伸びてから曲がるかです。
 
-`PushStyleVar` は `float`、`ImVec2`、`ImVec4` の 3 つの型のオーバーロードがあります。`NodePadding` は `ImVec4`、`SourceDirection` などは `ImVec2` です。型が合わないオーバーロードを呼んだときの動きは、ヘッダーに書かれていません。
+`PushStyleVar` は `float`、`ImVec2`、`ImVec4` の 3 つの型のオーバーロードがあります。`NodePadding` は `ImVec4`、`SourceDirection` などは `ImVec2` です。型が合わないオーバーロードを呼んだときの動きはヘッダーに書かれていません。
 
 ### EditorContext の複数化 {#multiple}
 
-- エディタを複数（マテリアル エディタ、ビヘイビア ツリー エディタなど）持つときは `ed::CreateEditor` で、別々の `EditorContext` を作ります。描くときに `SetCurrentEditor` で切り替えます。`Config::SettingsFile` をエディタごとに別の名前にします
+- エディタを複数（マテリアル エディタ、ビヘイビア ツリー エディタなど）持つときは `ed::CreateEditor` で別々の `EditorContext` を作ります。描くときに `SetCurrentEditor` で切り替えます。`Config::SettingsFile` をエディタごとに別の名前にします
 
 ## ノードを実際のゲームのデータにつなぐ
 
-ノード エディタは**見た目と操作だけ**で、何を意味するかは自分で決めます。ゲームでは次の流れで使います。
+ノード エディタは**見た目と操作だけ**で何を意味するかは自分で決めます。ゲームでは次の流れで使います。
 
 ```text
 ① 自分のデータ構造を決める
@@ -757,57 +757,57 @@ void PopStyleVar(int count = 1);
 ⑤ ①のデータを保存（JSON など）・読み込み・実行する
 ```
 
-- マテリアル / シェーダー グラフ: グラフをたどって、HLSL のコードを生成する
+- マテリアル / シェーダー グラフ: グラフをたどって HLSL のコードを生成する
 - ビジュアル スクリプト: 出力ピンから入力ピンへ実行の順番にたどる（データの流れ / 実行の流れ）
 - 会話・クエストの分岐: ノード ＝ 台詞や条件、リンク ＝ 次の台詞。実行時はグラフをたどって会話を進める
 - ビヘイビア ツリー（AI）: ノード ＝ 行動、リンク ＝ 親子。保存してゲームで読む
 
 !!! tip "データは自分で保存する"
-    ライブラリが保存する設定ファイル（JSON）は、**ノードの位置と画面の状態**だけです。**ノードの種類やパラメータ、リンク**は自分のデータなので、[JSON](../serialization/nlohmann-json.md) や [cereal](../serialization/cereal.md) で自分で保存・読み込みします。ID の重複を避けるため読み込んだあとに次に使う ID を最大値 + 1 にします。
+    ライブラリが保存する設定ファイル（JSON）は**ノードの位置と画面の状態**だけです。**ノードの種類やパラメータ、リンク**は自分のデータなので[JSON](../serialization/nlohmann-json.md) や [cereal](../serialization/cereal.md) で自分で保存・読み込みします。ID の重複を避けるため読み込んだあとに次に使う ID を最大値 + 1 にします。
 
 ## ゲームでの使いどころ
 
 - シェーダー・マテリアルをノードで作る: 出力のコードを生成する
 - 会話やクエストの分岐を編集: ノード ＝ イベント、リンク ＝ 遷移
 - AI（ビヘイビア ツリー、ステートマシン）の編集: [ステートマシン](../../design/patterns/state-machine.md) を画面で組む
-- ビジュアル スクリプトで、ゲームの仕組みを作る: ゲームデザイナーがコードを書かずに作れる
+- ビジュアル スクリプトでゲームの仕組みを作る: ゲームデザイナーがコードを書かずに作れる
 - アニメーションのブレンド ツリー: 入力のアニメーションをノードで混ぜる
 
 ## よくあるミス
 
-??? failure "ID が重複して、ノードやピンが反応しない"
-    ノード・ピン・リンクの ID は、**エディタの中で一意**である必要があります。ループ変数 `i` をそのまま ID にして、ノードのピンも `i` を使うとぶつかります。種類ごとに範囲を分けるか 1 つのカウンターから発番します。
+??? failure "ID が重複してノードやピンが反応しない"
+    ノード・ピン・リンクの ID は**エディタの中で一意**である必要があります。ループ変数 `i` をそのまま ID にしてノードのピンも `i` を使うとぶつかります。種類ごとに範囲を分けるか 1 つのカウンターから発番します。
 
-??? failure "`SetNodePosition` を毎フレーム呼んで、ノードが動かせない"
-    毎フレーム位置を上書きするので、ドラッグしても元に戻ります。ノードを作ったフレームに 1 回だけ呼びます。
+??? failure "`SetNodePosition` を毎フレーム呼んでノードが動かせない"
+    毎フレーム位置を上書きするのでドラッグしても元に戻ります。ノードを作ったフレームに 1 回だけ呼びます。
 
 ??? failure "`Begin` / `End` や `BeginCreate` / `EndCreate` の対応がずれる"
     `BeginCreate()` や `BeginDelete()` が `false` でも `EndCreate()` / `EndDelete()` を必ず呼びます。呼ばないとアサートで止まります。
 
-??? failure "リンクを消したのに、自分のデータから消していない"
+??? failure "リンクを消したのに自分のデータから消していない"
     `AcceptDeletedItem()` が `true` のときに自分の `std::vector<Link>` からも消します。消さないと次のフレームで `ed::Link` が呼ばれて、また線が出ます。
 
 ??? failure "ポップアップがずれる・拡大される"
-    ノード エディタの中で、直接 `ImGui::OpenPopup` / `BeginPopup` を使うとズームの影響を受けます。`ed::Suspend()` と `ed::Resume()` で囲みます。
+    ノード エディタの中で直接 `ImGui::OpenPopup` / `BeginPopup` を使うとズームの影響を受けます。`ed::Suspend()` と `ed::Resume()` で囲みます。
 
-??? failure "ImGui を更新したら、ビルドエラーになる"
-    imgui-node-editor は、ImGui の内部に依存します。ImGui を新しくしたら imgui-node-editor も対応する新しいバージョンにします。両方を Git のタグ（コミット）で固定しておくと突然壊れません。
+??? failure "ImGui を更新したらビルドエラーになる"
+    imgui-node-editor は ImGui の内部に依存します。ImGui を新しくしたら imgui-node-editor も対応する新しいバージョンにします。両方を Git のタグ（コミット）で固定しておくと突然壊れません。
 
 ## 類似
 
 | 名前 | 違い |
 | --- | --- |
-| ImNodes（Nelarius） | もっと小さくて、使いやすい ImGui のノード エディタ。機能は少なめ |
-| ImGuizmo の `GraphEditor` | ImGuizmo に入っている、簡単なグラフ エディタ |
+| ImNodes（Nelarius） | もっと小さくて使いやすい ImGui のノード エディタ。機能は少なめ |
+| ImGuizmo の `GraphEditor` | ImGuizmo に入っている簡単なグラフ エディタ |
 | [ImSequencer](imsequencer.md) | 時間軸の編集 |
-| Unreal Blueprint / Unity Shader Graph | 商用エンジンの、同じ種類の機能 |
+| Unreal Blueprint / Unity Shader Graph | 商用エンジンの同じ種類の機能 |
 
 ## これだけ覚える
 
 !!! abstract "まとめ"
     - [x] ノード・ピン・リンクに重ならない ID を付ける
-    - [x] `ed::Begin` の中で、`BeginNode` / `BeginPin` と `ed::Link` を毎フレーム描く
-    - [x] リンクの作成・削除は、`BeginCreate` / `BeginDelete` で受け取り**自分のデータ**に反映する
+    - [x] `ed::Begin` の中で `BeginNode` / `BeginPin` と `ed::Link` を毎フレーム描く
+    - [x] リンクの作成・削除は `BeginCreate` / `BeginDelete` で受け取り**自分のデータ**に反映する
     - [x] 位置の保存はライブラリ、中身の保存は自分
     - [x] ポップアップは `Suspend` / `Resume` で囲む
 
