@@ -7,11 +7,11 @@ tags:
 
 # tinygltf の導入（Visual Studio）
 
-Visual Studio での tinygltf の入れ方です。
+Visual Studio での tinygltf の入れ方です。入れ方の基本は [外部ライブラリの入れ方](../../vs/libraries.md) にまとめています。
 
-Visual Studio での入れ方の基本は [外部ライブラリの入れ方](../../vs/libraries.md) にまとめています。
+## 導入 {#install}
 
-=== "ファイルを置く"
+=== "Visual Studio"
 
     1. [GitHub の tinygltf](https://github.com/syoyo/tinygltf) から、**`tiny_gltf.h`**、`json.hpp`（nlohmann/json）、`stb_image.h`、`stb_image_write.h` を取得し `third_party/tinygltf/` に置く
     2. プロジェクトのプロパティを開き（[画面つきの手順](../../vs/include-dirs.md#additional)）構成を すべての構成、プラットフォームを x64 にする
@@ -41,6 +41,17 @@ Visual Studio での入れ方の基本は [外部ライブラリの入れ方](..
 
         （マニフェスト モードなら `vcpkg.json` の `dependencies` に `"tinygltf"` を足す）
     3. 1 つの `.cpp` だけで、`TINYGLTF_IMPLEMENTATION` を書いてから `#include <tiny_gltf.h>` する（上と同じ）
+
+=== "CMake"
+
+    vcpkg で入れた場合の CMake の書き方です。
+
+    ```cmake
+    find_package(tinygltf CONFIG REQUIRED)
+    target_link_libraries(MyGame PRIVATE tinygltf::tinygltf)
+    ```
+
+    ヘッダーのみのライブラリですが、`TINYGLTF_IMPLEMENTATION` を書いた `.cpp` が必要な点は同じです。
 
 !!! warning "TINYGLTF_IMPLEMENTATION は、1 つの .cpp だけ"
     `#define TINYGLTF_IMPLEMENTATION` を複数の `.cpp` に書くと関数の二重定義（`LNK2005`）になります。1 つの専用の `.cpp` に閉じ込めます（[ビルド時間の最適化](../../optimize/build-time.md)）。
@@ -91,17 +102,6 @@ int main() {
 | `stb_image` の二重定義 | プロジェクトがすでに `STB_IMAGE_IMPLEMENTATION` を持っている | `TINYGLTF_NO_STB_IMAGE` を定義し、自分の `stb_image` を使う（画像の読み込みを自分で行う） |
 | `C2589`、`C2059`（`min` や `max` 周辺） | `<windows.h>` のマクロとの衝突 | `NOMINMAX` を定義 |
 | `C4996`（非推奨の関数） | 古い C の関数 | `_CRT_SECURE_NO_WARNINGS` を定義するか警告を個別に無効化 |
-
-## CMake で使う
-
-vcpkg で入れた場合の CMake の書き方です。
-
-```cmake
-find_package(tinygltf CONFIG REQUIRED)
-target_link_libraries(MyGame PRIVATE tinygltf::tinygltf)
-```
-
-ヘッダーのみのライブラリですが、`TINYGLTF_IMPLEMENTATION` を書いた `.cpp` が必要な点は同じです。
 
 ## バージョンを固定する
 
