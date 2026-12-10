@@ -11,7 +11,7 @@ tags:
 
 理由は ImGui の構成にあります。ImGui の本体は描画の API にもウィンドウの仕組みにも依存しません。それをつなぐ**バックエンド**（`imgui_impl_win32.cpp` や `imgui_impl_dx11.cpp`）が別のファイルになっていて、自分が使う組み合わせの分だけをプロジェクトに足します。この足し算のしやすさがソースを入れる形式の利点です。
 
-このページは Visual Studio でソースを入れる方法（方法 1）、vcpkg（方法 2）、CMake（方法 3）の順に解説します。そのあと Win32 と DirectX 11 または DirectX 12 で、最小限の組み込みを済ませるコード、導入の確認、よくあるエラーを説明します。
+このページは Visual Studio でソースを入れる方法、vcpkg、CMake の順に導入を解説します。そのあと Win32 と DirectX 11 または DirectX 12 で、最小限の組み込みを済ませるコード、導入の確認、よくあるエラーを説明します。
 
 !!! tip "ポイント"
     - 基本は**ソースをプロジェクトに入れる**。本体の 4 つの `.cpp`、バックエンドの 2 つの `.cpp`、必要ならデモの 1 つの `.cpp` を足す。
@@ -29,49 +29,107 @@ tags:
 
 例のフォルダーは取り込み方の見本になります。**導入でつまずいたらまず例の `main.cpp` と見比べる**のが、公式の勧める解決方法です。例はわざと素朴に書かれています。きれいなフォントを読み込まずデモ ウィンドウはファイルを読めないので、テクスチャの表示などの例は含まれません。
 
-## 方法 1：ソースを入れる
+## 導入 {#install}
 
-### 1. ブランチを選ぶ
+=== "Visual Studio"
 
-取得する前にブランチを決めます。`master`（安定版）と `docking`（ドッキングとマルチビューポートが入った版）の 2 つがありどちらも保守されていていつでも切り替えられます。公式の README はリリースのタグもあるが最新の `master` か `docking` を取るのが、一般に安全でお勧めだと書いています。回帰の不具合は報告されるとすぐ直るとも書いています。エディタを作るなら `docking` ブランチを選びます（[ドッキングとビューポート](docking.md)）。
+    **1. ブランチを選ぶ**
 
-取得は `git clone` か GitHub の ZIP です。プロジェクトのサブモジュールにするかフォルダーをコピーしてコミットしてしまうかのどちらかを公式は勧めています。
+    取得する前にブランチを決めます。`master`（安定版）と `docking`（ドッキングとマルチビューポートが入った版）の 2 つがありどちらも保守されていていつでも切り替えられます。公式の README はリリースのタグもあるが最新の `master` か `docking` を取るのが、一般に安全でお勧めだと書いています。回帰の不具合は報告されるとすぐ直るとも書いています。エディタを作るなら `docking` ブランチを選びます（[ドッキングとビューポート](docking.md)）。
 
-```text
-git clone -b docking https://github.com/ocornut/imgui third_party/imgui
-```
+    取得は `git clone` か GitHub の ZIP です。プロジェクトのサブモジュールにするかフォルダーをコピーしてコミットしてしまうかのどちらかを公式は勧めています。
 
-### 2. ファイルをプロジェクトに足す
+    ```text
+    git clone -b docking https://github.com/ocornut/imgui third_party/imgui
+    ```
 
-次のファイルを Visual Studio のソリューション エクスプローラーで、プロジェクトに追加します（追加、既存の項目）。
+    **2. ファイルをプロジェクトに足す**
 
-- 本体の 4 つ: `imgui.cpp`、`imgui_draw.cpp`、`imgui_tables.cpp`、`imgui_widgets.cpp`。ImGui の中核でルートのフォルダーにあります。公式の手引きはルートの `*.cpp` と `*.h` はすべて足すと書いています
-- デモ: `imgui_demo.cpp`。`ImGui::ShowDemoWindow()` を使えるようにする。全部の部品の見本で学ぶのに最適です。公式はいつでも呼べるようにしておくことを勧めています
-- プラットフォームのバックエンド: `backends/imgui_impl_win32.cpp`。ウィンドウと入力を担当
-- 描画のバックエンド: DirectX 11 なら `backends/imgui_impl_dx11.cpp`、DirectX 12 なら `backends/imgui_impl_dx12.cpp`
+    次のファイルを Visual Studio のソリューション エクスプローラーで、プロジェクトに追加します（追加、既存の項目）。
 
-バックエンドはほかにも `imgui_impl_dx9`、`imgui_impl_dx10`、`imgui_impl_opengl3`、`imgui_impl_vulkan`、`imgui_impl_glfw`、`imgui_impl_sdl3` などがあります。自分が使う組み合わせの `.cpp` と `.h` だけを足します（[バックエンドと例](backends.md)）。
+    - 本体の 4 つ: `imgui.cpp`、`imgui_draw.cpp`、`imgui_tables.cpp`、`imgui_widgets.cpp`。ImGui の中核でルートのフォルダーにあります。公式の手引きはルートの `*.cpp` と `*.h` はすべて足すと書いています
+    - デモ: `imgui_demo.cpp`。`ImGui::ShowDemoWindow()` を使えるようにする。全部の部品の見本で学ぶのに最適です。公式はいつでも呼べるようにしておくことを勧めています
+    - プラットフォームのバックエンド: `backends/imgui_impl_win32.cpp`。ウィンドウと入力を担当
+    - 描画のバックエンド: DirectX 11 なら `backends/imgui_impl_dx11.cpp`、DirectX 12 なら `backends/imgui_impl_dx12.cpp`
 
-デバッグが楽になる任意のファイルが 3 組あります。
+    バックエンドはほかにも `imgui_impl_dx9`、`imgui_impl_dx10`、`imgui_impl_opengl3`、`imgui_impl_vulkan`、`imgui_impl_glfw`、`imgui_impl_sdl3` などがあります。自分が使う組み合わせの `.cpp` と `.h` だけを足します（[バックエンドと例](backends.md)）。
 
-- `misc/debuggers/imgui.natvis`: Visual Studio のデバッガーで、`ImVector<>` などの ImGui の型を読みやすく表示する。プロジェクトに追加するだけで有効になる
-- `misc/debuggers/imgui.natstepfilter`: ステップ実行で ImGui の小さな関数に入り込まないようにする
-- `misc/cpp/imgui_stdlib.cpp` と `imgui_stdlib.h`: `InputText` に `std::string` を直接渡せるようにする。`#include "misc/cpp/imgui_stdlib.h"` として `ImGui::InputText("名前", &name);` と書ける
+    デバッグが楽になる任意のファイルが 3 組あります。
 
-### 3. インクルード ディレクトリを足す
+    - `misc/debuggers/imgui.natvis`: Visual Studio のデバッガーで、`ImVector<>` などの ImGui の型を読みやすく表示する。プロジェクトに追加するだけで有効になる
+    - `misc/debuggers/imgui.natstepfilter`: ステップ実行で ImGui の小さな関数に入り込まないようにする
+    - `misc/cpp/imgui_stdlib.cpp` と `imgui_stdlib.h`: `InputText` に `std::string` を直接渡せるようにする。`#include "misc/cpp/imgui_stdlib.h"` として `ImGui::InputText("名前", &name);` と書ける
 
-プロジェクトのプロパティで C/C++、全般、追加のインクルード ディレクトリに次の 2 つを足します。
+    **3. インクルード ディレクトリを足す**
 
-```text
-$(SolutionDir)third_party\imgui
-$(SolutionDir)third_party\imgui\backends
-```
+    プロジェクトのプロパティで C/C++、全般、追加のインクルード ディレクトリに次の 2 つを足します。
 
-手引きの要点は `imgui/` と `imgui/backends/` の**両方**をインクルード パスに足すことです。片方だけだと `imgui.h` は見つかるのに `imgui_impl_win32.h` が見つからない、という症状になります。
+    ```text
+    $(SolutionDir)third_party\imgui
+    $(SolutionDir)third_party\imgui\backends
+    ```
 
-### 4. ライブラリをリンクする
+    手引きの要点は `imgui/` と `imgui/backends/` の**両方**をインクルード パスに足すことです。片方だけだと `imgui.h` は見つかるのに `imgui_impl_win32.h` が見つからない、という症状になります。
 
-DirectX 11 を使うなら `d3d11.lib` と `dxgi.lib`、DirectX 12 を使うなら `d3d12.lib` と `dxgi.lib` にリンクします。DX12 のバックエンドは実行時にシェーダーを `D3DCompile` で作るので、`d3dcompiler.lib` が必要ですがソースの中に `#pragma comment(lib, "d3dcompiler")` があり自動でリンクされます。DX11 のバックエンドも同じ仕組みです。自分のアプリがすでに DirectX を使っているならリンクの設定は済んでいるはずです。手引きにも「そのバックエンドが対応する API をすでに使っているアプリならそのままコンパイルとリンクが通る」とあります。リンクの問題の多くは ImGui ではなく下の DirectX や SDL などの導入にあります。
+    **4. ライブラリをリンクする**
+
+    DirectX 11 を使うなら `d3d11.lib` と `dxgi.lib`、DirectX 12 を使うなら `d3d12.lib` と `dxgi.lib` にリンクします。DX12 のバックエンドは実行時にシェーダーを `D3DCompile` で作るので、`d3dcompiler.lib` が必要ですがソースの中に `#pragma comment(lib, "d3dcompiler")` があり自動でリンクされます。DX11 のバックエンドも同じ仕組みです。自分のアプリがすでに DirectX を使っているならリンクの設定は済んでいるはずです。手引きにも「そのバックエンドが対応する API をすでに使っているアプリならそのままコンパイルとリンクが通る」とあります。リンクの問題の多くは ImGui ではなく下の DirectX や SDL などの導入にあります。
+
+=== "vcpkg"
+
+    ```powershell
+    vcpkg install imgui[win32-binding,dx11-binding]:x64-windows
+    ```
+
+    `[ ]` の中は使う**機能（feature）**の指定です。vcpkg の `imgui` ポートはバックエンドを機能として切り分けています。ポートの `vcpkg.json`（1.93.1）には次の機能があります。
+
+    - バックエンド（プラットフォーム）: `win32-binding`、`glfw-binding`、`sdl3-binding`、`osx-binding`、`android-binding`、`glut-binding`、`allegro5-binding`
+    - バックエンド（描画）: `dx9-binding`、`dx10-binding`、`dx11-binding`、`dx12-binding`、`opengl2-binding`、`opengl3-binding`、`vulkan-binding`、`metal-binding`、`webgpu-binding`、`sdl3-renderer-binding`、`sdlgpu3-binding`
+    - `docking-experimental`: ドッキングを有効にしてビルドする。マルチビューポートも同じブランチの機能なのでこの機能で使える
+    - `freetype`: フォントの描画を既定の stb_truetype ではなく、FreeType にする。`freetype-svg` は OpenType の SVG フォントにも対応
+    - `wchar32`: 文字を 16 ビットでなく 32 ビットで扱う（`ImWchar` を 32 ビットにする）
+    - `test-engine`: テスト エンジンもビルドする
+    - `libigl-imgui`: libigl 向けのヘッダーを入れる
+
+    マニフェスト モード（`vcpkg.json`）なら次のように書きます。
+
+    ```json
+    {
+      "dependencies": [
+        { "name": "imgui",
+          "features": ["win32-binding", "dx12-binding", "docking-experimental"] }
+      ]
+    }
+    ```
+
+    vcpkg 版はバックエンドのヘッダーが `backends/` の下に入るので、`#include <imgui.h>` と `#include <backends/imgui_impl_dx12.h>` のように書きます。ソースを入れる方法の `#include "imgui_impl_dx12.h"` とは少し違います。vcpkg のポートの版は公式の最新より少し遅れることがあります（この調査の時点では、ポートが 1.93.1、公式のソースが `1.93.2 WIP`）。
+
+=== "CMake"
+
+    ImGui は `CMakeLists.txt` を持ちません。自分でライブラリを定義します。
+
+    ```cmake
+    include(FetchContent)
+    FetchContent_Declare(
+      imgui
+      GIT_REPOSITORY https://github.com/ocornut/imgui.git
+      GIT_TAG docking)                  # ブランチ名またはタグ。固定したいなら、v1.92.0-docking のようなタグにする
+    FetchContent_MakeAvailable(imgui)
+
+    # ImGui 本体と、使うバックエンドだけを列挙する
+    add_library(imgui STATIC
+      ${imgui_SOURCE_DIR}/imgui.cpp
+      ${imgui_SOURCE_DIR}/imgui_draw.cpp
+      ${imgui_SOURCE_DIR}/imgui_tables.cpp
+      ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+      ${imgui_SOURCE_DIR}/imgui_demo.cpp
+      ${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp
+      ${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp)
+    target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
+    target_link_libraries(imgui PUBLIC d3d11 dxgi d3dcompiler)       # DX11 の場合
+    ```
+
+    `GIT_TAG` にブランチ名を書くと取得のたびに内容が変わる可能性があります。再現できるビルドが必要ならタグかコミットの ID を書きます。公式は自分のアプリにソースを直接入れる形を勧めており静的ライブラリにする場合は、手引きの範囲を超えて自力で解決することになります。
 
 !!! note "ImGui の C++ の標準"
     ImGui 本体は古い C++ でも動くように書かれていて、C++23 でもそのままビルドできます。ビルドの警告が気になるなら `third_party` をプロジェクトの「外部インクルード ディレクトリ」に指定し、警告のレベルを分けます。
@@ -79,62 +137,6 @@ DirectX 11 を使うなら `d3d11.lib` と `dxgi.lib`、DirectX 12 を使うな�
 ### 日本語のソースと /utf-8
 
 ImGui のコードに日本語の文字列リテラルを書くならソースを UTF-8 で保存し、コンパイラに `/utf-8` を渡します。そうしないと MSVC はソースを現在のコード ページで解釈して、文字が化けます（[UTF-8 の設定](../../vs/utf8.md)）。ImGui の既定のフォントは日本語を含まないのでフォントの読み込みも要ります（[フォント](fonts.md)）。
-
-## 方法 2：vcpkg で入れる
-
-```powershell
-vcpkg install imgui[win32-binding,dx11-binding]:x64-windows
-```
-
-`[ ]` の中は使う**機能（feature）**の指定です。vcpkg の `imgui` ポートはバックエンドを機能として切り分けています。ポートの `vcpkg.json`（1.93.1）には次の機能があります。
-
-- バックエンド（プラットフォーム）: `win32-binding`、`glfw-binding`、`sdl3-binding`、`osx-binding`、`android-binding`、`glut-binding`、`allegro5-binding`
-- バックエンド（描画）: `dx9-binding`、`dx10-binding`、`dx11-binding`、`dx12-binding`、`opengl2-binding`、`opengl3-binding`、`vulkan-binding`、`metal-binding`、`webgpu-binding`、`sdl3-renderer-binding`、`sdlgpu3-binding`
-- `docking-experimental`: ドッキングを有効にしてビルドする。マルチビューポートも同じブランチの機能なのでこの機能で使える
-- `freetype`: フォントの描画を既定の stb_truetype ではなく、FreeType にする。`freetype-svg` は OpenType の SVG フォントにも対応
-- `wchar32`: 文字を 16 ビットでなく 32 ビットで扱う（`ImWchar` を 32 ビットにする）
-- `test-engine`: テスト エンジンもビルドする
-- `libigl-imgui`: libigl 向けのヘッダーを入れる
-
-マニフェスト モード（`vcpkg.json`）なら次のように書きます。
-
-```json
-{
-  "dependencies": [
-    { "name": "imgui",
-      "features": ["win32-binding", "dx12-binding", "docking-experimental"] }
-  ]
-}
-```
-
-vcpkg 版はバックエンドのヘッダーが `backends/` の下に入るので、`#include <imgui.h>` と `#include <backends/imgui_impl_dx12.h>` のように書きます。ソースを入れる方法の `#include "imgui_impl_dx12.h"` とは少し違います。vcpkg のポートの版は公式の最新より少し遅れることがあります（この調査の時点では、ポートが 1.93.1、公式のソースが `1.93.2 WIP`）。
-
-## 方法 3：CMake（FetchContent）
-
-ImGui は `CMakeLists.txt` を持ちません。自分でライブラリを定義します。
-
-```cmake
-include(FetchContent)
-FetchContent_Declare(
-  imgui
-  GIT_REPOSITORY https://github.com/ocornut/imgui.git
-  GIT_TAG docking)                  # ブランチ名またはタグ。固定したいなら、v1.92.0-docking のようなタグにする
-FetchContent_MakeAvailable(imgui)
-
-# ImGui 本体と、使うバックエンドだけを列挙する
-add_library(imgui STATIC
-  ${imgui_SOURCE_DIR}/imgui.cpp
-  ${imgui_SOURCE_DIR}/imgui_draw.cpp
-  ${imgui_SOURCE_DIR}/imgui_tables.cpp
-  ${imgui_SOURCE_DIR}/imgui_widgets.cpp
-  ${imgui_SOURCE_DIR}/imgui_demo.cpp
-  ${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp
-  ${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp)
-target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
-target_link_libraries(imgui PUBLIC d3d11 dxgi d3dcompiler)       # DX11 の場合
-```
-
-`GIT_TAG` にブランチ名を書くと取得のたびに内容が変わる可能性があります。再現できるビルドが必要ならタグかコミットの ID を書きます。公式は自分のアプリにソースを直接入れる形を勧めており静的ライブラリにする場合は、手引きの範囲を超えて自力で解決することになります。
 
 ## バックエンドの組み込み（DirectX 11 の最小のコード）
 
