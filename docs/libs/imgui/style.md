@@ -124,11 +124,53 @@ style.ItemSpacing = ImVec2(8, 6);        // 部品と部品の間隔（横, 縦�
 
 ### ホバーの待ち時間
 
-`HoverStationaryDelay` はマウスが「止まった」とみなすまでの時間（秒）です。`HoverDelayShort` と `HoverDelayNormal` は `IsItemHovered(ImGuiHoveredFlags_DelayShort)` と `DelayNormal` が真になるまでの時間です。`imgui.h` のコメントによるとおおよそ 0.15 秒と 0.40 秒です。`HoverFlagsForTooltipMouse` と `HoverFlagsForTooltipNav` は `ImGuiHoveredFlags_ForTooltip` が指す既定のホバー条件です。マウス用とキーボード・ゲームパッド用で、別々に持ちます。
+`HoverStationaryDelay` はマウスが「止まった」とみなすまでの時間（秒）です。`HoverDelayShort` と `HoverDelayNormal` は `IsItemHovered(ImGuiHoveredFlags_DelayShort)` と `DelayNormal` が真になるまでの時間です。既定値は `HoverStationaryDelay` が 0.15 秒、`HoverDelayShort` が 0.15 秒、`HoverDelayNormal` が 0.40 秒です（`imgui.cpp` の `ImGuiStyle` のコンストラクターによる）。`HoverFlagsForTooltipMouse` と `HoverFlagsForTooltipNav` は `ImGuiHoveredFlags_ForTooltip` が指す既定のホバー条件です。マウス用とキーボード・ゲームパッド用で、別々に持ちます。既定では、マウス用は `Stationary | DelayShort | AllowWhenDisabled`（マウスが止まって 0.15 秒たったら出す）、キーボードとゲームパッド用は `NoSharedDelay | DelayNormal | AllowWhenDisabled`（0.40 秒待つ。ほかの部品で待った時間を共有しない）です。
 
 ### 色の配列
 
 `Colors` は `ImVec4`（R, G, B, A の順で 0.0〜1.0）の配列です。要素数は `ImGuiCol_COUNT` で `ImGuiCol_` の値が添字になります。次の節で全部を説明します。
+
+### 既定値の一覧 {#defaults}
+
+`ImGuiStyle` のコンストラクター（`imgui.cpp`）が設定する既定の値です。ピクセルの値は、フォントの大きさや高 DPI の倍率を掛ける前の値です。`ScaleAllSizes()` で拡大すると、各値の小数点以下は切り捨てられます（`imgui.cpp` が `ImTrunc` を使っています）。標準のテーマは、そのあとに `StyleColorsDark()` が `Colors` へ書き込みます。
+
+| 項目 | 既定値 | 項目 | 既定値 |
+| --- | --- | --- | --- |
+| `FontSizeBase` | 0（最初のフレームで、先頭のフォントの大きさになる） | `FontScaleMain` / `FontScaleDpi` | 1.0 / 1.0 |
+| `Alpha` | 1.0 | `DisabledAlpha` | 0.60 |
+| `WindowPadding` | (8, 8) | `WindowRounding` | 0.0 |
+| `WindowBorderSize` | 1.0 | `WindowBorderHoverPadding` | 4.0 |
+| `WindowMinSize` | (32, 32) | `WindowTitleAlign` | (0.0, 0.5) |
+| `WindowMenuButtonPosition` | `ImGuiDir_Left` | `ChildRounding` / `ChildBorderSize` | 0.0 / 1.0 |
+| `PopupRounding` / `PopupBorderSize` | 0.0 / 1.0 | `FramePadding` | (4, 3) |
+| `FrameRounding` / `FrameBorderSize` | 0.0 / 0.0 | `ItemSpacing` | (8, 4) |
+| `ItemInnerSpacing` | (4, 4) | `CellPadding` | (4, 2) |
+| `TouchExtraPadding` | (0, 0) | `IndentSpacing` | 21.0 |
+| `ColumnsMinSpacing` | 6.0 | `ScrollbarSize` | 14.0 |
+| `ScrollbarRounding` | 9.0 | `ScrollbarPadding` | 2.0 |
+| `GrabMinSize` | 12.0 | `GrabRounding` | 0.0 |
+| `LogSliderDeadzone` | 4.0 | `ImageRounding` / `ImageBorderSize` | 0.0 / 0.0 |
+| `TabRounding` | 5.0 | `TabBorderSize` | 0.0 |
+| `TabMinWidthBase` | 1.0 | `TabMinWidthShrink` | 80.0 |
+| `TabCloseButtonMinWidthSelected` | -1.0（常に見せる） | `TabCloseButtonMinWidthUnselected` | 0.0（ホバー時） |
+| `TabBarBorderSize` / `TabBarOverlineSize` | 1.0 / 1.0 | `TableAngledHeadersAngle` | 35 度（ラジアンで保持） |
+| `TableAngledHeadersTextAlign` | (0.5, 0.0) | `TreeLinesFlags` | `DrawLinesNone` |
+| `TreeLinesSize` / `TreeLinesRounding` | 1.0 / 0.0 | `MenuItemRounding` | 0.0 |
+| `SelectableRounding` | 0.0 | `DragDropTargetRounding` | 0.0 |
+| `DragDropTargetBorderSize` | 2.0 | `DragDropTargetPadding` | 3.0 |
+| `ColorMarkerSize` | 3.0 | `ColorButtonPosition` | `ImGuiDir_Right` |
+| `ButtonTextAlign` | (0.5, 0.5) | `SelectableTextAlign` | (0.0, 0.0) |
+| `InputTextCursorSize` | 1.0 | `SeparatorSize` | 1.0 |
+| `SeparatorTextBorderSize` | 3.0 | `SeparatorTextAlign` | (0.0, 0.5) |
+| `SeparatorTextPadding` | (20, 3) | `DisplayWindowPadding` | (19, 19) |
+| `DisplaySafeAreaPadding` | (3, 3) | `MouseCursorScale` | 1.0 |
+| `SymbolArrowSizeFactor` | (0.72, 0.40) | `SymbolArrowThicknessFactor` | 0.30 |
+| `AntiAliasedLines` | `true` | `AntiAliasedLineEnds` | `false` |
+| `AntiAliasedFill` | `true` | `CurveTessellationMaxError` | 1.12 |
+| `CircleTessellationMaxError` | 0.30 | `HoverStationaryDelay` | 0.15 秒 |
+| `HoverDelayShort` | 0.15 秒 | `HoverDelayNormal` | 0.40 秒 |
+
+数字から、いくつか分かることがあります。`SymbolArrowSizeFactor` と `SymbolArrowThicknessFactor` の既定値は、1.92 以降の新しい矢印の形で、コメントによると、昔の矢印は (0.60, 0.70) と太さ 0.0（塗りつぶし）でした。`DragDropTargetRounding` の既定は 0.0 ですが、ヘッダーは「負なら `FrameRounding` を使う」と書いています。`SeparatorTextBorderSize` は 3.0 で、`SeparatorSize`（1.0）とは別の設定です。`IndentSpacing` の 21 は、フォントの大きさ 13 に `FramePadding.x` の 4 の 2 倍を足した値で、ヘッダーのコメントの式 `FontSize + FramePadding.x * 2` と一致します。
 
 ## 色の一覧：ImGuiCol_ {#colors}
 
