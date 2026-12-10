@@ -1,3 +1,18 @@
+/* Web フォントは読み込まず（Noto Sans JP は重い）、OS に入っているフォントを使う */
+:root {
+  --md-text-font: "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", Meiryo, system-ui, sans-serif;
+  --md-code-font: "Cascadia Mono", "JetBrains Mono", Consolas, "SF Mono", Menlo, monospace;
+}
+
+/* 画面の外にある重い要素は、見えるまで描画しない（長いページの最初の表示が速くなる） */
+.md-typeset > div.highlight,
+.md-typeset > table,
+.md-typeset > details,
+.md-typeset > svg.fig {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+}
+
 :root {
   --kd-must: #d32f2f;
   --kd-often: #f57c00;

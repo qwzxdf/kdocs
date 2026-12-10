@@ -499,11 +499,8 @@
   function Init() {
     AddButton();
     Highlight();
-    if (typeof requestIdleCallback === "function") {
-      requestIdleCallback(() => Load(), { timeout: 4000 });
-    } else {
-      setTimeout(Load, 2000);
-    }
+    // 索引（十数 MB）は、検索を開くか、検索ボタンに触れるまで読まない。
+    // 以前は、ページを開くたびに空き時間で読んでいて、検索を使わない人にも重かった。
   }
 
   document.addEventListener("keydown", (event) => {

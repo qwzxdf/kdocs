@@ -1,5 +1,6 @@
 mkdocs>=1.6,<2
 mkdocs-material>=9.5,<10
 mkdocs-awesome-pages-plugin>=2.9,<3
+mkdocs-minify-plugin>=0.8,<1
 beautifulsoup4>=4.12,<5
 pyyaml>=6,<7

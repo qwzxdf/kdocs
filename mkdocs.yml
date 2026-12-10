@@ -33,10 +33,10 @@ theme:
       toggle:
         icon: material/brightness-4
         name: システム設定に合わせる
-  font:
-    text: Noto Sans JP
-    code: JetBrains Mono
+  font: false
   features:
+    - navigation.instant
+    - navigation.instant.prefetch
     - navigation.tabs
     - navigation.sections
     - navigation.indexes
@@ -59,10 +59,13 @@ hooks:
   - hooks/pageicons.py
   - hooks/searchindex.py
   - hooks/redirects.py
+  - hooks/lazyimg.py
 
 plugins:
   - awesome-pages
   - tags
+  - minify:
+      minify_html: true
 
 extra_javascript:
   - javascripts/godbolt.js
