@@ -212,7 +212,7 @@ ImGui::Text(ICON_FA_TRASH " 削除");
 
 ### 色付きのグリフと絵文字
 
-絵文字のようなカラーのグリフは FreeType のレンダラー（`imgui_freetype`）と FreeType 2.10 以上、そして `FontLoaderFlags` に `ImGuiFreeTypeLoaderFlags_LoadColor`（1.92.0 より前の名前は `ImGuiFreeTypeBuilderFlags_LoadColor` を立てると表示できます。0xFFFF より大きい文字コードを扱うには、`imconfig.h` で `IMGUI_USE_WCHAR32` を定義します。肌の色の修飾子など一部の種類のカラー フォントには対応していません。
+絵文字のようなカラーのグリフは FreeType のレンダラー（`imgui_freetype`）と FreeType 2.10 以上、そして `FontLoaderFlags` に `ImGuiFreeTypeLoaderFlags_LoadColor`（1.92.0 より前の名前は `ImGuiFreeTypeBuilderFlags_LoadColor`）を立てると表示できます。0xFFFF より大きい文字コードを扱うには、`imconfig.h` で `IMGUI_USE_WCHAR32` を定義します。肌の色の修飾子など一部の種類のカラー フォントには対応していません。
 
 ### 自作のアイコン（カスタム矩形）
 
