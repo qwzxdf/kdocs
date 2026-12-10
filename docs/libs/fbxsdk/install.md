@@ -9,32 +9,33 @@ tags:
 
 FBX SDK は**Autodesk のサイトからインストーラーをダウンロード**して入れます（vcpkg などのパッケージ管理には、標準ではありません）。手動の設定（インクルード・ライブラリ・DLL）が必要です（導入の基本は [外部ライブラリの入れ方](../../vs/libraries.md#lib_dll)）。
 
-## 入手とインストール
+## 導入 {#install}
 
-1. ダウンロード: Autodesk の「FBX SDK」のページから、Visual Studio のバージョンに合う Windows 用のインストーラーを取得（Autodesk のアカウント・ライセンスへの同意が必要な場合がある）
-2. インストール: インストーラーを実行。既定では `C:\Program Files\Autodesk\FBX\FBX SDK\<バージョン>\` に入る
-3. 中身を確認: `include\`（ヘッダ）、`lib\`（ライブラリ）、`samples\`（サンプル）
+=== "Visual Studio"
 
-!!! warning "Autodesk のライセンスを確認する"
-    FBX SDK は Autodesk のライセンス（製品に組み込んで、再配布する条件）に従います。ゲームの配布（DLL の同梱）が許される条件・表示すべき著作権を必ず確認します。商用では特に重要です。ライセンスが厳しい・不安な場合は[ufbx](../ufbx/index.md)（MIT）やglTF への変換を検討します。
+    1. ダウンロード: Autodesk の「FBX SDK」のページから、Visual Studio のバージョンに合う Windows 用のインストーラーを取得（Autodesk のアカウント・ライセンスへの同意が必要な場合がある）
+    2. インストール: インストーラーを実行。既定では `C:\Program Files\Autodesk\FBX\FBX SDK\<バージョン>\` に入る
+    3. 中身を確認: `include\`（ヘッダ）、`lib\`（ライブラリ）、`samples\`（サンプル）
+    4. プロジェクトのプロパティを開き（[画面つきの手順](../../vs/include-dirs.md#additional)）構成を **Debug**（または Release）、プラットフォームを x64 にする
+    5. C/C++ → 全般 → 追加のインクルード ディレクトリ に SDK の `include` を追加する
 
-## プロジェクトの設定
+        ```text
+        C:\Program Files\Autodesk\FBX\FBX SDK\2020.3.7\include
+        ```
 
-1. プロジェクトのプロパティを開き（[画面つきの手順](../../vs/include-dirs.md#additional)）構成を **Debug**（または Release）、プラットフォームを x64 にする
-2. C/C++ → 全般 → 追加のインクルード ディレクトリ に SDK の `include` を追加する
+    6. リンカー → 全般 → 追加のライブラリ ディレクトリ に構成とランタイムに合う `lib` フォルダーを追加する
 
-    ```text
-    C:\Program Files\Autodesk\FBX\FBX SDK\2020.3.7\include
-    ```
+        ```text
+        C:\Program Files\Autodesk\FBX\FBX SDK\2020.3.7\lib\vs2022\x64\debug
+        ```
 
-3. リンカー → 全般 → 追加のライブラリ ディレクトリ に構成とランタイムに合う `lib` フォルダーを追加する
+    7. リンカー → 入力 → 追加の依存ファイル に`libfbxsdk-md.lib`（または `-mt`）などを追加する
+    8. 実行ファイルの横に `libfbxsdk.dll` をコピーする（DLL 版を使う場合）
 
-    ```text
-    C:\Program Files\Autodesk\FBX\FBX SDK\2020.3.7\lib\vs2022\x64\debug
-    ```
+    !!! warning "Autodesk のライセンスを確認する"
+        FBX SDK は Autodesk のライセンス（製品に組み込んで、再配布する条件）に従います。ゲームの配布（DLL の同梱）が許される条件・表示すべき著作権を必ず確認します。商用では特に重要です。ライセンスが厳しい・不安な場合は[ufbx](../ufbx/index.md)（MIT）やglTF への変換を検討します。
 
-4. リンカー → 入力 → 追加の依存ファイル に`libfbxsdk-md.lib`（または `-mt`）などを追加する
-5. 実行ファイルの横に `libfbxsdk.dll` をコピーする（DLL 版を使う場合）
+    vcpkg・Conan など、パッケージ管理での入れ方はありません（標準では用意されていない）。CMake で使う場合も、上のインストーラーで入れた `include` と `lib` を、自分で指定します。
 
 ### ライブラリの種類（ランタイムに合わせる）
 
