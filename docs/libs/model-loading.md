@@ -107,18 +107,19 @@ glTF を読むライブラリは tinygltf と fastgltf のほかに、C の単�
 | JSON | nlohmann（既定） | 自前（純 C） | simdjson | 自前 |
 | 画像のデコード | stb_image | 任意（stb_image） | しない | しない |
 | 書き出し | できる | できる | できる（`Exporter`） | 限定的 |
-| アクセサーの補助 | なし | 検証が強い | あり（スパース対応） | あり |
+| アクセサーの補助 | なし（スパースも自分で） | 要素サイズとストライドの関数のみ | あり（スパース・行列対応） | あり（スパースは一部の関数のみ） |
+| Draco の展開 | 任意（`TINYGLTF_ENABLE_DRACO`） | 実装に Draco の処理が見つからない | しない | しない |
 | 型の安全 | `-1` と `int` | POD の C 構造体 | `optional`・`variant` | ポインター |
 
-（tinygltf v3 と cgltf の列は、公式の説明の範囲で埋めました。cgltf の中身は読んでいません）
+（tinygltf v2.9 と fastgltf の列は fastgltf の概要ページの比較表と tinygltf のヘッダーで確かめました。tinygltf v3 の列は `tiny_gltf_v3.h` の宣言を読んで埋めました。cgltf の列は fastgltf の概要ページの記述に基づき cgltf の中身は読んでいません）
 
 違いが効く場面を場面ごとに考えます。
 
 学習や小さなツールなら tinygltf の v2.9 系が、手軽です。ヘッダーを置いて `LoadASCIIFromFile` を呼べば、`Model` が得られ画像もデコードされます。[読み込み API](tinygltf/loading.md) と[データの取り出し方](tinygltf/reading.md)で、一通りの使い方が分かります。
 
-ロード時間が問題になるなら fastgltf です。公式の測定では base64 を多く含むファイルで tinygltf の約 24 倍、JSON が大きなシーンで 1.4 倍でした。画像のデコードは自分で行うので、`stb_image` などを使いデコードを別スレッドに回します。`Parser` はスレッドごとに 1 つ持ちます（[fastgltf](fastgltf/index.md)）。
+ロード時間が問題になるなら fastgltf です。fastgltf の公式の測定では base64 を多く含むファイルで（RapidJSON を使う）tinygltf の約 24.6 倍、JSON が大きなシーンで 1.4 倍でした。条件によって差が大きく変わるので自分のアセットで測ります。画像のデコードは自分で行うので `stb_image` などを使いデコードを別スレッドに回します。`Parser` はスレッドごとに 1 つ持ちます（[fastgltf](fastgltf/index.md)）。
 
-信頼できないファイル（ユーザーが持ち込む MOD、ネットから取得したモデル）を読むなら検証の強さが大事です。tinygltf v3 は範囲外のインデックスを既定で拒否し、ファズ テストを持ちます。fastgltf は `validate` と `validateAccessorBounds` で、追加の検証をかけられます。どちらでも読み込みを別プロセスや WASM のサンドボックスに隔離する方法があります（tinygltf の README は、WASI のビルドを勧めています）。
+信頼できないファイル（ユーザーが持ち込む MOD、ネットから取得したモデル）を読むなら検証の強さが大事です。tinygltf v3 は範囲外のインデックスを既定で拒否し、ファズ テストを持ちます。fastgltf は `validate` と `validateAccessorBounds` で追加の検証をかけられます。tinygltf v3 のヘッダーは外部ファイルを読むとき `..` や絶対パスを含む URI を拒否するもののフォルダーへの閉じ込めまではしないと注意書きしています。攻撃者が作れるファイルを読むときは `tg3_fs_callbacks` で読めるフォルダーを自分で制限します。さらに、読み込みを別プロセスやサンドボックスに隔離する方法もあります（これはこのサイトの提案で、tinygltf の README は WASM のブラウザー デモのビルドを載せているだけです）。
 
 ## 読み込みの流れを設計する {#pipeline}
 
@@ -149,9 +150,15 @@ glTF を読むライブラリは tinygltf と fastgltf のほかに、C の単�
 - UV の原点: glTF は左上（DirectX と同じ）、FBX・OBJ は左下（`v = 1 - v`）
 - 巻き順: どれも反時計回りが表。このサイトは時計回りが表なので、左手系へ変換するときインデックスを入れ替える
 - 色空間: ベースカラーは sRGB、法線・メタリック・ラフネスはリニア（[PBR](../3d/pbr.md)）
-- ボーンの重みの数: 頂点あたり 4 つに制限（GPU スキニング）
+- ボーンの重みの数: glTF は `JOINTS_1` / `WEIGHTS_1` で 5 本以上も持てるが、GPU スキニングでは頂点あたり 4 本に絞るのが一般的。絞ったら重みの合計を 1 に直す
 - テクスチャのパス: 相対パスにして、ゲームのフォルダーで探す
 - 読み込み後の解放: ライブラリのデータは、ゲーム用にコピーして解放
+
+## 参考資料
+
+- glTF 2.0 Specification（Khronos Group）: <https://github.com/KhronosGroup/glTF/tree/main/specification/2.0>。アクセサーの型とアライメント、頂点属性、ノードの変換、アニメーション、マテリアルの alphaMode、GLB の構造（Binary glTF Layout）、拡張の宣言を読みました。Properties Reference（各プロパティの一覧）と BRDF の付録は、細かい所まで読んでいません。
+- fastgltf のドキュメントの概要ページ（`docs/overview.rst`）: ライブラリの機能比較と測定結果。
+- tinygltf の README と `tiny_gltf_v3.h`、`attic/tiny_gltf.h`（v2.9 系）: 比較表の確認に使いました。
 
 ## 関連ページ
 

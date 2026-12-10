@@ -256,7 +256,7 @@ glTF の最も小さな例（三角形 1 つ）です。**番号でどうつな�
 
 | キー | 意味 | 例 |
 | --- | --- | --- |
-| `componentType` | 1 つの数の型 | `5126`＝float、`5123`＝unsigned short、`5125`＝unsigned int、`5121`＝unsigned byte |
+| `componentType` | 1 つの数の型 | `5126`＝float、`5125`＝unsigned int、`5123`＝unsigned short、`5122`＝short、`5121`＝unsigned byte、`5120`＝byte |
 | `type` | まとまりの種類 | `"SCALAR"`（1 つ）、`"VEC2"`、`"VEC3"`、`"VEC4"`、`"MAT4"` |
 | `count` | 要素の個数 | 頂点の数 |
 | `byteOffset` | bufferView の先頭からのずれ | `0`、`12` |
@@ -264,6 +264,42 @@ glTF の最も小さな例（三角形 1 つ）です。**番号でどうつな�
 | `min` / `max` | 値の範囲 | POSITION は必須（境界の計算に使える） |
 
 「`VEC3` の `float` が `count` 個」と指定すれば、頂点の位置の並びが取り出せます。
+
+#### 型の組み合わせと 1 要素の大きさ
+
+仕様（glTF 2.0 Specification の Accessors の節）は、`componentType` と `normalized` の組み合わせで「実効的な成分の型」を決めます。`5120`〜`5123` の 4 つは整数のままでも `normalized: true` を付けて 0〜1（符号つきなら −1〜+1）の小数として読むこともできます。変換式は `unsigned byte` なら `c / 255.0`、`unsigned short` なら `c / 65535.0` です。符号つきは `max(c, -127) / 127.0`（byte）と `max(c, -32767) / 32767.0`（short）なので `-128` と `-127` はどちらも `-1.0` になります。`normalized` を `true` にできるのは整数の型だけで `5125`（unsigned int）と `5126`（float）には付けられません。多バイトの値はすべてリトルエンディアンです。
+
+1 要素の大きさは成分の大きさに成分の数（`SCALAR` が 1、`VEC2` が 2、`VEC3` が 3、`VEC4` が 4、`MAT2` が 4、`MAT3` が 9、`MAT4` が 16）を掛けたものです。`VEC3` の `float` なら 12 バイト、`VEC2` の `unsigned short` なら 4 バイトです。行列だけは例外で**列ごとに 4 バイトの倍数へ切り上げます**。`MAT3` の `unsigned byte` は 1 列が 3 バイトではなく 4 バイトになり全体で 12 バイトです（`MAT2` の 1 バイト成分は 8 バイト、`MAT3` の 2 バイト成分は 24 バイト）。スキンの逆バインド行列は `MAT4` の `float`（64 バイト）なので、この切り上げは関係しません。
+
+#### 並びのきまり
+
+bufferView の中の i 番目の要素は `accessor.byteOffset + i × stride` の位置から始まります。`stride` は bufferView に `byteStride` があればその値、なければ 1 要素の大きさです。bufferView の長さは最後の要素まで入る長さ（`byteOffset + (count − 1) × stride + 要素の大きさ`）以上でなければなりません。足りないファイルは壊れているので読む前に確かめると範囲外アクセスを防げます。
+
+`accessor.byteOffset` と `bufferView.byteOffset` はどちらも成分の大きさの倍数でなければなりません。頂点属性に使う accessor はさらに厳しく 4 バイト境界に置きます。この決まりのおかげで読み込み側は buffer の先頭を `float*` や `uint16_t*` にそのまま読み替えられます。`memcpy` でコピーすれば済むので境界の揃っていない読み方（1 バイトずつ組み立てる）は要りません。
+
+#### bufferView を持たない accessor とスパース accessor
+
+`bufferView` が無い accessor はすべての要素が 0 として扱われます。モーフ ターゲットで「ほとんどの頂点は動かない」ときのために `sparse` で一部の要素だけを置き換えられます。`sparse` は `count`（置き換える個数）、`indices`（置き換える要素の番号。unsigned の整数で昇順で重複なし）、`values`（置き換えた値）を持ちます。i 番目の値を求めるには `indices` に i があれば `values` の対応する値をなければ元の accessor の値（`bufferView` が無ければ 0）を使います。たとえば 12636 頂点のうち 10 頂点だけが動くモーフなら密に書く 12636 × 12 バイトの代わりに、10 個の番号と 10 個のベクトルで済みます。tinygltf は `Accessor::sparse` に持たせますがフラットな配列として取り出す補助は用意していないので、自分で上の手順を書く必要があります（このコードは仕様から書いたもので、コンパイルしていません）。
+
+```cpp
+// sparse accessor の i 番目の要素を求める考え方（成分は float の VEC3 とする）。
+// dense: 密な値の配列（bufferView が無ければ 0 で埋めた配列）
+// sparse_indices / sparse_values: sparse.indices と sparse.values を読んだもの（ともに sparse.count 個）
+void ApplySparse(std::vector<float>& dense,
+                 const std::vector<uint32_t>& sparse_indices,
+                 const std::vector<float>& sparse_values) {
+  for (size_t j = 0; j < sparse_indices.size(); ++j) {
+    const size_t dst = static_cast<size_t>(sparse_indices[j]) * 3;  // 3 は VEC3 の成分数
+    dense[dst + 0] = sparse_values[j * 3 + 0];  // 置き換えるので、元の値は使わない
+    dense[dst + 1] = sparse_values[j * 3 + 1];
+    dense[dst + 2] = sparse_values[j * 3 + 2];
+  }
+}
+```
+
+#### min / max
+
+`min` と `max` は成分ごとの最小値と最大値の配列で長さは成分の数と同じです。頂点の位置（`POSITION`）とアニメーションの入力（時刻）の accessor には、**必ず付けなければなりません**。位置の `min` / `max` はそのままメッシュの AABB（軸に平行な箱）になるので、バッファを走査せずにカリング用の境界を作れます。`normalized` な整数の accessor でも `min` / `max` は正規化する前の整数の値で書きます。float の accessor では JSON の数値が float に丸めたあとで一致していれば有効です（`1.2` と書かれていても、float の `1.2` の値と一致します）。
 
 ### byteStride（インターリーブ）
 
@@ -275,7 +311,9 @@ glTF の最も小さな例（三角形 1 つ）です。**番号でどうつな�
 ```
 
 - `byteStride` が無い: 要素は隙間なく並ぶ
-- `byteStride` がある: 次の要素までの距離。要素の大きさより大きい
+- `byteStride` がある: 次の要素までの距離。要素の大きさ以上
+
+仕様は `byteStride` に決まりを置いています。値は 4 以上 252 以下の 4 の倍数で bufferView の長さを超えてはいけません。同じ bufferView を 2 つ以上の頂点属性が使うときは、必ず `byteStride` を書きます。頂点属性以外（インデックスやアニメーションの値）の bufferView には書いてはいけません。
 
 tinygltf では`Accessor::ByteStride(bufferView)` が、実際の間隔を返します（隙間なしなら要素のサイズ）。
 
@@ -298,14 +336,16 @@ tinygltf では`Accessor::ByteStride(bufferView)` が、実際の間隔を返し
 - `translation`: 位置 `[x, y, z]`
 - `rotation`: 回転 `[x, y, z, w]`（クォータニオン）
 - `scale`: 拡大 `[x, y, z]`
-- `matrix`: 上の 3 つの代わりに4×4 行列（16 個、列優先）で指定
+- `matrix`: 上の 3 つの代わりに4×4 行列（16 個、列優先）で指定。最後の行が `(0, 0, 0, 1)` でせん断や射影を含まない（TRS に分解できる）行列でなければならない
 - `skin`: ボーンを使うときスキンの番号
 - `camera`: カメラを使うときカメラの番号
 
 !!! warning "TRS と matrix は、どちらか一方"
     `translation` / `rotation` / `scale` と `matrix` は、どちらか一方で指定されます。tinygltf では`matrix` が空かどうかで、判断します（[データの取り出し方](reading.md)）。
 
-`scenes[i].nodes` はそのシーンの根（ルート）のノードの番号です。根から `children` をたどると全ノードに到達します。
+`scenes[i].nodes` はそのシーンの根（ルート）のノードの番号です。根から `children` をたどると全ノードに到達します。ノードの親子はサイクルのない木の集まりでなければならず 1 つのノードの親は 0 個か 1 個です。同じ番号を `children` に 2 回書くこともできません。
+
+TRS から局所行列を作る順序は拡大 → 回転 → 移動です。列ベクトルの書き方では `M = T × R × S` になります（`translation` は最後に足されます）。ノードのワールド行列は親のワールド行列に自分の局所行列を掛けたものです。回転のクォータニオンは `(x, y, z, w)` の順で長さが 1 でなければなりません。何も書かなければ局所変換は単位行列です。アニメーションの対象にできるのは `matrix` を持たないノードだけです。行列の分解は一意に決まらず 1 つの成分だけを動かすと実装によって結果が変わるからです。
 
 ## メッシュとプリミティブ
 
@@ -339,7 +379,11 @@ tinygltf では`Accessor::ByteStride(bufferView)` が、実際の間隔を返し
 | `TEXCOORD_1` | UV（2 組目。ライトマップなど） | `VEC2` |
 | `COLOR_0` | 頂点カラー | `VEC3` / `VEC4` |
 | `JOINTS_0` | 影響を受けるボーンの番号（4 つ） | `VEC4` unsigned byte/short |
-| `WEIGHTS_0` | ボーンの重み（4 つ。合計 1） | `VEC4` float |
+| `WEIGHTS_0` | ボーンの重み（4 つ。合計 1） | `VEC4` float、または正規化した unsigned byte/short |
+
+仕様はこの表の組み合わせ以外を認めていません。`TEXCOORD_n` と `COLOR_n` は float のほかに**正規化した** unsigned byte / unsigned short でも書けます（`normalized: true`）。`COLOR_n` の `n` と `TEXCOORD_n` の `n` は 0 から欠番なしに増やします（`TEXCOORD_1` があるなら `TEXCOORD_0` も必要です）。名前が `_` で始まる属性（`_TEMPERATURE` など）はアプリケーション独自のデータです。`COLOR_0` の成分は 0〜1 の範囲に入っていなければならず `TANGENT` の `w` は −1 か +1 です。1 つのプリミティブの属性の accessor は `count` がすべて同じでなければなりません。
+
+ボーンが 1 頂点につき 5 本以上必要なときは `JOINTS_1` と `WEIGHTS_1`（さらに 4 本ぶん）を足します。`JOINTS_n` と `WEIGHTS_n` は必ず対で書き使わない枠は重み 0・ボーン番号 0 にします。重みを正規化した整数で持つときは合計がちょうど 1 になっていなければなりません（unsigned byte なら 255 を使って合計 255 になるよう量子化します）。仕様は実装が最初の 4 本だけに対応してよいとしているので、ゲーム側で「1 頂点 4 本まで」と決めて書き出すのは普通のやり方です。
 
 このプリミティブごとに 1 回の描画（`DrawIndexed`）になります。マテリアルが 2 つならプリミティブは 2 つです（[メッシュとテクスチャ](../../3d/mesh-textures.md)）。
 
@@ -387,6 +431,14 @@ tinygltf では`Accessor::ByteStride(bufferView)` が、実際の間隔を返し
 2. テクスチャ → 画像・サンプラー: `source` ＝ `images[…]`、`sampler` ＝ `samplers[…]`
 
 同じ画像を別のサンプラーで使うときは、`textures` の要素が増えます（画像は 1 つテクスチャが 2 つ）。
+
+### alphaMode と doubleSided
+
+マテリアルには透明の扱いを決める `alphaMode` があります。値は 3 つです。`OPAQUE`（既定）はアルファを無視して不透明に描きます。`MASK` はベースカラーのアルファが `alphaCutoff`（既定 0.5）以上なら不透明、未満なら完全に透明として扱います。木の葉や金網のように「抜け」で表すものに使い深度は書き込むのでソートは要りません。`BLEND` は背景と「over」で混ぜる半透明です。ソートの要・不要や深度の書き込みは仕様が実装に任せています（完全な正解がないからです）。
+
+`doubleSided` が `false`（既定）なら裏向きの三角形は描きません。`true` なら両面を描き裏から見た面の法線は反転して使います。薄い布や葉のように裏側も見えるモデルに使います。バックフェイス カリングの設定をマテリアルから決める値だと覚えておくと `D3D11_RASTERIZER_DESC` の `CullMode` を切り替える場所が分かります。
+
+マテリアルを何も指定しないプリミティブはプロパティが 1 つも無い既定のマテリアルで描きます。ベースカラーは白（金属度と粗さは 1）ですが発光はなく照明が無ければ黒く見えます。
 
 ### PBR のテクスチャ
 
@@ -443,7 +495,9 @@ tinygltf では`Accessor::ByteStride(bufferView)` が、実際の間隔を返し
 - `samplers[j].output`: 値の accessor の番号（`VEC3` / `VEC4`）
 - `interpolation`: 補間：`LINEAR`、`STEP`、`CUBICSPLINE`
 
-時刻の配列と値の配列は同じ数で、時刻 `input[k]` のときの値が `output[k]` です（[スキニング](../../3d/skinning-animation.md)のキーフレーム）。
+時刻の配列と値の配列は同じ数で時刻 `input[k]` のときの値が `output[k]` です（[スキニング](../../3d/skinning-animation.md)のキーフレーム）。ただし `CUBICSPLINE` だけは別で 1 つのキーフレームに「入力側の接線・値・出力側の接線」の 3 つが並ぶので、`output` の要素数は `input` の 3 倍です。
+
+仕様は時刻の accessor に決まりを置いています。型は `SCALAR` の float で `min` と `max` が必須です。値は 0 以上で**厳密に増加**します（同じ時刻を 2 回書けません）。単位は秒でアニメーションの開始時刻からの相対値です。`interpolation` を省略したときは `LINEAR` です。回転（クォータニオン）の `LINEAR` は球面線形補間（slerp）です。隣り合う 2 つのキーフレームの内積が負のときは片方の符号をすべて反転して、短いほうの弧を通るようにします。`STEP` は次のキーフレームの時刻までは前の値を保ちます。`CUBICSPLINE` はキーフレームが 2 個以上ないと使えません。
 
 ## 構造の覚え方
 
@@ -545,3 +599,8 @@ tinygltf では`Accessor::ByteStride(bufferView)` が、実際の間隔を返し
 - [メッシュとテクスチャ](../../3d/mesh-textures.md)
 - [スキニングとアニメーション](../../3d/skinning-animation.md)
 - [PBR（物理ベースレンダリング）](../../3d/pbr.md)
+
+## 参考資料
+
+- glTF 2.0 Specification（Khronos Group。<https://github.com/KhronosGroup/glTF/tree/main/specification/2.0>）の Accessors・Buffer Views・Vertex Attributes・Nodes and Hierarchy・Transformations・Skins・Animations・Materials（alphaMode と doubleSided）の各節を読み、この章の数字と決まりを突き合わせました。
+- 読んでいない範囲: Cameras、Morph Targets の適用の式、Properties Reference、BRDF の付録。このページでは解説していません。
