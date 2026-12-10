@@ -35,6 +35,7 @@ tags:
 | [コルーチンとスレッド](coroutines-threads.md) | `sol::coroutine`、`sol::thread`、`yielding`、スレッドの安全性 |
 | [エラーと安全性](errors-safety.md) | エラー処理、例外、安全性のマクロ、パニック、コンパイルの注意 |
 | [所有権とカスタマイズ](ownership-customization.md) | オブジェクトの寿命、`stack` の拡張点、`unique_usertype_traits` |
+| [基本型・参照型・走査キー](core-types.md) | `sol::type`、`reference`、`stack_reference`、`lua_value`、`create_if_nil` |
 
 ## 導入（Visual Studio） {#setup}
 

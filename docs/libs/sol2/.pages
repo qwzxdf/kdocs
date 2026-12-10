@@ -8,3 +8,4 @@ nav:
   - coroutines-threads.md
   - errors-safety.md
   - ownership-customization.md
+  - core-types.md

@@ -98,15 +98,16 @@ two_things sol_lua_get(sol::types<two_things>, lua_State* L, int index,
   return two_things{a, b};
 }
 
-// 押し込み: 構造体を 2 つの値として積む
-int sol_lua_push(sol::types<two_things>, lua_State* L, const two_things& v) {
+// 押し込み: 構造体を 2 つの値として積む。
+// 公式の例では、check と get と違って sol::types<T> を取らない（lua_State* が先頭）
+int sol_lua_push(lua_State* L, const two_things& v) {
   int amount = sol::stack::push(L, v.a);             // 1 つ積む
   amount += sol::stack::push(L, v.b);                // もう 1 つ積む
   return amount;                                     // 積んだ数は 2
 }
 ```
 
-上の 3 つの関数の引数リスト（`sol::types<T>` や `Handler`）は、公式の説明の趣旨から書き起こしたもので、版による違いを確かめていません。実際に書くときは公式の customization の例と照らしてください。使う側は特別なことをしなくて済みます。
+上の 3 つの関数は、公式のサンプル `examples/source/customization_multiple.cpp`（develop ブランチ）と同じ引数リストです。`sol_lua_check` と `sol_lua_get` は先頭に `sol::types<T>`（どの型の関数かを選ぶタグ）を取り、`sol_lua_push` は取らず `lua_State*` から始まります。ここを取り違えると、関数が見つからずに既定の userdata 経路へ落ちて、実行時に意図しない変換になります。使う側は特別なことをしなくて済みます。
 
 ```cpp
 lua.script("function f(a, b) print(a, b) return a, b end");
