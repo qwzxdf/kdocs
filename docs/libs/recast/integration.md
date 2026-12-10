@@ -14,51 +14,53 @@ Recast & Detour を自分のプロジェクトで使うとき最初に迷うの�
 !!! tip "ポイント"
     取り込み方はソースを直接プロジェクトに入れるのがいちばん一般的です。ビルド側（ツール）は `Recast`・`Detour`・`DebugUtils` をゲーム本体は `Detour` だけを入れるように分けられます。メモリ確保は `rcAllocSetCustom` と `dtAllocSetCustom` で差し替えられます。ログとタイマーは `rcContext` を継承して受け取ります。公式は DLL として公開するための安定した C API をまだ提供していません。
 
-## ソースを直接取り込む
+## 導入 {#install}
 
-公式がいちばん推奨する方法です。ライブラリとしてではなく `DebugUtils`・`Detour`・`DetourCrowd`・`DetourTileCache`・`Recast` のソース ディレクトリを必要な分だけプロジェクトに追加します。それぞれの役目は次のとおりです。
+=== "Visual Studio"
 
-`Recast` はナビメッシュを作る中心のシステムです。`Detour` は実行時にナビメッシュを扱う窓口と問い合わせのシステムです。`DetourCrowd` は実行時の移動・障害物の回避・群衆シミュレーションを担当します。`DetourTileCache` は実行時に動的な障害物を扱ったりタイルを作り直したりします。`DebugUtils` はナビメッシュの描画などのデバッグ用の補助です。
+    公式がいちばん推奨する、ソースを直接取り込む方法です。ライブラリとしてではなく `DebugUtils`・`Detour`・`DetourCrowd`・`DetourTileCache`・`Recast` のソース ディレクトリを必要な分だけプロジェクトに追加します。それぞれの役目は次のとおりです。
 
-ビルドの工程を別のツールに分けるならたとえばレベルのビルド ツールには `DebugUtils`・`Recast`・`Detour` を入れ、ゲームの実行ファイルには `Detour` だけを入れます。それぞれのフォルダの `Include/` をインクルード パスに加え `Source/` の `.cpp` をプロジェクトに追加するだけです。
+    `Recast` はナビメッシュを作る中心のシステムです。`Detour` は実行時にナビメッシュを扱う窓口と問い合わせのシステムです。`DetourCrowd` は実行時の移動・障害物の回避・群衆シミュレーションを担当します。`DetourTileCache` は実行時に動的な障害物を扱ったりタイルを作り直したりします。`DebugUtils` はナビメッシュの描画などのデバッグ用の補助です。
 
-Visual Studio では次の手順になります。
+    ビルドの工程を別のツールに分けるならたとえばレベルのビルド ツールには `DebugUtils`・`Recast`・`Detour` を入れ、ゲームの実行ファイルには `Detour` だけを入れます。それぞれのフォルダの `Include/` をインクルード パスに加え `Source/` の `.cpp` をプロジェクトに追加するだけです。
 
-1. リポジトリを取得して使うフォルダを自分のプロジェクトの下にコピーします（Git のサブモジュールにする方法もあります）。
-2. ソリューション エクスプローラーで、`Source/*.cpp` を追加します。`DebugUtils` は描画用の `duDebugDraw` を自分で実装するときだけ入れます。
-3. プロジェクトのプロパティで、追加のインクルード ディレクトリに各フォルダの `Include` を足します。
-4. ソース側では使うヘッダーを `#include` します。
+    Visual Studio では次の手順になります。
 
-```cpp
-// Recast（ナビメッシュを作る側。ビルド ツール）
-#include "Recast.h"
+    1. リポジトリを取得して使うフォルダを自分のプロジェクトの下にコピーします（Git のサブモジュールにする方法もあります）。
+    2. ソリューション エクスプローラーで、`Source/*.cpp` を追加します。`DebugUtils` は描画用の `duDebugDraw` を自分で実装するときだけ入れます。
+    3. プロジェクトのプロパティで、追加のインクルード ディレクトリに各フォルダの `Include` を足します。
+    4. ソース側では使うヘッダーを `#include` します。
 
-// Detour（実行時のナビメッシュと問い合わせ）
-#include "DetourNavMesh.h"
-#include "DetourNavMeshBuilder.h"   // Recast の結果から、タイル データを作る
-#include "DetourNavMeshQuery.h"     // 経路探索などの問い合わせ
+    ```cpp
+    // Recast（ナビメッシュを作る側。ビルド ツール）
+    #include "Recast.h"
 
-// 群衆と動的な障害物（必要なときだけ）
-#include "DetourCrowd.h"
-#include "DetourTileCache.h"
-#include "DetourTileCacheBuilder.h"
-```
+    // Detour（実行時のナビメッシュと問い合わせ）
+    #include "DetourNavMesh.h"
+    #include "DetourNavMeshBuilder.h"   // Recast の結果から、タイル データを作る
+    #include "DetourNavMeshQuery.h"     // 経路探索などの問い合わせ
 
-ヘッダーがプロジェクトのほかのコードと干渉するときは、フォルダごとに `Include` を分けて入れてください。たとえば `DetourCrowd` の中で `DetourNavMeshQuery.h` が読まれるので、`Detour/Include` も必ずインクルード パスに必要です。
+    // 群衆と動的な障害物（必要なときだけ）
+    #include "DetourCrowd.h"
+    #include "DetourTileCache.h"
+    #include "DetourTileCacheBuilder.h"
+    ```
 
-### vcpkg で入れる
+    ヘッダーがプロジェクトのほかのコードと干渉するときは、フォルダごとに `Include` を分けて入れてください。たとえば `DetourCrowd` の中で `DetourNavMeshQuery.h` が読まれるので、`Detour/Include` も必ずインクルード パスに必要です。
 
-依存関係マネージャーの vcpkg を使っているなら公式のドキュメントは次のコマンドを案内しています。
+=== "vcpkg"
 
-```text
-vcpkg install recast
-```
+    依存関係マネージャーの vcpkg を使っているなら公式のドキュメントは次のコマンドを案内しています。
 
-公式の記述は `recast` ですがポートの名前は版によって変わることがあります。確かめるには `vcpkg search recast` を実行してください。入る内容は公式の記述ではビルド・インストールまでで、どのモジュールが入るかまでは書かれていません。
+    ```text
+    vcpkg install recast
+    ```
 
-### CMake と premake
+    公式の記述は `recast` ですがポートの名前は版によって変わることがあります。確かめるには `vcpkg search recast` を実行してください。入る内容は公式の記述ではビルド・インストールまでで、どのモジュールが入るかまでは書かれていません。
 
-公式のリポジトリには RecastDemo とライブラリ開発用に[premake5](http://premake.github.io/) と [CMake](https://cmake.org/) のビルド スクリプトが付いています。公式は CMake に慣れていなければ premake5 を勧めています。自分のプロジェクトを CMake で作っているならリポジトリのフォルダをサブディレクトリとして追加する使い方が考えられますが、この点は公式のドキュメントに書かれていません。使う前にリポジトリの `CMakeLists.txt` を自分で確認してください。
+=== "CMake"
+
+    公式のリポジトリには RecastDemo とライブラリ開発用に[premake5](http://premake.github.io/) と [CMake](https://cmake.org/) のビルド スクリプトが付いています。公式は CMake に慣れていなければ premake5 を勧めています。自分のプロジェクトを CMake で作っているならリポジトリのフォルダをサブディレクトリとして追加する使い方が考えられますが、この点は公式のドキュメントに書かれていません。使う前にリポジトリの `CMakeLists.txt` を自分で確認してください。
 
 ## プリプロセッサの定義
 
