@@ -313,6 +313,261 @@ class Enemy {
 - コンパイル時間: テンプレートを多く使うので、少し長くなる
 - バッファ: メモリ上の `std::vector<std::byte>` などに書く。ストリームは使わない
 
+## 公式 README に沿った詳しい解説 {#readme}
+
+ここから先は、公式 README（github.com/eyalz800/zpp_bits）を、項目ごとに読んで書いた解説です。README は「C++20 のバイナリ シリアライズと RPC のライブラリで、ヘッダー 1 つだけ」と自己紹介し、前身の zpp::serializer の後継として、API を簡単にし、`constexpr` の対応を増やし、フリースタンディング環境に向くようにした、と書いています。目標は、つぎはぎのないバイナリ シリアライズ、軽量な RPC、そして速さです。**このページのコードは、README の例に沿って書いたもので、コンパイルして確かめていません**（C++20 が必要で、このサイトの C++23 の設定で動く想定です）。RPC と Protobuf は、[zpp_bits の詳細](zpp-bits-advanced.md) にあります。
+
+### エラーの扱い {#readme_errors}
+
+結果の確認の仕方は、3 通りです。1 つ目は戻り値で、結果は `std::errc` に暗黙に変換でき、`failure()` で失敗かどうかを調べます。2 つ目は例外で、`.or_throw()` を付けると、失敗のときに例外を投げます。3 つ目は、別ライブラリの `zpp::throwing` で、コルーチンの中から `co_await` します。
+
+```cpp
+// 1) 戻り値で調べる。result は std::errc に変換できる
+auto result = out(person{"Person1", 25}, person{"Person2", 35});
+if (failure(result)) {
+  // ここで失敗を処理する（return して呼び出し側へ返す、など）
+}
+
+// 2) 例外にする。ゲームでは、読み込みの入口でまとめて try/catch するときに便利
+out(person{"Person1", 25}, person{"Person2", 35}).or_throw();
+in(p1, p2).or_throw();  // 失敗すると例外が飛ぶ。握りつぶすと壊れた p1 のまま進んでしまう
+```
+
+README が挙げるエラーは 8 つで、すべて `std::errc` の値です。専用のエラー名は定義されません。
+
+- `result_out_of_range` は、読み書きに必要なバイト数が、短いバッファより多いときです。読むデータが足りない（切れたファイル）ときや、固定長のバッファに書き込みきれないときに出ます
+- `no_buffer_space` は、バッファを伸ばすと、確保の上限やオーバーフローに触れるときです
+- `value_too_large` は、可変長整数が表せる範囲を超えたときと、入れ子の深さが利用者の決めた上限を超えたときです
+- `message_size` は、メッセージの大きさが、利用者の決めた確保の上限を超えたときです
+- `not_supported` は、RPC で、対応していない呼び出しが来たときです
+- `bad_message` は、variant に入っていた型が、知らない型だったときです。壊れたデータや、版の違うデータで起きます
+- `invalid_argument` は、null のポインターか、値を持たない variant を書こうとしたときです
+- `protocol_error` は、読み込んだプロトコル メッセージが、不正だったときです
+
+どの方法でも、戻り値と比べれば原因が分かります。例外なら `std::system_error` からコードを取り、`zpp::throwing` なら、そのエラー オブジェクトから取ります。
+
+### 集成体でない型と private なメンバー {#readme_members}
+
+C++26 より前は、配列でないメンバーだけを持つ集成体（aggregate）は、構造化束縛の仕組みで、自動的にメンバーに分解されます。コンストラクターを持つ型のように、集成体でない型は、メンバーの数を教える必要があります。クラスの中に `using serialize = zpp::bits::members<N>;` と書きます。配列のメンバーを持つ型も、同じ指定が要ります。
+
+```cpp
+struct person {
+  using serialize = zpp::bits::members<2>;  // 保存するメンバーは 2 つ（name と age）。数を間違えると読み出しがずれる
+  person(auto&&...) { /* 何かの初期化 */ }  // コンストラクターがあるので集成体ではない
+  std::string name;
+  int age{};
+};
+```
+
+ソースを直せない型には、同じ名前空間に、`serialize` という名前の関数を宣言します。シリアライズが起きる前の場所に置きます。
+
+```cpp
+// person を直さずに、メンバー数だけ外から教える（ADL で見つかる）
+auto serialize(const person& person) -> zpp::bits::members<2>;
+```
+
+private のメンバーや private のコンストラクターは、`zpp::bits::access` を friend にして、使えるようにします。
+
+```cpp
+struct private_person {
+  friend zpp::bits::access;                // zpp_bits に private への入口を渡す
+  using serialize = zpp::bits::members<2>;
+ private:
+  std::string name;
+  int age{};
+};
+```
+
+README によると、C++26 では、構造化束縛がパックを導入できるようになるので（P1061）、メンバー数の指定が不要になります。以前は `ZPP_BITS_AUTODETECT_MEMBERS_MODE=1` を定義すると、SFINAE でメンバー数を自動検出できました。Clang 13 は受け入れ、GCC はハード エラーでした。標準が、この種の SFINAE を許す意図ではないことと、最近の Clang が対応をやめたことから、このマクロは非推奨で、既定では切られています。
+
+### 明示的な serialize 関数 {#readme_explicit}
+
+メンバー数ではなく、保存する中身を自分で決めたいときは、静的な `serialize(archive, self)` を書きます。構造化束縛に対応した型かどうかに関係なく使えます。
+
+```cpp
+struct person {
+  std::string name;
+  int age{};
+  // static の serialize。self に対してメンバーを archive に渡す。戻り値はそのまま返す（エラーを伝えるため）
+  constexpr static auto serialize(auto& archive, auto& self) {
+    return archive(self.name, self.age);
+  }
+};
+```
+
+ソースを直せない型には、同じ名前空間に、`serialize(auto& archive, person& person)` と、その const の版を書きます。**この書き方の型は、バイトの塊としてまとめてコピーする最適化が、既定で切れます**。トリビアルにコピーできる型で、速くしたいなら、`as_bytes` で明示的に有効にします。
+
+```cpp
+constexpr static auto serialize(auto& archive, auto& self) {
+  // 型全体を 1 つのバイト列として書く。メンバーを 1 つずつ書いた結果と同じ出力で、速い
+  return archive(zpp::bits::as_bytes(self));
+}
+```
+
+トリビアルにコピーできる要素の `std::vector` や `std::span` には、`zpp::bits::bytes(points)` があります。要素のデータだけを書き、**要素数は書きません**。要素数も書きたいなら、`std::span<std::byte>` にキャストして渡す、と README は書いています。
+
+### アーカイブの作り方とオプション {#readme_archives}
+
+作り方は 3 つです。1 つ目は、データのバッファごと作る方法で、`data_in_out()`・`data_in()`・`data_out()` が、`std::vector<std::byte>` と、入出力のアーカイブの組を返します。2 つ目は、すでにあるバッファに被せる方法で、`in_out(data)` です。3 つ目は、`zpp::bits::in in(data);` と `zpp::bits::out out(data);` のように、別々に作る方法です。
+
+```cpp
+auto [data, in, out] = zpp::bits::data_in_out();  // バッファごと作る（in と out は同じバッファを共有する）
+
+std::vector<std::byte> buf;
+auto [in2, out2] = zpp::bits::in_out(buf);        // 手持ちのバッファに被せる
+
+zpp::bits::in in3(buf);                           // 入力だけ
+zpp::bits::out out3(buf);                         // 出力だけ
+```
+
+バッファに使える型は、2 種類です。**伸びる**のは、`std::byte`・`char`・`unsigned char` の `std::vector` と、`std::string` です。**伸びない**のは、同じ要素型の配列・`std::array`・`std::span` で、容量が足りるように自分で確保します。固定長に書きすぎると、`result_out_of_range` で失敗します。
+
+オプションは、作成関数の引数の後ろに、順不同で並べます。
+
+エンディアンは `zpp::bits::endian::` の `big`・`network`（big と同じ）・`little`・`swapped`（今の機械の逆）・`native`（既定）から選びます。可変長のものの要素数の型は、`size1b`・`size2b`・`size4b`（既定）・`size8b`・`size_native`・`no_size`・`size_varint` です。README は、`no_size` を、制限が大きく、特別な場合にだけ使うもの、としています。
+
+`append{}` は、出力アーカイブを、既存のデータの末尾から書き始めさせます。入力には効きません。`alloc_limit<L>{}` は、読む 1 つのコンテナーの要素数の上限と、書くときに伸びる量の上限です。Protobuf の長さつきフィールドも含みます。**メッセージ全体の予算ではなく、コンテナー 1 つごとの上限**です。`nesting_limit<N>{}` は、自分自身を参照する型や、入れ子の Protobuf メッセージが、N 段を超えたとき `value_too_large` で失敗させます。単に入れ子になったコンテナーは数えず、既定は無制限です。
+
+`no_fit_size{}` は、伸びる出力バッファで、最後に書いた大きさへ詰める処理（既定）を省きます。使うときは、`position()` で本当の終わりを調べます。伸び方は、`enlarger<Mul, Div = 1>`（既定は `enlarger<3, 2>`、約 1.5 倍）、`exact_enlarger{}`（そのつど、必要な大きさだけ）で変えられます。`no_enlarge_overflow{}` は、伸ばす前のオーバーフロー検査を外します。64 ビットでは、この検査はほぼ不要だと README は書いています。
+
+```cpp
+zpp::bits::out out(data, zpp::bits::append{}, zpp::bits::endian::big{});  // 末尾に追記・ビッグエンディアン
+auto [d, in, o] = zpp::bits::data_in_out(zpp::bits::alloc_limit<0x10000>{});  // 1 コンテナーの要素数を 65536 まで
+zpp::bits::in in2(data, zpp::bits::nesting_limit<128>{});                  // 入れ子の深さを 128 まで
+zpp::bits::out out2(data, zpp::bits::enlarger<2>{});                        // バッファを 2 倍ずつ伸ばす
+```
+
+アーカイブの中で、入力か出力かを調べたいときは、`archive.kind()` を `if constexpr` で `kind::in` / `kind::out` と比べます。
+
+### 実行時の位置 {#readme_position}
+
+`position()` は、入力では読んだバイト数を、出力では書いたバイト数を返します。値を書き換えて、読み書きの位置を動かすこともできます。README は、位置を動かすときは「細心の注意を」と書いています。
+
+```cpp
+std::size_t read    = in.position();   // ここまで読んだ
+std::size_t written = out.position();  // ここまで書いた
+
+in.reset();                            // 先頭に戻す
+in.reset(position);                    // 指定した位置に戻す
+in.position() -= sizeof(int);          // int 1 つ分だけ戻る（型の大きさを間違えると、以後がずれる）
+in.position() += sizeof(int);          // 1 つ分、読み飛ばす
+```
+
+### コンパイル時のシリアライズ {#readme_constexpr}
+
+ほとんどの機能が `constexpr` なので、`std::array` を相手にして、定数式の中で書いて読めます。結果は `static_assert` で確かめられます。
+
+```cpp
+constexpr auto tuple_integers() {
+  std::array<std::byte, 0x1000> data{};          // 定数式で使えるように std::array
+  auto [in, out] = zpp::bits::in_out(data);
+  out(std::tuple{1, 2, 3, 4, 5}).or_throw();     // コンパイル時に書く
+
+  std::tuple t{0, 0, 0, 0, 0};
+  in(t).or_throw();                              // コンパイル時に読む
+  return t;
+}
+static_assert(tuple_integers() == std::tuple{1, 2, 3, 4, 5});  // コンパイルが通れば往復が成功している
+```
+
+さらに、`to_bytes` と `from_bytes` が、コンパイル時に使えます。`to_bytes` は書いた結果をバイトの配列として返し、`from_bytes` は、バイト列を、指定した型のタプルに戻します。文字列リテラル用に `_s`、バイナリ用に `_b`、ハッシュ用に `_sha1` と `_sha256`、ハッシュの先頭を整数にする `_sha1_int` と `_sha256_int`、16 進の文字列をバイト列にする `_decode_hex` が使えます。
+
+```cpp
+using namespace zpp::bits::literals;
+
+constexpr std::array data = zpp::bits::to_bytes<"Hello World!"_s, 1337>();
+
+static_assert(zpp::bits::from_bytes<data, zpp::bits::string_literal<char, 12>, int>()
+              == std::tuple{"Hello World!"_s, 1337});
+```
+
+### 標準ライブラリの型とサイズの型 {#readme_size}
+
+可変長の型（`std::vector`・`std::string` と、`std::span`・`std::string_view` のようなビュー）は、要素数を先頭に書きます。既定は 4 バイトの `std::uint32_t` で、アーキテクチャーをまたいで同じ大きさにするためと、要素数が 2^32 を超えるコンテナーが稀なためです。固定長の型（配列・`std::array`・タプル）は、要素以外に何も付きません。
+
+型ごとに要素数の型を変えるなら、`sized<型>(値)` を呼ぶか、`sized_t<型, 要素数の型>` で宣言します。要素数の型が小さすぎると、符号なし整数の変換の規則に従って、**少ない数しか書かれません**。たとえば 1 バイトにして 256 要素を書くと、0 要素になります。
+
+```cpp
+std::vector<int> v = {1, 2, 3, 4};
+out(zpp::bits::sized<std::uint16_t>(v));  // 要素数を 2 バイトで書く
+in(zpp::bits::sized<std::uint16_t>(v));   // 読むときも同じ 2 バイトにそろえる
+
+zpp::bits::sized_t<std::vector<int>, std::uint16_t> v2 = {1, 2, 3, 4};  // 型として宣言する方法
+out(v2);
+in(v2);
+```
+
+要素数を書かないなら、`unsized(v)` か `unsized_t<型>` です。読むときも、要素数が別の方法で分かっているデータに使います。別名として、`vector1b`・`vector2b`・`vector4b`・`vector8b`・`static_vector`（要素数なし）・`native_vector`、と同じ形の `span*` の版があります。`string` と `string_view` も、同じ流儀です。アーカイブ全体の要素数の型は、作成のときのオプション（前の節）で決めます。
+
+### variant・ID・バージョン {#readme_variant}
+
+`std::variant` は、型のバージョン管理にも、ポリモーフィズムの代わりにも使えます。既定では、`variant` の添字を `std::byte` で先に書き、そのあとに中身を書きます。
+
+```cpp
+std::variant<v1::person, v2::person> v;
+out(std::variant<v1::person, v2::person>(v1::person{"Person1", 25})).or_throw();  // 添字 0 と中身
+in(v).or_throw();                                                                  // 添字を見て、v1 か v2 で読む
+```
+
+添字を、型の名前から決まる ID に置き換えられます。クラスの中に `using serialize_id = zpp::bits::id<"v1::person"_s>;` と書くか、クラスの外に `auto serialize_id(const person&) -> zpp::bits::id<"v1::person"_s>;` を置きます。ID には、文字列・任意のバイト列・整数・リテラル型が使えます。ハッシュにするなら `"v1::person"_sha1` か `"v1::person"_sha256` で、`id<"v1::person"_sha256, 4>` のように、先頭の 4 バイトに切り詰められます。`_sha256_int` なら、先頭の `sizeof(int)` バイトです。ID は、コンパイル時に `out` でバイトにされます。1・2・4・8 バイトのときの中身の型は、`std::byte`・`std::uint16_t`・`std::uint32_t`・`std::uint64_t` です。
+
+**注意するのは、同じ variant の ID の長さを、そろえることです**。そろえていないと、コンパイルが通りません。ハッシュで ID を作るなら、切り詰めの長さを全部同じにします。
+
+ID が前もって分かっているなら、`known_id` で、ID を書かせずに済みます。読む側へ実行時に渡すなら、`id_v` を使います。
+
+```cpp
+out(zpp::bits::known_id<"v2::person"_sha256_int>(v));  // ID を書かずに、中身だけを書く
+in(zpp::bits::known_id<"v2::person"_sha256_int>(v));   // 読む側も ID は知っている
+
+// ID を実行時の値として渡す。id_v<...> が ID の値
+in(zpp::bits::known_id(zpp::bits::id_v<"v2::person"_sha256_int>, v));
+```
+
+### バイト順・ビュー・optional_ptr・リフレクション {#readme_misc}
+
+バイト順は、アーカイブを作るときに決めます。`zpp::bits::in in(data, zpp::bits::endian::big{});` と書き、`network` は、big と同じ意味の別名です。
+
+入力アーカイブは、`std::span<const std::byte>` に、コピーなしで読めます。バッファの中を指すだけのビューになります。
+
+```cpp
+std::span<const std::byte> s;
+in(s).or_throw();  // コピーなし。元のバッファが消えると s はぶら下がる（解放後の参照）ので、最適化が要るときだけ使う
+```
+
+`unsized(s)` は、アーカイブの残りをすべて取ります。先頭に決まったヘッダーがあって、残りが任意のデータ、という形に向きます。
+
+README は、null のポインターを保存できないと明記しています。所有するポインターが空でありうる場合は、`zpp::bits::optional_ptr<T>` を使います。別の bool を持たず、null で「無い」を表します。保存の形は `std::optional<T>` と同じで、null なら 0 のバイト 1 つ、null でなければ 1 のバイトと、そのあとにオブジェクトです。
+
+リフレクションの道具もあります。`number_of_members<T>()` がメンバーの数で、`visit_members(obj, f)` が各メンバーを `f` に渡します。`visit_members_types<T>(f)` は、メンバーの型だけを渡します。メンバー数の数え方は、コンパイラーの機能に依存するので、移植性が高くないと README は注意しています。
+
+```cpp
+auto serialize(point) -> zpp::bits::members<2>;  // メンバー数を教える（自動検出が切れているため）
+
+static_assert(zpp::bits::number_of_members<point>() == 2);
+
+constexpr auto sum = zpp::bits::visit_members(point{1, 2}, [](auto x, auto y) { return x + y; });
+static_assert(sum == 3);  // 各メンバーが引数に展開されて渡される
+```
+
+### 可変長整数（varint） {#readme_varint}
+
+`varint{150}` のように包むと、可変長の符号化で書きます。小さい値ほど短いバイト数になります。`varint<T, E>` の `T` は整数か列挙型で、`E` は `varint_encoding::normal`（既定）か `zig_zag` です。負の数が来るなら、zig-zag にします。別名は `vint32_t`・`vint64_t`・`vuint32_t`・`vuint64_t`・`vsint32_t`・`vsint64_t`（この 2 つは zig-zag）・`vsize_t` です。
+
+```cpp
+out(zpp::bits::varint{150}).or_throw();   // 150 を可変長で書く（2 バイト: 0x96 0x01）
+zpp::bits::varint i{0};
+in(i).or_throw();                         // i == 150
+
+// コンパイル時に確かめる（150 は 96 01 の 2 バイトになる）
+static_assert(zpp::bits::to_bytes<zpp::bits::varint{150}>() == "9601"_decode_hex);
+```
+
+可変長のものの要素数を varint にするには、`size_varint{}` をアーカイブのオプションに渡します。`auto [data, in, out] = data_in_out(zpp::bits::size_varint{});` です。要素数が小さいことが多いデータで、サイズを減らせます。
+
+### 制限 {#readme_limits}
+
+README は 2 つの制限を挙げます。所有しないポインターと生のポインターは、単純さと安全のために、サポートしません。null のポインターも、null かどうかを示すフラグの分の負荷を避けるために、サポートしません。「無い」を表すなら、`std::optional` か `optional_ptr` を使います。
+
 ## 関数の詳しい説明
 
 ### data_in_out {#data_in_out}
