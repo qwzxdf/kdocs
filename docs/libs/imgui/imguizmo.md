@@ -39,7 +39,7 @@ ImGuizmo は**ソースを数ファイル、プロジェクトに追加する**�
 - `ImGuizmo.h` / `ImGuizmo.cpp`: ギズモ本体
 - `ImSequencer.h` / `ImSequencer.cpp`: タイムライン（[ImSequencer](imsequencer.md) でも使う）
 - `ImCurveEdit.h` / `ImCurveEdit.cpp`: カーブ エディタ（使わなければ入れなくてよい）
-- `GraphEditor.h` / `GraphEditor.cpp`: 簡易ノード エディタ（使わなければ入れなくてよい）
+- `GraphEditor.h` / `GraphEditor.cpp`: 簡易ノード エディタ（使わなければ入れなくてよい）（`ImGradient`・`GraphEditor`・`ImLightRig`・`ImVectorEditor` の使い方は [ImGuizmo 付属の部品](imguizmo-parts.md)）
 
 3. 追加のインクルード ディレクトリ に `$(SolutionDir)third_party\ImGuizmo` を追加する
 4. ImGuizmo は ImGui の内部ヘッダ（`imgui_internal.h`）を使うので、ImGui のインクルード パスも通しておく

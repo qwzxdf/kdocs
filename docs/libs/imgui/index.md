@@ -38,6 +38,7 @@ tags:
 | [FAQ（つまずきの解決）](faq.md) | ID スタック、入力の振り分け、DPI、マルチスレッドなど |
 | [imconfig.h の設定マクロ](config.md) | 機能の無効化、アロケーター、FreeType、型の連携 |
 | [ImGuizmo](imguizmo.md) | 3D のギズモ（移動・回転・拡大の矢印） |
+| [ImGuizmo 付属の部品](imguizmo-parts.md) | `ImGradient`・`GraphEditor`・`ImLightRig`・`ImVectorEditor` |
 | [ImSequencer](imsequencer.md) | タイムラインの編集 |
 | [imgui-node-editor](node-editor.md) | ノード エディタ |
 | [関数早見表](reference/index.md) | **関数と出てくる部品の一覧**。見た目のギャラリーと動きのアニメーション付き |
