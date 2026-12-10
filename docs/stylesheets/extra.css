@@ -1086,12 +1086,3 @@ html.kd-search-open {
 .md-typeset ul.page-list > li { cursor: pointer; }
 .md-typeset ul.page-list .pl-head a::after { content: ""; position: absolute; inset: 0; z-index: 0; }
 .md-typeset ul.page-list .pl-desc a, .md-typeset ul.page-list .pl-head .rank, .md-typeset ul.page-list .pl-head span { position: relative; z-index: 1; }
-
-/* 導入の解説のタブの上に付ける見出し */
-.md-typeset .install-tabs-label {
-  margin: 1.2em 0 -0.4em;
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: var(--md-accent-fg-color);
-  letter-spacing: 0.04em;
-}

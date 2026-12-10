@@ -11,66 +11,66 @@ fastgltf はヘッダーだけでは使えずビルドが必要なライブラ�
 
 導入のしかたは、次の 4 つから選びます。Visual Studio だけで済ませるなら手動で追加するか vcpkg、CMake でプロジェクトを作っているなら CMake、Conan を使っているなら Conan のタブを見てください。
 
-<p class="install-tabs-label">▼ 導入のしかた（タブで切り替え）</p>
+!!! abstract "導入のしかた（タブで選ぶ）"
 
-=== "Visual Studio"
+    === "Visual Studio"
 
-    1. [GitHub の fastgltf](https://github.com/spnda/fastgltf) を取得し、`third_party/fastgltf/` に置く
-    2. `src/` の `.cpp`（`fastgltf.cpp`・`base64_decode.cpp` など）と simdjson（`simdjson.cpp`）をプロジェクトに追加する
-    3. 「C/C++」→「全般」の「追加のインクルード ディレクトリ」に `include` を追加する
+        1. [GitHub の fastgltf](https://github.com/spnda/fastgltf) を取得し、`third_party/fastgltf/` に置く
+        2. `src/` の `.cpp`（`fastgltf.cpp`・`base64_decode.cpp` など）と simdjson（`simdjson.cpp`）をプロジェクトに追加する
+        3. 「C/C++」→「全般」の「追加のインクルード ディレクトリ」に `include` を追加する
 
-    依存が多いので、手間を減らしたいなら vcpkg か CMake がおすすめです。
+        依存が多いので、手間を減らしたいなら vcpkg か CMake がおすすめです。
 
-=== "vcpkg"
+    === "vcpkg"
 
-    1. 初回だけ Developer PowerShell で `vcpkg integrate install` を実行する（[準備](../../vs/libraries.md#vcpkg)）
-    2. ライブラリを入れる
+        1. 初回だけ Developer PowerShell で `vcpkg integrate install` を実行する（[準備](../../vs/libraries.md#vcpkg)）
+        2. ライブラリを入れる
 
-        ```powershell
-        vcpkg install fastgltf:x64-windows
+            ```powershell
+            vcpkg install fastgltf:x64-windows
+            ```
+
+            （マニフェスト モードなら `vcpkg.json` の `dependencies` に `"fastgltf"` を足す）
+        3. `#include <fastgltf/core.hpp>` と書けば使える（simdjson も自動で入る）
+
+    === "CMake"
+
+        ```cmake
+        include(FetchContent)
+        FetchContent_Declare(
+          fastgltf
+          GIT_REPOSITORY https://github.com/spnda/fastgltf.git
+          GIT_TAG v1.0.1)
+        FetchContent_MakeAvailable(fastgltf)
+        target_link_libraries(my_game PRIVATE fastgltf::fastgltf)
         ```
 
-        （マニフェスト モードなら `vcpkg.json` の `dependencies` に `"fastgltf"` を足す）
-    3. `#include <fastgltf/core.hpp>` と書けば使える（simdjson も自動で入る）
+        タグは最新を確認して指定します（上の `v1.0.1` は、公式の変更履歴にある版の例です。1.0 以降は C++20 が必須です）。simdjson と simdutf は fastgltf が取得します（`FASTGLTF_DOWNLOAD_SIMDJSON` と `FASTGLTF_DOWNLOAD_SIMDUTF` で、取得するかどうかを切り替えられます）。
 
-=== "CMake"
+    === "Conan"
 
-    ```cmake
-    include(FetchContent)
-    FetchContent_Declare(
-      fastgltf
-      GIT_REPOSITORY https://github.com/spnda/fastgltf.git
-      GIT_TAG v1.0.1)
-    FetchContent_MakeAvailable(fastgltf)
-    target_link_libraries(my_game PRIVATE fastgltf::fastgltf)
-    ```
+        公式のインストール ページには Conan（ConanCenter）での入れ方が載っています。Conan のレシピは Conan のメンテナーとコミュニティが管理していて、fastgltf のプロジェクトのものではありません。古い版のときは ConanCenterIndex に報告します。
 
-    タグは最新を確認して指定します（上の `v1.0.1` は、公式の変更履歴にある版の例です。1.0 以降は C++20 が必須です）。simdjson と simdutf は fastgltf が取得します（`FASTGLTF_DOWNLOAD_SIMDJSON` と `FASTGLTF_DOWNLOAD_SIMDUTF` で、取得するかどうかを切り替えられます）。
+        ```powershell
+        conan install --requires="fastgltf/[*]" --build=missing -s compiler.cppstd=20
+        ```
 
-=== "Conan"
+        `fastgltf/[*]` は最新の版を表し、`--build=missing` はビルド済みのバイナリがないときにソースからビルドします。`compiler.cppstd` は `20` 以上にします。古い標準だとビルドできません。
 
-    公式のインストール ページには Conan（ConanCenter）での入れ方が載っています。Conan のレシピは Conan のメンテナーとコミュニティが管理していて、fastgltf のプロジェクトのものではありません。古い版のときは ConanCenterIndex に報告します。
+        CMake から使うには、`conanfile.txt` の `[requires]` に `fastgltf/[*]`、`[generators]` に `CMakeDeps` と `CMakeToolchain` を書き、次のようにします。
 
-    ```powershell
-    conan install --requires="fastgltf/[*]" --build=missing -s compiler.cppstd=20
-    ```
+        ```cmake
+        find_package(fastgltf REQUIRED)
+        target_link_libraries(my_app PRIVATE fastgltf::fastgltf)
+        ```
 
-    `fastgltf/[*]` は最新の版を表し、`--build=missing` はビルド済みのバイナリがないときにソースからビルドします。`compiler.cppstd` は `20` 以上にします。古い標準だとビルドできません。
+        ```powershell
+        conan install . --output-folder=build --build=missing -s compiler.cppstd=20
+        cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=build/conan_toolchain.cmake -DCMAKE_BUILD_TYPE=Release
+        cmake --build build
+        ```
 
-    CMake から使うには、`conanfile.txt` の `[requires]` に `fastgltf/[*]`、`[generators]` に `CMakeDeps` と `CMakeToolchain` を書き、次のようにします。
-
-    ```cmake
-    find_package(fastgltf REQUIRED)
-    target_link_libraries(my_app PRIVATE fastgltf::fastgltf)
-    ```
-
-    ```powershell
-    conan install . --output-folder=build --build=missing -s compiler.cppstd=20
-    cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=build/conan_toolchain.cmake -DCMAKE_BUILD_TYPE=Release
-    cmake --build build
-    ```
-
-    Conan のパッケージは、Conan 側の simdjson と simdutf を使います。
+        Conan のパッケージは、Conan 側の simdjson と simdutf を使います。
 
 ## C++ の設定
 
