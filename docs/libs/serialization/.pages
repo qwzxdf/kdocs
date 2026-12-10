@@ -19,3 +19,10 @@ nav:
   - glaze-reflection.md
   - glaze-formats.md
   - glaze-network.md
+  - flatbuffers.md
+  - flatbuffers-schema.md
+  - flatbuffers-flatc.md
+  - flatbuffers-cpp.md
+  - flatbuffers-object-api.md
+  - flatbuffers-evolution.md
+  - flexbuffers.md

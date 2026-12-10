@@ -16,6 +16,8 @@
 | [zpp_bits](serialization/zpp-bits.md) | バイナリ（速さ重視） | 構造体のまま保存。とても速い |
 | [yalantinglibs（struct_pack）](serialization/struct-pack.md) | バイナリ（速さ重視） | 型のチェックと互換フィールド |
 | [cista](serialization/cista.md) | バイナリ（ゼロコピー） | 読み込みでコピーしない |
+| [FlatBuffers](serialization/flatbuffers.md) | バイナリ（ゼロコピー・スキーマ） | スキーマからコードを生成。パースなしで読めて、フィールドを足せる |
+| [FlexBuffers](serialization/flexbuffers.md) | バイナリ（スキーマなし） | 型を混ぜられるゼロコピーの形式。FlatBuffers の仲間 |
 
 ## GUI（ツール・デバッグ画面）
 
