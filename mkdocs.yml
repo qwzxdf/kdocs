@@ -1,10 +1,10 @@
-site_name: kdocs
+site_name: K-Docs
 site_description: ゲーム制作のための C++23 標準ライブラリ ノート
 site_url: https://qwzxdf.github.io/kdocs/
 repo_url: https://github.com/qwzxdf/kdocs
 repo_name: qwzxdf/kdocs
 edit_uri: edit/main/docs/
-copyright: kdocs by kurokawa 2026
+copyright: K-Docs by kurokawa 2026
 
 exclude_docs: |
   _template.md

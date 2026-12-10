@@ -1,6 +1,6 @@
 # 台本から動く図（SMIL アニメ）を作る手順
 
-kdocs の「動く図」は、**台本（ストーリーボード）をデータで書き、Python が SMIL の `values` と時間を自動計算して SVG を出す**方式で作る。手で座標列を書かない。見本は `fig_forward_deferred.py`（Forward と Deferred の比較）。
+K-Docs の「動く図」は、**台本（ストーリーボード）をデータで書き、Python が SMIL の `values` と時間を自動計算して SVG を出す**方式で作る。手で座標列を書かない。見本は `fig_forward_deferred.py`（Forward と Deferred の比較）。
 
 ## ファイル
 

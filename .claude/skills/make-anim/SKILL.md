@@ -1,6 +1,6 @@
 ---
 name: make-anim
-description: kdocs の動く図(SMIL アニメ)を、台本から Python で生成して md に差し込み、確認して push するまでの手順。アニメ・動く図・比較アニメを作るときに使う。
+description: K-Docs の動く図(SMIL アニメ)を、台本から Python で生成して md に差し込み、確認して push するまでの手順。アニメ・動く図・比較アニメを作るときに使う。
 ---
 
 `tools/anim/README.md` を読んで、そのとおりに進める。
