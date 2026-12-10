@@ -9,7 +9,7 @@ tags:
 
 fastgltf はヘッダーだけでは使えずビルドが必要なライブラリ（`.cpp` を含む）です。JSON の解析に simdjson、文字列の変換に simdutf（1.0 以降）を使います。公式の概要ページによると CMake 3.13 のスクリプトが simdjson を自動で取得します。CI は GCC 12 と 15、Clang 16 と 22、MSVC（x86 と arm64）で回っています。Visual Studio で入れるなら vcpkg が簡単です（導入の基本は [外部ライブラリの入れ方](../../vs/libraries.md)）。
 
-導入のしかたは、次の 4 つから選びます。Visual Studio だけで済ませるなら手動で追加するか vcpkg、CMake でプロジェクトを作っているなら CMake、Conan を使っているなら Conan のタブを見てください。
+## 導入 {#install}
 
 !!! abstract install-card "導入のしかた"
 
