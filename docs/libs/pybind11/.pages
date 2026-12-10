@@ -12,3 +12,6 @@ nav:
   - exceptions.md
   - embedding.md
   - gil-misc.md
+  - cmake-helpers.md
+  - stable-abi.md
+  - changes-deprecations.md

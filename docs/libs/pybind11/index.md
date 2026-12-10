@@ -37,6 +37,9 @@ tags:
 | [例外](exceptions.md) | 例外の対応表、独自の翻訳、`error_already_set`、警告、`raise_from` |
 | [インタープリターの埋め込み](embedding.md) | `scoped_interpreter`、埋め込みモジュール、サブインタープリター |
 | [GIL・スレッド・その他](gil-misc.md) | GIL、free-threading、複数のモジュール、FAQ、制限 |
+| [CMake のコマンドとターゲット](cmake-helpers.md) | `pybind11_add_module` のオプション・ターゲット・モード |
+| [安定 ABI](stable-abi.md) | abi3・abi3t |
+| [変更・アップグレード・非推奨](changes-deprecations.md) | v3 の変更・移行・旧 API の置き換え |
 
 ## 導入（Visual Studio） {#setup}
 
