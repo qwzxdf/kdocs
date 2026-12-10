@@ -12,10 +12,6 @@ ufbx の読み込みは既定のままでも動きます。ただし、ゲーム
 !!! tip "ポイント"
     `ufbx_load_opts opts = {};` とゼロで初期化し、変えたい項目だけを書きます。座標系は `target_axes`、単位は `target_unit_meters`、変換の方式は `space_conversion`（[ノードと座標系](nodes.md)）です。ツールでファイルを調べるだけなら `ignore_all_content` で読み飛ばし、外部ファイルを開く `load_external_files` は信頼できない入力では使いません。
 
-!!! info "このページを読む前に"
-    - [FBX と ufbx の基本](quickstart.md)（`ufbx_load_opts` の初期化）
-    - [ノードと座標系](nodes.md)（変換の 3 方式）
-
 ## 読み込む内容を減らす
 
 `ignore_geometry` は頂点や面を `ignore_animation` はアニメーションのカーブを `ignore_embedded` は埋め込みの内容（テクスチャなど）を、読み飛ばします。3 つをまとめて指定するのが `ignore_all_content` で、ファイルの出どころを調べるだけのときに速く読めます。

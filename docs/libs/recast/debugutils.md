@@ -14,11 +14,6 @@ tags:
 !!! tip "ポイント"
     実装するのは `duDebugDraw` の仮想関数（`depthMask`・`texture`・`begin`・`vertex` の 4 つの版・`end`）で、`begin` から `end` の間に溜まった頂点をプリミティブの種類に合わせて 1 回で描きます。描画の関数は結果を表示するだけで、ナビメッシュのデータを書き換えません。製品のビルドでは `DebugUtils` ごと外せます。
 
-!!! info "このページを読む前に"
-    - [導入と組み込み](integration.md)（`DebugUtils` を入れる場所）
-    - [Recast のデータ構造](data-structures.md)（描く対象の構造体）
-    - [RecastDemo で試す](demo.md)（`DebugUtils` を使っている実例）
-
 ## 全体の形 {#overview}
 
 呼び出し側（自分のコード）が `duDebugDrawNavMesh(&dd, navMesh, flags)` のような関数を呼ぶと `DebugUtils` は、ナビメッシュの中を走査して `dd.begin()`、`dd.vertex()` を何度も呼び最後に `dd.end()` を呼びます。実際に頂点バッファへ書いて描くのは、`dd` の実装（自分のクラス）です。

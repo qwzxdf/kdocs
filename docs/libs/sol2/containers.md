@@ -10,10 +10,6 @@ tags:
 
 sol2 は `std::vector` や `std::map` のようなコンテナを**コピーせずに** Lua へ見せられます。C++ から渡したコンテナは特別なメタテーブルを持つ userdata になり、Lua と C++ が同じ実体を共有します。このページは公式ドキュメントの「containers」の章と API の `as_table`・`nested`・`as_container` を日本語で解説します。サンプルコードはコンパイルして確かめていません。
 
-!!! info "このページを読む前に"
-    - [ユーザー型（usertype）](usertypes.md)（userdata とメタテーブル）
-    - [関数](functions.md)（`sol::as_returns` と `sol::as_args`）
-
 ## 渡すとどうなるか {#overview}
 
 コンテナは「中身を調べたり走査したりするもの」です。`sol::is_container<T>` で判定されコンテナならば userdata として押され `sol::usertype_container<T>` の関数が付きます。C の配列もコンテナです。

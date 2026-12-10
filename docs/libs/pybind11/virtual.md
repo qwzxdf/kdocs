@@ -10,10 +10,6 @@ tags:
 
 このページは公式ドキュメントの「Advanced topics: Classes」のうち、仮想関数の上書きトランポリン、独自のコンストラクター、デストラクターに関する節を日本語で解説します。サンプルコードはコンパイルして確かめていません。
 
-!!! info "このページを読む前に"
-    - [クラス](classes.md)
-    - [スマートポインター](smart-pointers.md)（`py::smart_holder`）
-
 ## Python で仮想関数を上書きする {#override}
 
 ```cpp

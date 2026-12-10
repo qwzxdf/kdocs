@@ -16,9 +16,6 @@ tags:
     - 輝度はガンマ空間（LDR・トーンマップ後）で判定する（人の見た目に近いコントラスト）。
     - UI を描く前に掛ける。
 
-!!! info "このページを読む前に"
-    - [Anti-Aliasing](index.md)（このセクション全体の地図と、読む順番）
-
 <!-- fig:fxaa-edge:begin -->
 
 <svg class="fig illust motion" data-fig="fxaa-edge" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

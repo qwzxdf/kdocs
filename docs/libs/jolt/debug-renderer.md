@@ -14,10 +14,6 @@ tags:
 !!! tip "ポイント"
     デバッグ描画は `JPH_DEBUG_RENDERER` を定義してビルドしたときだけ使えます。ライブラリと自分のプロジェクトで、定義を一致させます。最も手軽なのは `DebugRendererSimple` を継承して `DrawLine` と `DrawText3D` を実装することです。塗りつぶしで描きたいときは `DebugRenderer` を直接継承して `DrawTriangle`、`CreateTriangleBatch`、`DrawGeometry` を実装します。製品版では定義しません。
 
-!!! info "このページを読む前に"
-    - [Jolt Physics](index.md)（このセクション全体の地図と読む順番）
-    - [ビルドと設定](build.md)（`JPH_DEBUG_RENDERER` の定義の仕方）
-
 ## 有効にする
 
 デバッグ描画はビルド時に `JPH_DEBUG_RENDERER` を定義したときだけコードに含まれます。Jolt のライブラリをこの定義つきでビルドし（vcpkg なら `debug-renderer` 機能）、自分のプロジェクトにも同じ定義を入れます。食い違うとクラスのレイアウトが変わって、クラッシュします（[ビルドと設定](build.md)）。

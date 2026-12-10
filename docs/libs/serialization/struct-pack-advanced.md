@@ -19,9 +19,6 @@ struct_pack は構造体を `serialize` で書き `deserialize<T>` で読むだ�
 !!! tip "ポイント"
     型の識別にはコンパイル時に計算した型のハッシュ（32 ビット）が使われます。新しいメンバーは `compatible<T, 版番号>` で足し、版番号は必ず増やします。継承は `STRUCT_PACK_DERIVED_DECL` などの専用のマクロで扱います。
 
-!!! info "このページを読む前に"
-    [struct_pack](struct-pack.md)（`serialize`・`deserialize`・`compatible` の基本）を先に読んでください。
-
 ## 書き出しと読み込みの形
 
 ドキュメントが挙げる書き出しの形は 7 つです。`serialize(obj)` は `std::vector<char>` を返します。`serialize<Container>(obj)` は出力のコンテナー（`std::string` など）を選びます。`serialize_to(container, obj)` は既存のコンテナーに追記します。`serialize_to(ptr, size, obj)` は自分で用意したメモリに書きます。必要な大きさは `get_needed_size(obj)` で調べます。`serialize(a, b, ...)` は複数の値をタプルのように 1 つにまとめます。`serialize_to(ostream, obj)` はストリームに書きます。

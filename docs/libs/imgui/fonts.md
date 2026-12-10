@@ -14,11 +14,6 @@ ImGui を初めて動かして `ImGui::Text("こんにちは")` と書くと画�
 !!! tip "ポイント"
     1.92 以降の ImGui は、使われた文字をその場でアトラスに焼き付けます。日本語のために `GetGlyphRangesJapanese()` を渡す必要はありません。フォントの大きさも `PushFont(nullptr, 24.0f)` のようにいつでも変えられます。ただしこの動的な仕組みにはバックエンドが `ImGuiBackendFlags_RendererHasTextures` を立てていることが必要です。公式のバックエンドは対応済みです。古いバックエンドや自作のバックエンドを使っているときは、[バックエンドと例](backends.md)を見てください。
 
-!!! info "このページを読む前に"
-    - [Dear ImGui](index.md)（このセクション全体の地図と読む順番）
-    - [Dear ImGui の導入（Visual Studio）](install.md)（ImGui の入れ方）
-    - [仕組みと最小のコード](basics.md)（`CreateContext` と 1 フレームの流れ）
-
 ## 日本語が `?` になる理由 {#why}
 
 ImGui は文字を描くときあらかじめ**フォント アトラス**と呼ぶ 1 枚のテクスチャに文字の絵（グリフ）を並べておき、その一部を切り出して四角形として描きます。アトラスにない文字は描けません。

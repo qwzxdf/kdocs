@@ -10,10 +10,6 @@ tags:
 
 このページは公式ドキュメントの「Embedding the interpreter」を日本語で解説します。サンプルコードはコンパイルして確かめていません。
 
-!!! info "このページを読む前に"
-    - [Python のオブジェクトと便利機能](python-objects.md)（`eval`・`exec`・`py::module_::import`）
-    - [ビルドと導入](build.md)（`pybind11::embed`）
-
 ## 始め方 {#start}
 
 CMake で `find_package(pybind11)` を呼び実行ファイルを `pybind11::embed` にリンクします。

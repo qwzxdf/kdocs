@@ -16,10 +16,6 @@ tags:
     - ステップ数を減らしたぶんの縞は、画素ごとのジッターでノイズに変えて、TAA で消します。
     - [SSR](../reflections/ssr-basics/index.md)・[SSAO](../ao/ssao-hemisphere.md) と同じ画面空間の方式なので、同じ限界を持ちます。
 
-!!! info "このページを読む前に"
-    - [Shadows](index.md)（このセクション全体の地図と読む順番）
-    - [MVP 変換（モデル・ビュー・プロジェクション）](../../3d/transforms-mvp.md)（座標変換（ワールド・ビュー・射影）の流れ）
-
 ## なぜ接触部で影が欠けるのか
 
 <svg class="fig illust" viewBox="0 0 780 260" role="img" aria-label="接触部の影の欠け">

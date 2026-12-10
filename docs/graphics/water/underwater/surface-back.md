@@ -14,9 +14,6 @@ tags:
     - カメラが水面をまたぐ瞬間は、画面の半分が水中になる。
     - またぐ時は水面の位置で、画面を上下に分ける。
 
-!!! info "このページを読む前に"
-    - [Underwater Rendering](index.md)（このセクション全体の地図と、読む順番）
-
 <!-- fig:snell-window:begin -->
 
 <svg class="fig illust motion" data-fig="snell-window" viewBox="0 0 780 420" role="img"><rect x="0" y="0" width="780" height="420" rx="14" fill="#ffffff"/>

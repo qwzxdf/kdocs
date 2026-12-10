@@ -12,9 +12,6 @@ tags:
 !!! tip "ポイント"
     FBX のノードの変換は平行移動・回転・拡大縮小に回転のオフセットとピボット、事前回転と事後回転、拡大縮小のオフセットとピボットを加えた変換の連鎖です。ufbx はこれを `local_transform` にまとめて渡します。`adjust_*` は座標系の変換のために ufbx が足す補正の変換で、`space_conversion` に `ADJUST_TRANSFORMS` か `MODIFY_GEOMETRY` を選んだときだけ関わります。
 
-!!! info "このページを読む前に"
-    - [ノードと座標系](nodes.md)（`space_conversion`・ジオメトリ変換・ピボット）
-
 ## 変換の連鎖
 
 FBX のノードの変換は次のプロパティで決まります。

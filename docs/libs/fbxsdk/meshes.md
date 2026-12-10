@@ -14,10 +14,6 @@ FBX SDK のメッシュは「制御点」「ポリゴン」「レイヤー」の
 !!! tip "ポイント"
     メッシュの頂点は**制御点**で、面の角は制御点の番号を指します。法線・UV・マテリアルは `FbxLayerElement` が、マッピング モード（何ごとに値を持つか）と参照モード（値をどう引くか）で持ちます。マテリアルは `FbxSurfaceLambert` と `FbxSurfacePhong` で、ノードに `AddMaterial()` で付けポリゴンに番号で割り当てます。テクスチャは `FbxFileTexture` などをマテリアルのプロパティに接続します。
 
-!!! info "このページを読む前に"
-    - [FBX SDK のシーンとノード](scene-graph.md)
-    - [FBX SDK のオブジェクトの仕組み](object-model.md)（接続）
-
 ## メッシュを作る
 
 メッシュは `FbxMesh` でノードの属性として付けます。

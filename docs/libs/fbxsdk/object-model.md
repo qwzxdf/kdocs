@@ -14,9 +14,6 @@ FBX SDK のコードを読むと `new` も `delete` も出てこず `Create` と
 !!! tip "ポイント"
     オブジェクトは `FbxManager`（または `FbxScene`）を渡して `Create()` で作り `Destroy()` で壊します。`delete` は使いません。マネージャーを `Destroy()` すると残っているオブジェクトもまとめて消えます。FBX SDK はスレッドセーフであることを保証していません。メンバー変数の代わりに `FbxProperty` を使いオブジェクトどうしの関係は接続（ソースとデスティネーション）で表します。失敗した関数は `false` を返し `GetStatus()` に理由が入ります。
 
-!!! info "このページを読む前に"
-    - [FBX SDK の基本](quickstart.md)（最小の読み込み）
-
 ## マネージャーとメモリ
 
 `FbxManager` は FBX SDK のオブジェクトを作り管理し、壊す係です。プログラムに 1 つあればよく、最初に作ります。

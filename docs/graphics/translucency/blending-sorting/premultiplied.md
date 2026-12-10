@@ -17,10 +17,6 @@ tags:
     - α = 0 の成分は加算、α が大きい成分は通常のブレンドとして働くので、火と煙を 1 つのブレンド ステートで描けます。
     - 乗算は sRGB のエンコードを外した（リニアの）値で行います。sRGB のまま掛けると色 0.5、α = 0.5 で 2.10 倍暗くなります。
 
-!!! info "このページを読む前に"
-    - [Alpha Blending and Sorting](index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-
 ## 乗算済みアルファとは {#what}
 
 ### 2 つの保存の仕方 {#two-forms}

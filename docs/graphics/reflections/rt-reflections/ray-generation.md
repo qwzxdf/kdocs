@@ -14,9 +14,6 @@ tags:
     - 画素あたり 1 本（1 spp）が普通。足りない分はデノイズで補う。
     - 可視法線サンプリングを使うと、無駄なレイが減る。
 
-!!! info "このページを読む前に"
-    - [Ray-Traced Reflections](index.md)（このセクション全体の地図と、読む順番）
-
 ## レイの生成
 <strong>確率的 SSR と同じ</strong>です（[Stochastic SSR](../ssr-stochastic.md)）。画素ごと 1 本（または半分の解像度で 1 本）のレイを GGX の可視法線サンプリングで作ります。
 

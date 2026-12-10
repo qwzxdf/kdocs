@@ -14,11 +14,6 @@ tags:
 !!! tip "ポイント"
     車両は「車体の剛体 ＋ `VehicleConstraint`」です。`VehicleConstraint` は制約として世界に追加し、ステップ リスナーとしても登録します。入力は `GetController()` で取り出したコントローラーに毎フレーム渡します。車輪の見た目の位置は `GetWheelWorldTransform` から取ります。リアルな設定はゲームでは運転しにくいので、グリップや重心はゲーム向けに調整します。
 
-!!! info "このページを読む前に"
-    - [Jolt Physics](index.md)（このセクション全体の地図と読む順番）
-    - [制約（Constraint）](constraints.md)（`VehicleConstraint` は制約の 1 つ）
-    - [物体（Body）](bodies.md)（車体は、動的な物体）
-
 ## 車両の構造
 
 車両の部品と役割は次のとおりです。

@@ -14,9 +14,6 @@ tags:
     - 波で泡の幅を揺らすと自然。
     - ソフト パーティクルと同じ発想。
 
-!!! info "このページを読む前に"
-    - [Shore Foam](index.md)（このセクション全体の地図と、読む順番）
-
 <!-- fig:shore-foam-depth:begin -->
 
 <svg class="fig illust motion" data-fig="shore-foam-depth" viewBox="0 0 780 420" role="img"><rect x="0" y="0" width="780" height="420" rx="14" fill="#ffffff"/>

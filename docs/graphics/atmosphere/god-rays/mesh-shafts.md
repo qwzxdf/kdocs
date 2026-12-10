@@ -16,11 +16,6 @@ tags:
     - 固定メッシュは太陽の方位が 1 時間に 15° 回るので、届く距離 3 m の柱が 20 分で 26 cm ずれます。窓の枠を太陽の向きに押し出す頂点シェーダーならこのずれがありません。
     - 板の縁と床や壁との交差線をフェードで消します。向きのフェードは板の法線と視線のなす角が 66.4° を超えると薄くなります。
 
-!!! info "このページを読む前に"
-    - [God Rays](index.md)（このセクション全体の地図と読む順番）
-    - [Blend State](../../translucency/blending-sorting/blend-state.md)（加算ブレンドの設定）
-    - [Soft Particles](../../translucency/blending-sorting/soft-particles.md)（深度の差で薄くする考え方）
-
 ## 光の柱の形を数える {#geometry}
 
 ### 窓から床までの幾何 {#floor}

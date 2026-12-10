@@ -14,9 +14,6 @@ tags:
     - タイルごとにランダムに回す・反転する。
     - 遠くは低周波の色むらを重ねる。
 
-!!! info "このページを読む前に"
-    - [Terrain Texturing](index.md)（このセクション全体の地図と、読む順番）
-
 <!-- fig:tiling-hide:begin -->
 
 <svg class="fig illust motion" data-fig="tiling-hide" viewBox="0 0 780 400" role="img"><rect x="0" y="0" width="780" height="400" rx="14" fill="#ffffff"/>

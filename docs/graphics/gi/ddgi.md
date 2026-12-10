@@ -16,9 +16,6 @@ tags:
     - 静的 ＋ 動的の両方に対応。低周波の拡散 GIが対象。
     - 必要：レイトレース（DXR）。コストは画素数でなくプローブ数に比例する。
 
-!!! info "このページを読む前に"
-    - [Global Illumination (GI)](index.md)（このセクション全体の地図と、読む順番）
-
 <!-- fig:ddgi-probe-rays:begin -->
 
 <svg class="fig illust motion" data-fig="ddgi-probe-rays" viewBox="0 0 780 420" role="img"><rect x="0" y="0" width="780" height="420" rx="14" fill="#ffffff"/>

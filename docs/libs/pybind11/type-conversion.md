@@ -10,10 +10,6 @@ Python の `list` を C++ の `std::vector<int>` で受け `str` を `std::strin
 
 このページは公式ドキュメントの「Type conversions」の全章（概要・文字列・STL・関数・chrono・カスタムキャスター。Eigen は[NumPy と Eigen](numpy-eigen.md)）を日本語で解説します。サンプルコードはコンパイルして確かめていません。
 
-!!! info "このページを読む前に"
-    - [最初の一歩](basics.md)
-    - [クラス](classes.md)
-
 ## 受け渡しの 3 つの形 {#overview}
 
 C++ と Python の間でデータを渡す方法は、3 つに分かれます。

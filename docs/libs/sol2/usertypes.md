@@ -10,10 +10,6 @@ tags:
 
 sol2 は C++ のクラスを Lua に見せる仕組みを **usertype** と呼びます。C++ のオブジェクトは Lua の userdata になりメタテーブルがメソッドやプロパティの窓口になります。このページは公式ドキュメントの tutorial「C++ in Lua」と、「usertypes」の章、API の `usertype`・`usertype memory`・`var`・`property`・`readonly`・`as_function`・`metatable_key` を日本語で解説します。サンプルコードはコンパイルして確かめていません。
 
-!!! info "このページを読む前に"
-    - [関数](functions.md)（関数の結び付け `sol::overload`）
-    - [変数とテーブル](tables.md)（名前空間とテーブルの作り方）
-
 ## 最初の usertype {#first}
 
 次の `player` クラスを Lua に見せます。

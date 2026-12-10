@@ -16,10 +16,6 @@ tags:
     - メモリと帯域が サンプル数 倍。ディファードの G バッファは特に重い。
     - VR・モバイル（タイルベース）では今も現役。
 
-!!! info "このページを読む前に"
-    - [Anti-Aliasing](index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-
 <!-- fig:msaa-samples:begin -->
 
 <svg class="fig illust motion" data-fig="msaa-samples" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

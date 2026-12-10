@@ -19,9 +19,6 @@ simdjson の On-Demand API は、最初の数行を覚えれば動きます。�
 !!! tip "ポイント"
     値は 1 度しか読めず前から順に読むのが基本です。位置が必要なら `current_location()`、全体の検証は `validate()`、巨大な 1 行 1 JSON は `iterate_many`、書き出しは `string_builder` を使います。エラーは「続けられるもの」と「致命的なもの」に分かれます。
 
-!!! info "このページを読む前に"
-    [simdjson](simdjson.md)（On-Demand の 5 つのルール・padding・エラー処理の基本）を先に読んでください。
-
 ## 読み込みの入口と余白（padding）
 
 On-Demand は入力の後ろに `SIMDJSON_PADDING` バイト（64）の余白を要求します。SIMD 命令が入力の末尾を越えて読むことがあるためです。余白を用意する方法は公式ドキュメントによると、次のとおりです。

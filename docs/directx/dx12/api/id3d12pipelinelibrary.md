@@ -24,9 +24,6 @@ PSO を作るときドライバーはシェーダーを GPU 専用の機械語�
     - ファイルに書く大きさは `GetSerializedSize` で先に調べる。
     - 保存はゲーム終了時か、新しい PSO を登録したあと。
 
-!!! info "このページを読む前に"
-    PSO の作り方は [PSO](../pso.md)、1 つずつ保存する方法は [ID3D12PipelineState](id3d12pipelinestate.md#getcachedblob) にあります。
-
 ## メソッド一覧
 
 | メソッド | 役割 |

@@ -12,13 +12,6 @@ tags:
 
 この章では前の章の `EngineClient` を使って、`RemoteEngineService` を作ります。そして、エンジンのプロセスがまだなくても、偽のエンジンを相手に動かして確かめます。
 
-!!! info "このページを読む前に"
-    - [第 53 章 プロセスを分ける：落ちても生きる構成](53-process-split.md)（前の章。`EngineClient` とメッセージの形）
-    - [第 33 章 P/Invoke で C# から呼ぶ](33-pinvoke.md)（`IEngineService` の元の形）
-    - [第 38 章 描画ループとスレッド](38-render-loop.md)（エンジンを触るのは描画スレッドだけ、という約束）
-    - [C# 連携](index.md)（このセクション全体の地図と読む順番）
-
-
 !!! abstract "この章で足すもの"
     | ファイル | 内容 |
     | --- | --- |

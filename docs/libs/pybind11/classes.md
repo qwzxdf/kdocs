@@ -10,10 +10,6 @@ tags:
 
 このページは公式ドキュメントの「Object-oriented code」と、「Advanced topics: Classes」のうち仮想関数以外（仮想関数は[仮想関数とコンストラクター](virtual.md)）を、日本語で解説します。サンプルコードはコンパイルして確かめていません。
 
-!!! info "このページを読む前に"
-    - [最初の一歩](basics.md)
-    - [関数の詳細](functions.md)（戻り値のポリシー）
-
 ## カスタム型のバインディング {#class}
 
 ```cpp

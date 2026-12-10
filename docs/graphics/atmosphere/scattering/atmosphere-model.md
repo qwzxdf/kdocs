@@ -14,9 +14,6 @@ tags:
     - オゾン：青を吸収し、夕空の色に効く。
     - 散乱係数は波長ごとに持つ。
 
-!!! info "このページを読む前に"
-    - [Atmospheric Scattering](index.md)（このセクション全体の地図と、読む順番）
-
 <!-- fig:rayleigh-wavelength:begin -->
 
 <svg class="fig illust motion" data-fig="rayleigh-wavelength" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

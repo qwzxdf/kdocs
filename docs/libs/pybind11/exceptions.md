@@ -10,10 +10,6 @@ C++ の関数が `std::out_of_range` を投げたとき Python 側でどんな�
 
 このページは公式ドキュメントの「Advanced topics: Exceptions」を日本語で解説します。サンプルコードはコンパイルして確かめていません。
 
-!!! info "このページを読む前に"
-    - [Python のオブジェクトと便利機能](python-objects.md)
-    - [関数の詳細](functions.md)
-
 ## C++ から Python への例外の翻訳 {#builtin}
 
 pybind11 は Python からの呼び出しの間に起きた C++ の例外を捕まえ、Python の例外にして投げ直すハンドラーを入れています。

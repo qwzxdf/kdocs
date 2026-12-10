@@ -14,9 +14,6 @@ tags:
 !!! tip "ポイント"
     先にクエリー オブジェクトを `init` して、フィルターを用意します。ゲームの座標は `findNearestPoly` でポリゴンの参照に直してから渡します。経路探索は `findPath` でポリゴンの列を求め `findStraightPath` で点の列にします。短い距離の移動と衝突は `moveAlongSurface` と `raycast` を使います。結果のバッファが足りなくても、関数は成功で返すことがあるので、`DT_BUFFER_TOO_SMALL` と `DT_PARTIAL_RESULT` を確かめます。
 
-!!! info "このページを読む前に"
-    - [Detour：ナビメッシュと経路探索](navmesh.md)（`dtNavMesh`・ポリゴンの参照・エリアとフラグ・ステータス）
-
 ## クエリー オブジェクト
 
 ### 作る・初期化する

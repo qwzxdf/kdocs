@@ -14,11 +14,6 @@ ImGui には「ボタンを (100, 50) に置く」という絶対位置の指定
 !!! tip "ポイント"
     `Begin()` と `BeginChild()` は返り値が `false`（折りたたまれている、見えない）でも必ず `End()` / `EndChild()` を呼びます。`BeginTabBar`・`BeginTable`・`BeginPopup` などは逆で `true` のときだけ `End` 系を呼びます。位置と大きさは `SetNextWindowPos` / `SetNextWindowSize` を `Begin` の直前に呼んで指定し、`ImGuiCond_FirstUseEver` を付けるとユーザーの変更が `.ini` に残ります。
 
-!!! info "このページを読む前に"
-    - [Dear ImGui](index.md)（このセクション全体の地図と読む順番）
-    - [Dear ImGui の導入（Visual Studio）](install.md)（ImGui の入れ方）
-    - [仕組みと最小のコード](basics.md)（1 フレームの流れ）
-
 ## ウィンドウ：Begin と End {#window}
 
 ImGui の部品は必ずウィンドウの中に置きます。ウィンドウは名前（タイトル）で区別されます。

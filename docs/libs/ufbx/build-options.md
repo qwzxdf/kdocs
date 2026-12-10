@@ -12,9 +12,6 @@ ufbx は単一ソースのライブラリなので、設定のほとんどが**�
 !!! tip "ポイント"
     マクロはコンパイラの引数で定義するか `UFBX_CONFIG_HEADER` と `UFBX_CONFIG_SOURCE` で、自分の設定ファイルを指定します。型や inline 関数に影響するもの（`ufbx_assert`、`UFBX_REAL_IS_FLOAT`）は `ufbx.h` を読む側にも同じ定義が必要です。機能を外した場合にその機能を呼ぶと `UFBX_ERROR_FEATURE_DISABLED` になります。
 
-!!! info "このページを読む前に"
-    - [ufbx の導入（Visual Studio）](install.md)（ファイルを置いてビルドする手順）
-
 ## マクロを渡す
 
 マクロは `ufbx.h` や `ufbx.c` をインクルードする前に定義します。Visual Studio ならプロジェクトの「C/C++ → プリプロセッサ → プリプロセッサの定義」に書くのが簡単です。`ufbx.c` と `ufbx.h` を使う側の両方に効かせる必要があるものは、プロジェクト全体に書きます。

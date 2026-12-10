@@ -14,11 +14,6 @@ tags:
 !!! tip "ポイント"
     物体は `BodyCreationSettings` に書いて `BodyInterface::CreateAndAddBody` で作ります。戻り値は `Body*` ではなく `BodyID` です。動き方は `Static`・`Kinematic`・`Dynamic` の 3 種類で、キネマティックは `MoveKinematic` で動かします。`PhysicsSystem::Update` の最中は物体や制約を読み書きできません。接触リスナーやアクティベーション リスナーは複数のスレッドから呼ばれるので、中では読むだけにして変更はあとでまとめて行います。
 
-!!! info "このページを読む前に"
-    - [Jolt Physics](index.md)（このセクション全体の地図と読む順番）
-    - [物理演算の全体像](overview.md)（世界・物体・形・レイヤーの関係）
-    - [形（Shape）](shapes.md)（物体に付ける形の作り方）
-
 ## 物体を作る
 
 最初に球が 1 つ落ちるだけの物体を作ってみます。

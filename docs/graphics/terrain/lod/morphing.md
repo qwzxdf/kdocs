@@ -14,10 +14,6 @@ tags:
     - 頂点シェーダーで計算できる。
     - 切り替え時には粗い LOD と一致しているので、ポップしない。
 
-!!! info "このページを読む前に"
-    - [Terrain LOD](index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-
 <!-- fig:lod-morph:begin -->
 
 <svg class="fig illust motion" data-fig="lod-morph" viewBox="0 0 780 420" role="img"><rect x="0" y="0" width="780" height="420" rx="14" fill="#ffffff"/>

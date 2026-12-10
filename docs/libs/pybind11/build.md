@@ -10,9 +10,6 @@ pybind11 のコードを書いても、Python が読める形の DLL に作れ�
 
 このページは公式ドキュメントの「Installing the library」「Build systems」と、FAQ のビルドに関する項目を日本語で解説します。コマンドや CMake のコードは公式の説明に沿って書き直したもので、**実行して確かめてはいません**。
 
-!!! info "このページを読む前に"
-    - [pybind11（C++ と Python の連携）](index.md)
-
 ## 導入の方法 {#installing}
 
 pybind11 はヘッダーのみのライブラリです。入れ方は複数あります。

@@ -14,10 +14,6 @@ tags:
     - 向きをばらつかせると、規則的に見えない。
     - 波長と振幅は比例させる（長い波ほど大きい）。
 
-!!! info "このページを読む前に"
-    - [Water Waves](index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-
 <!-- fig:sine-sum:begin -->
 
 <svg class="fig illust motion" data-fig="sine-sum" viewBox="0 0 780 470" role="img"><rect x="0" y="0" width="780" height="470" rx="14" fill="#ffffff"/>

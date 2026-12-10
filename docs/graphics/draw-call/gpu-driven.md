@@ -20,12 +20,6 @@ tags:
     - D3D11 では `DrawIndexedInstancedIndirect` をメッシュの種類ごとに 1 回ずつ呼びます。複数の描画を 1 回の命令にまとめる本物のマルチ ドローは、D3D12 の `ExecuteIndirect` と Vulkan が担当します。
     - 苦手なことは材質の切り替え半透明のソート、アニメーションする頂点です。GPU Driven は CPU が限界になってから導入します。
 
-!!! info "このページを読む前に"
-    - [Draw Call](index.md)（このセクション全体の地図と読む順番）
-    - [Draw Calls and Batching](draw-calls.md)（ドロー コール 1 回のコストと、まとめる方法）
-    - [Culling](culling.md)（視錐台とオクルージョンの判定。ここではその判定を GPU に移す）
-    - [GPU Pipeline Overview](../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-
 ## 1. CPU Driven のどこが詰まるか
 
 CPU Driven では毎フレーム次の 4 つの仕事を CPU が繰り返します。

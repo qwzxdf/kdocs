@@ -15,10 +15,6 @@ tags:
     - DLSS はメインの描画ターゲットのアップスケールだけに使います。影や反射のような二次バッファには使いません。
     - TAA のパスだけを DLSS に差し替えます。TAA が有効なときに動いていた周辺の処理は、そのまま動かします。
 
-!!! info "このページを読む前に"
-    - [Upscaling](index.md)（入力と品質モードの全体像）
-    - [TAA](../antialiasing/taa.md)（ジッターと履歴の考え方）
-
 ## 必要なもの {#requirements}
 
 ガイドの要件は NVIDIA の RTX GPU（GeForce・Titan・Quadro）と、新しいドライバーです。DLSS 2.4.11 以降は 2022 年 3 月 3 日以降に出たドライバー（たとえば 512.15）が最低限です。API は DirectX 11、DirectX 12、Vulkan 1.1 以降に対応します。

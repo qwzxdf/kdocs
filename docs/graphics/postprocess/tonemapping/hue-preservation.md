@@ -15,9 +15,6 @@ tags:
     - 彩度：輝度が大きいほど、彩度を落とすのが自然な白への向かい方。
     - 選び方：色の忠実さ → 輝度ベース寄り、映画的な絵 → チャンネルごと寄り。
 
-!!! info "このページを読む前に"
-    - [Tone Mapping and Exposure](index.md)（このセクション全体の地図と、読む順番）
-
 <!-- fig:hue-preserve:begin -->
 
 <svg class="fig illust motion" data-fig="hue-preserve" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

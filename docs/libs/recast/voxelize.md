@@ -14,10 +14,6 @@ Recast の最初の工程は三角形の山をボクセルの柱に変えるこ�
 !!! tip "ポイント"
     高さフィールドは xz 平面の格子の「柱」ごとに障害物がある範囲（スパン）を持ちます。三角形は `rcMarkWalkableTriangles` で歩ける印を付けてから、`rcRasterizeTriangles` で書き込みます。そのあと 3 つのフィルターで、乗り越えられる低い障害物・崖の縁・低すぎる天井の下を整えます。`rcFilterLedgeSpans` は `rcFilterLowHangingWalkableObstacles` の後に呼びます。コンパクト化で空いている空間の表現に作り替え `rcErodeWalkableArea` でエージェントの半径を焼き込みます。
 
-!!! info "このページを読む前に"
-    - [Recast：ナビメッシュを作る](build.md)（工程の全体と完全なコード）
-    - [rcConfig の全パラメータ](config.md)（`walkableHeight` などの意味）
-
 ## 高さフィールドと「スパン」
 
 **高さフィールド**（`rcHeightfield`）は xz 平面を `cs` 四方の格子に分け各マス（柱）に「障害物（固体）がある高さの範囲」を、下から順に持ちます。この 1 つの範囲が**スパン**（`rcSpan`）です。スパンの下端 `smin` と上端 `smax` は柱の底（`bmin` の y）から数えた `ch` の個数です。

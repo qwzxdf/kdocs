@@ -14,9 +14,6 @@ tags:
     - 1 ピクセル 1〜2 レイ ＋ デノイズが実用的。
     - 画面外・薄い物の裏側も正しい。
 
-!!! info "このページを読む前に"
-    - [Ray-Traced, Distance-Field and Voxel AO](index.md)（このセクション全体の地図と、読む順番）
-
 ## レイトレース AO（RTAO）
 <strong>DXR</strong>（DirectX Raytracing）などのレイトレーシングで、三角形に実際にレイを飛ばして、AO を求めます。
 

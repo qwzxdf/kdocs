@@ -14,10 +14,6 @@ tags:
 !!! tip "ポイント"
     ソフトボディは `SoftBodySharedSettings`（頂点と拘束。共有できる）と `SoftBodyCreationSettings`（位置やレイヤー）から、`CreateAndAddSoftBody` で作ります。速度や位置の操作は剛体と違って、頂点ごとの値の平均になります。ソフトボディどうしの衝突、ソフトボディへの制約、浮力は今のところ実装されていません。
 
-!!! info "このページを読む前に"
-    - [物体（Body）](bodies.md)（物体の作成と `BodyInterface`）
-    - [シミュレーションの 1 ステップ](simulation-step.md)（ソフトボディのジョブの位置づけ）
-
 ## 作る
 
 ソフトボディは 3 つの手順で作ります。

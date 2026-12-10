@@ -14,9 +14,6 @@ tags:
     - シャドウ マップを参照して、光の筋を作る。
     - ライトの数が多いと、重い（クラスタ化で軽く）。
 
-!!! info "このページを読む前に"
-    - [Volumetric Fog](index.md)（このセクション全体の地図と、読む順番）
-
 <!-- fig:light-injection:begin -->
 
 <svg class="fig illust motion" data-fig="light-injection" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

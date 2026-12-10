@@ -14,10 +14,6 @@ Recast が作ったデータをゲームの実行時に読み込んで使うの�
 !!! tip "ポイント"
     ナビメッシュの作成は `dtCreateNavMeshData` でタイルのバイト列を作り `dtNavMesh` に `init` か `addTile` で渡します。ポリゴンは `dtPolyRef` という ID で指します。ID にはタイルの世代（salt）が入っているので、タイルを入れ替えると古い ID は無効になります。エリアは通行コストの区分、フラグは通れる条件の区分です。フラグが 0 のポリゴンは既定のフィルターに除外されます。
 
-!!! info "このページを読む前に"
-    - [Recast：ナビメッシュを作る](build.md)（`rcPolyMesh` を作るところまで）
-    - [タイルメッシュ](tiled.md)（タイルの考え方と `maxTiles`・`maxPolys`）
-
 ## dtNavMesh の初期化
 
 `dtNavMesh` は `dtAllocNavMesh` で確保して `dtFreeNavMesh` で解放します。初期化の方法は 2 つあります。

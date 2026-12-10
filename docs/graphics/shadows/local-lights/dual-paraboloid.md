@@ -16,11 +16,6 @@ tags:
     - 同じ最悪密度ならキューブマップ（一辺 1024）に対して、放物面は直径 898 で足ります。メモリは約 3.9 分の 1 です。
     - 頂点だけを変換すると、三角形の辺が曲線にならず直線になります。光から見て 38.7° 張る辺は中点が 10.7 画素ずれます。
 
-!!! info "このページを読む前に"
-    - [Point and Spot Light Shadows](index.md)（このセクション全体の地図と、読む順番）
-    - [Point Lights: Cube Maps](point-cubemap.md)（比べる相手の、キューブマップによる方法）
-    - [GPU Pipeline Overview](../../../directx/concepts/gpu-pipeline.md)（頂点シェーダーの後で何が補間されるか）
-
 <!-- fig:dual-paraboloid:begin -->
 
 <svg class="fig illust motion" data-fig="dual-paraboloid" viewBox="0 0 780 420" role="img"><rect x="0" y="0" width="780" height="420" rx="14" fill="#ffffff"/>

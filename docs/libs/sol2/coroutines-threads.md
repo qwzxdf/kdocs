@@ -10,10 +10,6 @@ tags:
 
 このページは公式ドキュメントの API の `coroutine`・`yielding`・`thread` と「threading」の章を日本語で解説します。サンプルコードはコンパイルして確かめていません。
 
-!!! info "このページを読む前に"
-    - [関数](functions.md)（`sol::function` と `protected_function`）
-    - [Lua の世界と実行](state.md)
-
 ## sol::coroutine {#coroutine}
 
 `sol::coroutine` は繰り返し呼べる Lua の関数への参照です。呼ぶたびに次の yield までを実行して、yield された値を返します。`protected_function` とほぼ同じ使い方で yield の状態を調べる関数が加わります。作った `lua_State` の上で動きます。

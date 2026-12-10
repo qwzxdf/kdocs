@@ -12,11 +12,6 @@ tags:
 !!! tip "ポイント"
     プレイヤーには `CharacterVirtual` を使います。物理世界の中の物体ではなく `NarrowPhaseQuery` で衝突を調べながら、自分で動かすキャラクターです。移動は「速度を設定してから `ExtendedUpdate`」の 1 本で、階段と床への吸着も含みます。重力は自動では掛からないので、速度に自分で足します。`CharacterVirtual` は `PhysicsSystem` に登録されないので、`SaveState` も自分で呼びます。
 
-!!! info "このページを読む前に"
-    - [Jolt Physics](index.md)（このセクション全体の地図と読む順番）
-    - [クエリ（レイキャストなど）](queries.md)（`CharacterVirtual` は、内部でこのクエリを使います）
-    - [レイヤー](layers.md)（キャラクターの衝突相手は、レイヤーのフィルターで決まります）
-
 ## Character と CharacterVirtual
 
 ### Character（剛体版）

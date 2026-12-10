@@ -10,10 +10,6 @@ tags:
 
 このページは公式ドキュメントの「Python C++ interface: NumPy」と、「Type conversions: Eigen」を日本語で解説します。サンプルコードはコンパイルして確かめていません。
 
-!!! info "このページを読む前に"
-    - [型変換](type-conversion.md)（コピーが起きる理由）
-    - [関数の詳細](functions.md)（`noconvert`）
-
 ## バッファープロトコル {#buffer}
 
 Python のバッファープロトコルは、メモリの塊をコピーせずに共有するための仕組みです。C++ のクラスを NumPy から見えるようにするには、`py::buffer_protocol()` を `py::class_` に渡し `def_buffer()` に `py::buffer_info` を返すラムダを渡します。

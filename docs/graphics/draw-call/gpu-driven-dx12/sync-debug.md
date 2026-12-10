@@ -16,11 +16,6 @@ GPU Driven は <strong>「GPU が書いたものを GPU が読む」</strong>処
     - 統計は数フレーム遅れて読み戻す（即座に待たない）。
     - 典型的な事故をチェックリストにして、順に潰す。
 
-!!! info "このページを読む前に"
-    - [GPU Driven Rendering](../gpu-driven.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-    - [Bottlenecks](../../optimization/bottlenecks.md)（CPU と GPU のどちらが遅いかの切り分け）
-
 ## 1 フレームのバリア一覧
 
 **GPU Driven の 1 フレーム**で、各リソースがどの状態を行き来するかを表にします。

@@ -10,9 +10,6 @@ C++ の関数がポインターを返したときそのオブジェクトを後�
 
 このページは公式ドキュメントの「Advanced topics: Functions」を日本語で解説します。サンプルコードはコンパイルして確かめていません。
 
-!!! info "このページを読む前に"
-    - [最初の一歩](basics.md)（`def`、`py::arg`）
-
 ## 戻り値のポリシー {#return-policy}
 
 `def()` に渡す `py::return_value_policy` で戻り値の扱いを決めます。既定は `automatic` です。

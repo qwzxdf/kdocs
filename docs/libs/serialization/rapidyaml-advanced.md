@@ -22,9 +22,6 @@ YAML の設定ファイルを読むだけなら `parse_in_arena` と `tree["key"
 !!! tip "ポイント"
     `parse_in_place` は入力を書き換えて、木が入力を指します。`parse_in_arena` は入力をコピーします。ノードを作るとき `set_val` はコピーせず `set_serialized`（と `save`）は木のアリーナにコピーします。アンカーは `resolve()` を呼ぶまで展開されません。エラー処理は必ず戻らないようにします（例外か abort）。
 
-!!! info "このページを読む前に"
-    [rapidyaml](rapidyaml.md)（`Tree`・`NodeRef`・`csubstr` の 3 つの型）を先に読んでください。
-
 ## 2 つの API とノードの扱い
 
 rapidyaml にはノードを**番号**で指す「インデックス API」（`tree.root_id()`・`tree.find_child(id, key)`・`tree.is_map(id)` など）と、ノードへの**参照**で指す「ノード API」（`tree.rootref()`・`ConstNodeRef`・`NodeRef`）があります。ノード API の方が書きやすく、本編のページはこちらを使っています。インデックス API は参照の分だけメモリを節約できライブラリの内部で使われます。

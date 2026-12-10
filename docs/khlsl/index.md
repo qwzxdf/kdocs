@@ -12,9 +12,6 @@ K-HLSL は判定を<strong>本物の DXC に任せる</strong>ことで、この
 
 ![DXR のシェーダーを K-HLSL で開いたところ](khlsl-dxr.jpg)
 
-!!! info "このページを読む前に"
-    DXC（`dxc.exe`）は HLSL のコンパイラーで、K-HLSL はエラーの判定にこれを呼びます。DXC 自体の使い方は [Shaders and DXC](../directx/dx12/shaders-dxc.md) にあります。
-
 ## ダウンロード
 
 <p><a class="md-button md-button--primary" href="K-HLSL-1.3.14.vsix" download>K-HLSL 1.3.14 をダウンロード（.vsix、約 429 KB）</a></p>

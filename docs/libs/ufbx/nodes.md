@@ -14,11 +14,6 @@ FBX を読み込んでゲームに出すとモデルが寝ていたり 100 倍�
 !!! tip "ポイント"
     描画にはまず `node->node_to_world`（ワールド行列）とメッシュには `node->geometry_to_world` を使います。座標系は `target_axes`、単位は `target_unit_meters` で読み込み時に変換します。変換の方式 `space_conversion` は Blender から出したファイルなら `ADJUST_TRANSFORMS`、Maya から出したファイルなら `MODIFY_GEOMETRY` が、公式の資料の勧めです。左手系に変換するときはシーンを鏡映します。ジオメトリだけの変換と継承モード、ピボットの扱いは読み込みオプションで「保持する」か「取り除く」かを選びます。
 
-!!! info "このページを読む前に"
-    - [FBX と ufbx の基本](quickstart.md)（読み込みと `ufbx_load_opts`）
-    - [エレメントとプロパティ](elements.md)（`instances` など）
-    - [座標系](../../gamemath/coordinate-systems.md)（左手系と右手系）
-
 ## ノードの基本
 
 ノードは FBX のシーン グラフの 1 要素です。位置・回転・拡大縮小からなる**ローカルな変換**と親子の関係を持ちます。メッシュ、ライト、カメラ、ボーンといった中身はノードに「属性」として付きます。

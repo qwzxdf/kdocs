@@ -15,9 +15,6 @@ tags:
     - 露出倍率（`× 2.0`）を曲線の前に掛けて、中間の明るさを合わせる。
     - より良いやり方：係数をアーティストが調整できるようにパラメータとして出す。3D LUT に焼く。
 
-!!! info "このページを読む前に"
-    - [Tone Mapping and Exposure](index.md)（このセクション全体の地図と、読む順番）
-
 ## S 字の 3 つの領域
 
 <svg class="fig illust" viewBox="0 0 780 300" role="img" aria-label="S 字カーブの 3 領域">

@@ -14,10 +14,6 @@ Recast & Detour を自分のプロジェクトで使うとき最初に迷うの�
 !!! tip "ポイント"
     取り込み方はソースを直接プロジェクトに入れるのがいちばん一般的です。ビルド側（ツール）は `Recast`・`Detour`・`DebugUtils` をゲーム本体は `Detour` だけを入れるように分けられます。メモリ確保は `rcAllocSetCustom` と `dtAllocSetCustom` で差し替えられます。ログとタイマーは `rcContext` を継承して受け取ります。公式は DLL として公開するための安定した C API をまだ提供していません。
 
-!!! info "このページを読む前に"
-    - [ナビメッシュとは](overview.md)（Recast・Detour・DetourCrowd・DetourTileCache の役割）
-    - [Visual Studio：外部ライブラリの入れ方](../../vs/libraries.md)（vcpkg とソース取り込みの一般的な手順）
-
 ## ソースを直接取り込む
 
 公式がいちばん推奨する方法です。ライブラリとしてではなく `DebugUtils`・`Detour`・`DetourCrowd`・`DetourTileCache`・`Recast` のソース ディレクトリを必要な分だけプロジェクトに追加します。それぞれの役目は次のとおりです。

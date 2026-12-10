@@ -14,10 +14,6 @@ tags:
 !!! tip "ポイント"
     ImGui は毎フレーム `NewFrame()` から `Render()` までの間にウィジェット関数を呼んで画面を組み立てます。状態は ImGui ではなく、自分の変数に持ちます。使い方で迷ったら `ImGui::ShowDemoWindow()` を毎フレーム呼んで、動かして試します。ほとんどの部品の見た目とそれを出すコードの場所（`imgui_demo.cpp`）が分かります。
 
-!!! info "このページを読む前に"
-    - [Dear ImGui](index.md)（このセクション全体の地図と読む順番）
-    - [Dear ImGui の導入（Visual Studio）](install.md)（ImGui の入れ方）
-
 ## 即時モード GUI とは {#immediate}
 
 普通の GUI（Windows のフォーム、Unity の UI など）は部品（オブジェクト）を作って画面に置きイベントを待つ**保持モード**です。ImGui は毎フレーム「今こうなっている」と描くたびに伝えるだけの**即時モード**です。

@@ -20,9 +20,6 @@ tags:
     - ピクセルの中で番号が変わりうるなら `NonUniformResourceIndex` が必須。
     - 記述子を再利用するときは、GPU が使い終わるまで待つ（遅延解放）。
 
-!!! info "このページを読む前に"
-    記述子とヒープの基本は [Descriptor](../../../directx/dx12/descriptor.md) と [Descriptor Heap](../../../directx/dx12/descriptor-heap.md)、ルート シグネチャは [Root Signature](../../../directx/dx12/root-signature.md) で説明しています。コマンドを書く側は [ExecuteIndirect](execute-indirect.md)、バッファの作り方は [シーン データ](scene-data.md) にあります。
-
 ## 発想
 
 従来のバインド型とバインドレスの違いは、テクスチャを指定する主体が CPU かシェーダーかという点です。

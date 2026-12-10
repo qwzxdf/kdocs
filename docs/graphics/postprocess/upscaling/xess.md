@@ -15,10 +15,6 @@ NVIDIA の DLSS は NVIDIA の GPU 専用で、AMD の FSR は分析型です。
     - TAA と他のアップスケーラは止めます。XeSS が TAA の代わりをします。
     - トーン マッピングの前に実行します。
 
-!!! info "このページを読む前に"
-    - [Upscaling](index.md)（入力と品質モードの全体像）
-    - [TAA](../antialiasing/taa.md)（ジッターと履歴の考え方）
-
 ## 2 つの実装 {#backends}
 
 開発者ガイドには実装が 2 つあると書かれています。1 つは Intel Arc と Iris Xe 向けに最適化された実装です。もう 1 つは HLSL で書かれた他社 GPU 向けの実装で、Shader Model 6.4 に対応する GPU で動きます。ガイドは後者には DP4a（4 つの 8 ビット整数の積和を 1 命令で行う命令）か同等のハードウェア加速があることを勧めています。

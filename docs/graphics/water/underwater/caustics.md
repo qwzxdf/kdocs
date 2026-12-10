@@ -14,9 +14,6 @@ tags:
     - 水深に応じて強さを変える。
     - 本格的には波の法線から光線を追う。
 
-!!! info "このページを読む前に"
-    - [Underwater Rendering](index.md)（このセクション全体の地図と、読む順番）
-
 <!-- fig:caustics-rays:begin -->
 
 <svg class="fig illust motion" data-fig="caustics-rays" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

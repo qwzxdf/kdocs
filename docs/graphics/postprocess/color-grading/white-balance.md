@@ -16,9 +16,6 @@ tags:
     - ゲームでは「補正」ではなく、「演出」に使うことが多い。
     - トーンマップの前（リニア）で行うと自然。
 
-!!! info "このページを読む前に"
-    - [Color Grading](index.md)（このセクション全体の地図と、読む順番）
-
 <!-- fig:white-balance:begin -->
 
 <svg class="fig illust motion" data-fig="white-balance" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

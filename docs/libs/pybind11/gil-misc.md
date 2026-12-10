@@ -10,10 +10,6 @@ tags:
 
 このページは公式ドキュメントの「Advanced topics: Miscellaneous」と、FAQ のうちビルド以外の項目と非推奨の節を日本語で解説します。サンプルコードはコンパイルして確かめていません。
 
-!!! info "このページを読む前に"
-    - [関数の詳細](functions.md)（`call_guard`）
-    - [仮想関数とコンストラクター](virtual.md)（トランポリン）
-
 ## 便利マクロの注意 {#macros}
 
 `PYBIND11_OVERRIDE_*` などのマクロはプリプロセッサーが処理し、型を理解しません。`MyReturnType<T1, T2>` のようにカンマを含むテンプレート引数は、マクロの引数を誤って分けます。型の別名を作るか `PYBIND11_TYPE(...)` で包んで避けます。`PYBIND11_MAKE_OPAQUE` にはどちらの回避策も要りません。

@@ -19,9 +19,6 @@ nlohmann/json を使い込むと `j["hp"]` と `dump` だけでは足りなく�
 !!! tip "ポイント"
     ネストした値のパスには JSON Pointer を使い差分と更新には JSON Patch か Merge Patch を使います。バイナリは `to_cbor` などで書き出せます。数値は内部で `int64`・`uint64`・`double` の 3 種類で持ちます。コピーできない型や他人の型は `adl_serializer` を特殊化して変換します。
 
-!!! info "このページを読む前に"
-    [nlohmann/json](nlohmann-json.md)（`json` の基本）と[読み込みの詳細](nlohmann-json-parsing.md)を先に読むと分かりやすくなります。コードは公式ドキュメントのサンプルを参考に書いたもので、このサイトではコンパイルして確かめていません。
-
 ## JSON Pointer（パスで値を指す）
 
 JSON Pointer（RFC 6901）は、JSON の中の 1 つの値を文字列で指す方法です。`/` で区切った各部分が 1 段ずつ深く入る道筋を表します。次のドキュメントを例にします。

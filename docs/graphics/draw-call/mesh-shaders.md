@@ -19,11 +19,6 @@ tags:
     - DX12 Ultimate（Mesh Shader 対応）の機能で、DX11 では使えません。DX11 でも Meshlet 単位のコンピュート カリングはできます。
     - 応用として連続 LOD（Nanite 風）やマイクロポリゴンがあります。
 
-!!! info "このページを読む前に"
-    - [Draw Call](index.md)（このセクション全体の地図と読む順番）
-    - [GPU Pipeline Overview](../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-    - [Bottlenecks](../optimization/bottlenecks.md)（CPU と GPU のどちらが遅いかの切り分け）
-
 ## 従来の頂点処理の限界
 
 従来は入力アセンブラが頂点バッファとインデックス バッファを順に読み頂点シェーダーを 1 頂点ずつ実行し、三角形に組み立ててラスタライザーへ渡します。この流れは固定で途中に「この塊は要らない」と言える場所がありません。困る点を 5 つ挙げます。
