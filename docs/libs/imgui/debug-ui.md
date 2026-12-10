@@ -7,14 +7,14 @@ tags:
 
 # ImGui でデバッグ画面を作る
 
-ImGui の**一番の使いどころ**は、ゲームの中のデバッグ画面です。数値をその場で変えて試すフレーム時間をグラフで見るログを画面に出すオブジェクトの中身を覗く、コマンドを打つ——これらを数行のコードで作れます。再ビルドせずに調整できるので、開発の速さが大きく上がります。このページはよく使うデバッグ画面の作り方と製品版から外す方法をまとめます。
+ImGui の**一番の使いどころ**はゲームの中のデバッグ画面です。数値をその場で変えて試すフレーム時間をグラフで見るログを画面に出すオブジェクトの中身を覗く、コマンドを打つ——これらを数行のコードで作れます。再ビルドせずに調整できるので開発の速さが大きく上がります。このページはよく使うデバッグ画面の作り方と製品版から外す方法をまとめます。
 
 !!! tip "ポイント"
     - デバッグ画面は<strong>「ゲームのデータへのポインタ」を ImGui の部品に渡す</strong>だけで作れる（<strong>値をその場で書き換えられる</strong>）。
     - フレーム時間は `PlotLines` ＋ リングバッファ。FPS だけでなくミリ秒で見る。
     - ログ ウィンドウは `BeginChild` ＋ 色分け ＋ `ImGuiTextFilter` ＋ 自動スクロール。
-    - インスペクター（オブジェクトの中身の編集）は、コンポーネントごとに編集用の関数を用意する。
-    - 調整した値はファイルに保存して、次回起動時に読み込む。
+    - インスペクター（オブジェクトの中身の編集）はコンポーネントごとに編集用の関数を用意する。
+    - 調整した値はファイルに保存して次回起動時に読み込む。
     - 製品版からは `#ifdef` でまるごと除外する。チート用の機能を残さない。
 
 !!! info "このページを読む前に"
@@ -79,7 +79,7 @@ class FrameStats {
 
 ### システムごとの時間
 
-更新・物理・描画ごとの時間を測って、棒グラフや表で出すとどこが重いかがすぐ分かります。
+更新・物理・描画ごとの時間を測って棒グラフや表で出すとどこが重いかがすぐ分かります。
 
 ```cpp
 struct ScopedTimer {
@@ -148,7 +148,7 @@ class LogWindow {
 
 - **色分け**: エラーは赤、警告は黄色（`PushStyleColor(ImGuiCol_Text, ...)`）
 - `ImGuiTextFilter`: 文字列でフィルター（`"敵,-弾"` のように含む・除くの指定もできる）
-- 自動スクロール: 新しい行が来たら、最下部へ（`SetScrollHereY(1.0f)`）
+- 自動スクロール: 新しい行が来たら最下部へ（`SetScrollHereY(1.0f)`）
 - 行数の上限: 古い行を捨てる（メモリと描画の肥大を防ぐ）
 - 大量のログ: `ImGuiListClipper` で見える行だけを描く
 
@@ -195,7 +195,7 @@ for (const Field& f : Reflect<Health>::fields) {
 }
 ```
 
-C++ には標準のリフレクションがないので、マクロやコード生成、`nlohmann/json` 風のメンバ登録で自前で作るのが一般的です（[ECS](../../design/patterns/ecs.md)、[シリアライズ](../../engine/serialization/index.md)）。
+C++ には標準のリフレクションがないのでマクロやコード生成、`nlohmann/json` 風のメンバ登録で自前で作るのが一般的です（[ECS](../../design/patterns/ecs.md)、[シリアライズ](../../engine/serialization/index.md)）。
 
 ## パラメータ調整と保存
 
@@ -220,7 +220,7 @@ void DrawTuning(TuningParams& p) {
 ```
 
 - JSON で保存: 人が読める。ゲームの設定ファイルとしても使える（[nlohmann/json](../serialization/nlohmann-json.md)）
-- ホットリロード: ファイルを監視して、変更されたら再読み込み（エディタで編集 → ゲームが追従）
+- ホットリロード: ファイルを監視して変更されたら再読み込み（エディタで編集 → ゲームが追従）
 - 調整値をゲームのデータに反映: 気に入った値をデータファイルへ（[ファクトリとデータ駆動](../../design/patterns/factory.md)）
 
 ## デバッグ メニューと機能の切り替え
@@ -295,11 +295,11 @@ class Console {
 - コマンドの登録: 名前 → 関数の表（`std::unordered_map`）
 - Enter で実行: `EnterReturnsTrue`。実行後に入力欄へフォーカスを戻す（`SetKeyboardFocusHere(-1)`）
 - 履歴・補完: 上キーで履歴、Tab で補完も実装できる
-- ImGui の例: `imgui_demo.cpp` の `ExampleAppConsole` が、履歴・補完付きの実装例
+- ImGui の例: `imgui_demo.cpp` の `ExampleAppConsole` が履歴・補完付きの実装例
 
 ## ImGui 自身の数字を使う（io.Framerate と Metrics 系）
 
-自前でフレーム時間を数えなくても `ImGuiIO` に読むだけで使える値があります。`io.Framerate` は直近 60 フレームの移動平均から出した FPS の推定値で、ヘッダーのコメントには「便利のためだけのもの」とあります。重いアプリでは移動平均が遅れて見えるので、上の `FrameStats` のように自分で数えたほうが、スパイクを見逃しません。
+自前でフレーム時間を数えなくても `ImGuiIO` に読むだけで使える値があります。`io.Framerate` は直近 60 フレームの移動平均から出した FPS の推定値で、ヘッダーのコメントには「便利のためだけのもの」とあります。重いアプリでは移動平均が遅れて見えるので上の `FrameStats` のように自分で数えたほうが、スパイクを見逃しません。
 
 描画の量は `io.MetricsRenderVertices`（直前の `Render()` が出した頂点数）、`io.MetricsRenderIndices`（インデックス数。三角形の数の 3 倍）、`io.MetricsRenderWindows`（見えているウィンドウの数）、`io.MetricsActiveWindows`（アクティブなウィンドウの数）で読めます。デバッグ画面そのものがゲームの負荷になっていないかを見るときに使います。
 
@@ -312,11 +312,11 @@ ImGui::Text("ImGui の描画: %d 頂点 / %d 三角形 / %d ウィンドウ",
             io.MetricsRenderWindows);
 ```
 
-もっと詳しく ImGui の内部を見たいときは、ImGui 自身のデバッグ ツールがあります。[ImGui のデバッグ ツール](debug-tools.md)に Metrics/Debugger、Debug Log、ID Stack Tool、Item Picker、エラー復帰をまとめました。ゲームの値を調整するこのページの画面とは、目的が違います。ゲームの値の画面は「ゲームを調べる」道具で、あちらは「ImGui の画面を調べる」道具です。
+もっと詳しく ImGui の内部を見たいときは ImGui 自身のデバッグ ツールがあります。[ImGui のデバッグ ツール](debug-tools.md)に Metrics/Debugger、Debug Log、ID Stack Tool、Item Picker、エラー復帰をまとめました。ゲームの値を調整するこのページの画面とは、目的が違います。ゲームの値の画面は「ゲームを調べる」道具であちらは「ImGui の画面を調べる」道具です。
 
 ## 入力の取り合いを調停する
 
-デバッグ画面を出すと ImGui のスライダーをドラッグするたびにゲームのキャラクターが攻撃してしまう、という症状が出ます。ImGui とゲームが同じクリックを受け取っているためです。ImGui は `io.WantCaptureMouse` と `io.WantCaptureKeyboard` で、「いまの入力を自分が使いたいか」を教えます。立っているときはゲームに入力を渡しません。ただし、ImGui には常に入力を渡し続けます。絞るとウィジェットが押されたままになります。読むのは `NewFrame()` の前の値のほうが正確です。コードと理由は[FAQ の「入力の振り分け」](faq.md#input-routing)にあります。
+デバッグ画面を出すと ImGui のスライダーをドラッグするたびにゲームのキャラクターが攻撃してしまうという症状が出ます。ImGui とゲームが同じクリックを受け取っているためです。ImGui は `io.WantCaptureMouse` と `io.WantCaptureKeyboard` で「いまの入力を自分が使いたいか」を教えます。立っているときはゲームに入力を渡しません。ただし、ImGui には常に入力を渡し続けます。絞るとウィジェットが押されたままになります。読むのは `NewFrame()` の前の値のほうが正確です。コードと理由は[FAQ の「入力の振り分け」](faq.md#input-routing)にあります。
 
 ナビゲーションの状態は `io.NavActive`（キーボードとゲームパッドの操作が許可されている）と `io.NavVisible`（強調表示が見えている）で分かります。デバッグ画面をゲームパッドで操作させるならこれを見て、ゲームのパッド入力を切り替えます。
 
@@ -334,7 +334,7 @@ draw->AddCircle(p, 20.0f, IM_COL32(255, 80, 80, 255));
 draw->AddText(ImVec2(p.x + 22, p.y - 8), IM_COL32_WHITE, enemy.name.c_str());
 ```
 
-敵の頭の上に名前や HP を出すといった、画面上のラベルに便利です（`WorldToScreen` は[MVP](../../3d/transforms-mvp.md)の逆）。物理の形の描画は[Jolt のデバッグ描画](../jolt/debug-renderer.md)にあります。
+敵の頭の上に名前や HP を出すといった画面上のラベルに便利です（`WorldToScreen` は[MVP](../../3d/transforms-mvp.md)の逆）。物理の形の描画は[Jolt のデバッグ描画](../jolt/debug-renderer.md)にあります。
 
 ## 製品版から外す
 
@@ -348,13 +348,13 @@ draw->AddText(ImVec2(p.x + 22, p.y - 8), IM_COL32_WHITE, enemy.name.c_str());
 #endif
 ```
 
-- `#ifdef ENABLE_DEBUG_UI`: Debug・Profile 構成だけで、定義する（[プリプロセッサマクロ](../../vs/preprocessor.md)）
-- ImGui 自体をリンクしない: 製品版は、ImGui のコードごとビルドから外す（CMake の条件、プロジェクトの構成）
+- `#ifdef ENABLE_DEBUG_UI`: Debug・Profile 構成だけで定義する（[プリプロセッサマクロ](../../vs/preprocessor.md)）
+- ImGui 自体をリンクしない: 製品版は ImGui のコードごとビルドから外す（CMake の条件、プロジェクトの構成）
 - 隠しコマンドを残さない: コンソール・チートコマンドも製品版では無効
 - `IMGUI_DISABLE_DEMO_WINDOWS`: デモ（`ShowDemoWindow()` と `ShowStyleEditor()`）を空にする（`imconfig.h` で定義する）
 - `IMGUI_DISABLE_DEBUG_TOOLS`: Metrics/Debugger・Debug Log・ID Stack Tool を、空の関数にする。1.88 より前は `IMGUI_DISABLE_METRICS_WINDOW` という名前だった（[ImGui のデバッグ ツール](debug-tools.md)）
 
-ゲームのコードの中に ImGui の呼び出しが、散らばると`#ifdef` だらけになります。デバッグ UI を 1 か所（`DebugUi` クラス）にまとめて、そこだけを構成で出し入れするのが、きれいです（[依存性の注入](../../design/patterns/dependency-injection.md)）。
+ゲームのコードの中に ImGui の呼び出しが散らばると`#ifdef` だらけになります。デバッグ UI を 1 か所（`DebugUi` クラス）にまとめて、そこだけを構成で出し入れするのがきれいです（[依存性の注入](../../design/patterns/dependency-injection.md)）。
 
 ## よくあるミス
 
@@ -371,10 +371,10 @@ draw->AddText(ImVec2(p.x + 22, p.y - 8), IM_COL32_WHITE, enemy.name.c_str());
     行数の上限を設け `ListClipper` で描きます。
 
 ??? failure "製品版にデバッグ UI が残っている"
-    `#ifdef` で除外し製品構成で、ImGui をリンクしないようにします。
+    `#ifdef` で除外し製品構成で ImGui をリンクしないようにします。
 
 ??? failure "デバッグ UI の操作がゲームの入力と取り合いになる"
-    `io.WantCaptureMouse` / `WantCaptureKeyboard` が `true` のときは、ゲームに渡さない。
+    `io.WantCaptureMouse` / `WantCaptureKeyboard` が `true` のときはゲームに渡さない。
 
 ## これだけ覚える
 
@@ -382,7 +382,7 @@ draw->AddText(ImVec2(p.x + 22, p.y - 8), IM_COL32_WHITE, enemy.name.c_str());
     - [x] ゲームのデータへのポインタを ImGui の部品に渡すだけで、その場で調整できる
     - [x] フレーム時間は `PlotLines` ＋ リングバッファ（ミリ秒・最大値も）
     - [x] ログは色分け・フィルター・自動スクロール・行数上限
-    - [x] インスペクターは、コンポーネントごとの編集関数（リフレクションで自動化も）。ハンドルで持つ
+    - [x] インスペクターはコンポーネントごとの編集関数（リフレクションで自動化も）。ハンドルで持つ
     - [x] 調整値はファイルに保存。デバッグ描画は `ImDrawList`
     - [x] 製品版からは `#ifdef` ＋ リンクしない。入力は `WantCapture...` で調停
 
