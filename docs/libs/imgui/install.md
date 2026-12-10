@@ -7,11 +7,11 @@ tags:
 
 # Dear ImGui の導入（Visual Studio）
 
-ほかのライブラリは `vcpkg install` をして `#include` を書けば使えます。Dear ImGui は少し毛色が違います。公式の導入の手引きは**自分のプロジェクトにソースを直接入れる**ことを勧めています。ライブラリとして単独でビルドすることもできますが、手引きは導入の途中で自分に余計な問題を作らないために静的ライブラリや共有ライブラリにしないよう勧めています。
+ほかのライブラリは `vcpkg install` をして `#include` を書けば使えます。Dear ImGui は少し毛色が違います。公式の導入の手引きは**自分のプロジェクトにソースを直接入れる**ことを勧めています。ライブラリとして単独でビルドすることもできますが手引きは導入の途中で自分に余計な問題を作らないために静的ライブラリや共有ライブラリにしないよう勧めています。
 
 理由は ImGui の構成にあります。ImGui の本体は描画の API にもウィンドウの仕組みにも依存しません。それをつなぐ**バックエンド**（`imgui_impl_win32.cpp` や `imgui_impl_dx11.cpp`）が別のファイルになっていて、自分が使う組み合わせの分だけをプロジェクトに足します。この足し算のしやすさがソースを入れる形式の利点です。
 
-このページは Visual Studio で、ソースを入れる方法（方法 1）、vcpkg（方法 2）、CMake（方法 3）の順に解説します。そのあと Win32 と DirectX 11 または DirectX 12 で、最小限の組み込みを済ませるコード、導入の確認、よくあるエラーを説明します。
+このページは Visual Studio でソースを入れる方法（方法 1）、vcpkg（方法 2）、CMake（方法 3）の順に解説します。そのあと Win32 と DirectX 11 または DirectX 12 で、最小限の組み込みを済ませるコード、導入の確認、よくあるエラーを説明します。
 
 !!! tip "ポイント"
     - 基本は**ソースをプロジェクトに入れる**。本体の 4 つの `.cpp`、バックエンドの 2 つの `.cpp`、必要ならデモの 1 つの `.cpp` を足す。
@@ -25,11 +25,11 @@ tags:
     - [Visual Studio のインクルード ディレクトリ](../../vs/include-dirs.md)（追加のインクルード ディレクトリの設定）
 
 !!! note "このページの資料"
-    公式の wiki「Getting Started」（導入の手引き）と、リポジトリの `docs/README.md`、`misc/` の README、vcpkg の `imgui` ポートの `vcpkg.json`（版 1.93.1）を読みました。コードは手引きと `example_win32_directx12` を日本語のコメントで書き直したもので、コンパイルして確かめていません。
+    公式の wiki「Getting Started」（導入の手引き）とリポジトリの `docs/README.md`、`misc/` の README、vcpkg の `imgui` ポートの `vcpkg.json`（版 1.93.1）を読みました。コードは手引きと `example_win32_directx12` を日本語のコメントで書き直したもので、コンパイルして確かめていません。
 
 ## 先に公式の例を動かす
 
-公式の手引きは自分のプロジェクトに入れる前に**公式の例のどれかをビルドして実行する**ことを、最初に勧めています。リポジトリの `examples/imgui_examples.sln` を Visual Studio で開くと `example_win32_directx11`、`example_win32_directx12`、`example_glfw_opengl3`、`example_sdl3_opengl3` など多数のプロジェクトが入っています。自分が使う SDK が入っていない例は、ビルドできませんが Win32 と DirectX の例は、Visual Studio だけで動きます。
+公式の手引きは自分のプロジェクトに入れる前に**公式の例のどれかをビルドして実行する**ことを最初に勧めています。リポジトリの `examples/imgui_examples.sln` を Visual Studio で開くと `example_win32_directx11`、`example_win32_directx12`、`example_glfw_opengl3`、`example_sdl3_opengl3` など多数のプロジェクトが入っています。自分が使う SDK が入っていない例はビルドできませんが Win32 と DirectX の例は、Visual Studio だけで動きます。
 
 例のフォルダーは取り込み方の見本になります。**導入でつまずいたらまず例の `main.cpp` と見比べる**のが、公式の勧める解決方法です。例はわざと素朴に書かれています。きれいなフォントを読み込まずデモ ウィンドウはファイルを読めないので、テクスチャの表示などの例は含まれません。
 
@@ -37,9 +37,9 @@ tags:
 
 ### 1. ブランチを選ぶ
 
-取得する前にブランチを決めます。`master`（安定版）と `docking`（ドッキングとマルチビューポートが入った版）の 2 つがあり、どちらも保守されていていつでも切り替えられます。公式の README はリリースのタグもあるが、最新の `master` か `docking` を取るのが、一般に安全でお勧めだと書いています。回帰の不具合は報告されるとすぐ直るとも書いています。エディタを作るなら `docking` ブランチを選びます（[ドッキングとビューポート](docking.md)）。
+取得する前にブランチを決めます。`master`（安定版）と `docking`（ドッキングとマルチビューポートが入った版）の 2 つがありどちらも保守されていていつでも切り替えられます。公式の README はリリースのタグもあるが最新の `master` か `docking` を取るのが、一般に安全でお勧めだと書いています。回帰の不具合は報告されるとすぐ直るとも書いています。エディタを作るなら `docking` ブランチを選びます（[ドッキングとビューポート](docking.md)）。
 
-取得は `git clone` か GitHub の ZIP です。プロジェクトのサブモジュールにするかフォルダーをコピーしてコミットしてしまうかの、どちらかを公式は勧めています。
+取得は `git clone` か GitHub の ZIP です。プロジェクトのサブモジュールにするかフォルダーをコピーしてコミットしてしまうかのどちらかを公式は勧めています。
 
 ```text
 git clone -b docking https://github.com/ocornut/imgui third_party/imgui
@@ -49,7 +49,7 @@ git clone -b docking https://github.com/ocornut/imgui third_party/imgui
 
 次のファイルを Visual Studio のソリューション エクスプローラーで、プロジェクトに追加します（追加、既存の項目）。
 
-- 本体の 4 つ: `imgui.cpp`、`imgui_draw.cpp`、`imgui_tables.cpp`、`imgui_widgets.cpp`。ImGui の中核でルートのフォルダーにあります。公式の手引きはルートの `*.cpp` と `*.h` は、すべて足すと書いています
+- 本体の 4 つ: `imgui.cpp`、`imgui_draw.cpp`、`imgui_tables.cpp`、`imgui_widgets.cpp`。ImGui の中核でルートのフォルダーにあります。公式の手引きはルートの `*.cpp` と `*.h` はすべて足すと書いています
 - デモ: `imgui_demo.cpp`。`ImGui::ShowDemoWindow()` を使えるようにする。全部の部品の見本で学ぶのに最適です。公式はいつでも呼べるようにしておくことを勧めています
 - プラットフォームのバックエンド: `backends/imgui_impl_win32.cpp`。ウィンドウと入力を担当
 - 描画のバックエンド: DirectX 11 なら `backends/imgui_impl_dx11.cpp`、DirectX 12 なら `backends/imgui_impl_dx12.cpp`
@@ -75,14 +75,14 @@ $(SolutionDir)third_party\imgui\backends
 
 ### 4. ライブラリをリンクする
 
-DirectX 11 を使うなら `d3d11.lib` と `dxgi.lib`、DirectX 12 を使うなら `d3d12.lib` と `dxgi.lib` にリンクします。DX12 のバックエンドは実行時にシェーダーを `D3DCompile` で作るので、`d3dcompiler.lib` が必要ですがソースの中に `#pragma comment(lib, "d3dcompiler")` があり自動でリンクされます。DX11 のバックエンドも同じ仕組みです。自分のアプリがすでに DirectX を使っているならリンクの設定は済んでいるはずです。手引きにも「そのバックエンドが対応する API をすでに使っているアプリなら、そのままコンパイルとリンクが通る」とあります。リンクの問題の多くは ImGui ではなく、下の DirectX や SDL などの導入にあります。
+DirectX 11 を使うなら `d3d11.lib` と `dxgi.lib`、DirectX 12 を使うなら `d3d12.lib` と `dxgi.lib` にリンクします。DX12 のバックエンドは実行時にシェーダーを `D3DCompile` で作るので、`d3dcompiler.lib` が必要ですがソースの中に `#pragma comment(lib, "d3dcompiler")` があり自動でリンクされます。DX11 のバックエンドも同じ仕組みです。自分のアプリがすでに DirectX を使っているならリンクの設定は済んでいるはずです。手引きにも「そのバックエンドが対応する API をすでに使っているアプリならそのままコンパイルとリンクが通る」とあります。リンクの問題の多くは ImGui ではなく下の DirectX や SDL などの導入にあります。
 
 !!! note "ImGui の C++ の標準"
     ImGui 本体は古い C++ でも動くように書かれていて、C++23 でもそのままビルドできます。ビルドの警告が気になるなら `third_party` をプロジェクトの「外部インクルード ディレクトリ」に指定し、警告のレベルを分けます。
 
 ### 日本語のソースと /utf-8
 
-ImGui のコードに日本語の文字列リテラルを書くならソースを UTF-8 で保存し、コンパイラに `/utf-8` を渡します。そうしないと MSVC はソースを現在のコード ページで解釈して、文字が化けます（[UTF-8 の設定](../../vs/utf8.md)）。ImGui の既定のフォントは日本語を含まないので、フォントの読み込みも要ります（[フォント](fonts.md)）。
+ImGui のコードに日本語の文字列リテラルを書くならソースを UTF-8 で保存し、コンパイラに `/utf-8` を渡します。そうしないと MSVC はソースを現在のコード ページで解釈して、文字が化けます（[UTF-8 の設定](../../vs/utf8.md)）。ImGui の既定のフォントは日本語を含まないのでフォントの読み込みも要ります（[フォント](fonts.md)）。
 
 ## 方法 2：vcpkg で入れる
 
@@ -94,7 +94,7 @@ vcpkg install imgui[win32-binding,dx11-binding]:x64-windows
 
 - バックエンド（プラットフォーム）: `win32-binding`、`glfw-binding`、`sdl3-binding`、`osx-binding`、`android-binding`、`glut-binding`、`allegro5-binding`
 - バックエンド（描画）: `dx9-binding`、`dx10-binding`、`dx11-binding`、`dx12-binding`、`opengl2-binding`、`opengl3-binding`、`vulkan-binding`、`metal-binding`、`webgpu-binding`、`sdl3-renderer-binding`、`sdlgpu3-binding`
-- `docking-experimental`: ドッキングを有効にしてビルドする。マルチビューポートも同じブランチの機能なので、この機能で使える
+- `docking-experimental`: ドッキングを有効にしてビルドする。マルチビューポートも同じブランチの機能なのでこの機能で使える
 - `freetype`: フォントの描画を既定の stb_truetype ではなく、FreeType にする。`freetype-svg` は OpenType の SVG フォントにも対応
 - `wchar32`: 文字を 16 ビットでなく 32 ビットで扱う（`ImWchar` を 32 ビットにする）
 - `test-engine`: テスト エンジンもビルドする
@@ -142,7 +142,7 @@ target_link_libraries(imgui PUBLIC d3d11 dxgi d3dcompiler)       # DX11 の場�
 
 ## バックエンドの組み込み（DirectX 11 の最小のコード）
 
-ファイルを入れたあとアプリに足すコードは、公式の手引きでは**5 か所**です。DX11 の例を日本語のコメントで示します。完全な例は公式の `example_win32_directx11/main.cpp` にあります。
+ファイルを入れたあとアプリに足すコードは公式の手引きでは**5 か所**です。DX11 の例を日本語のコメントで示します。完全な例は公式の `example_win32_directx11/main.cpp` にあります。
 
 ### 1. インクルード
 
@@ -222,11 +222,11 @@ ImGui::DestroyContext();
 
 ### DirectX 12 のとき
 
-DX12 は初期化の引数が多く、ヒープの割り当て関数などアプリ側の準備が要ります。手引きの DX12 のコードは `ImGui_ImplDX12_InitInfo` にデバイス、コマンド キュー、フレーム数、RTV のフォーマット、SRV のヒープと割り当て・返却の関数を入れ `ImGui_ImplDX12_Init(&init_info)` を呼ぶ形です。描画では `ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), command_list)` にコマンド リストを渡します。詳しい解説は[DirectX 12 での初期化](dx12.md)にあります。
+DX12 は初期化の引数が多くヒープの割り当て関数などアプリ側の準備が要ります。手引きの DX12 のコードは `ImGui_ImplDX12_InitInfo` にデバイス、コマンド キュー、フレーム数、RTV のフォーマット、SRV のヒープと割り当て・返却の関数を入れ `ImGui_ImplDX12_Init(&init_info)` を呼ぶ形です。描画では `ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), command_list)` にコマンド リストを渡します。詳しい解説は[DirectX 12 での初期化](dx12.md)にあります。
 
 ## 動作確認：コンパイルとリンクの確認
 
-導入できたかをまず**バージョンを表示する**だけで確かめます。画面に何かを出す前のリンクの段階で、問題がないかを見られます。
+導入できたかをまず**バージョンを表示する**だけで確かめます。画面に何かを出す前のリンクの段階で問題がないかを見られます。
 
 ```cpp
 #include <print>
@@ -241,9 +241,9 @@ int main() {
 }
 ```
 
-`IMGUI_CHECKVERSION()` はヘッダーとコンパイルした `.cpp` の版が食い違っていないかを実行時に確かめます。食い違うとアサートで止まります。DLL にしたときや `imconfig.h` の設定が、ライブラリ側と利用側で違うときの事故を早く見つけられます。このコードはコンパイルして確かめていません。
+`IMGUI_CHECKVERSION()` はヘッダーとコンパイルした `.cpp` の版が食い違っていないかを実行時に確かめます。食い違うとアサートで止まります。DLL にしたときや `imconfig.h` の設定がライブラリ側と利用側で違うときの事故を早く見つけられます。このコードはコンパイルして確かめていません。
 
-画面を出したら `ImGui::ShowDemoWindow()` を呼びます。公式の手引きは導入のあとの 3 つの勧めを書いています。デモ ウィンドウを実行し `imgui_demo.cpp` を読んで、やり方を知ること。Item Picker である項目を作ったコードにデバッガーを止めること（[ImGui のデバッグ ツール](debug-tools.md)）。そして、`imconfig.h` を編集するか `#define IMGUI_USER_CONFIG "my_imconfig.h"` をビルドの設定に書いて、コンパイル時の設定を変えること（[imconfig.h の設定](config.md)）。
+画面を出したら `ImGui::ShowDemoWindow()` を呼びます。公式の手引きは導入のあとの 3 つの勧めを書いています。デモ ウィンドウを実行し `imgui_demo.cpp` を読んでやり方を知ること。Item Picker である項目を作ったコードにデバッガーを止めること（[ImGui のデバッグ ツール](debug-tools.md)）。そして、`imconfig.h` を編集するか `#define IMGUI_USER_CONFIG "my_imconfig.h"` をビルドの設定に書いてコンパイル時の設定を変えること（[imconfig.h の設定](config.md)）。
 
 ## 追加するファイルのまとめ
 
@@ -270,17 +270,17 @@ int main() {
     バックエンドのヘッダーは `backends/` フォルダーにあります。追加のインクルード ディレクトリに `backends` も足します。
 
 ??? failure "起動時に `IM_ASSERT` で止まる"
-    `IMGUI_CHECKVERSION` が食い違っているか `CreateContext` の前に ImGui の関数を呼んでいます。ヘッダーと `.cpp` を同じ版にして、`CreateContext` を先に呼びます。
+    `IMGUI_CHECKVERSION` が食い違っているか `CreateContext` の前に ImGui の関数を呼んでいます。ヘッダーと `.cpp` を同じ版にして `CreateContext` を先に呼びます。
 
 ??? failure "LNK2019: `D3DCompile` が未解決（DX11・DX12）"
-    `d3dcompiler.lib` がリンクされていません。バックエンドは `#pragma comment(lib, "d3dcompiler")` で自動でリンクしますが、MSVC 以外のコンパイラやプロジェクトの設定で、この指示が効かない場合があります。リンカーの入力に `d3dcompiler.lib` を足します。
+    `d3dcompiler.lib` がリンクされていません。バックエンドは `#pragma comment(lib, "d3dcompiler")` で自動でリンクしますが MSVC 以外のコンパイラやプロジェクトの設定で、この指示が効かない場合があります。リンカーの入力に `d3dcompiler.lib` を足します。
 
 ??? failure "日本語が `???` になるまたは文字化けする"
-    ソースの文字コードと `/utf-8` の指定を確かめます。そのうえで、既定のフォントに日本語は入っていないので、日本語のフォントを読み込みます（[フォント](fonts.md)）。
+    ソースの文字コードと `/utf-8` の指定を確かめます。そのうえで、既定のフォントに日本語は入っていないので日本語のフォントを読み込みます（[フォント](fonts.md)）。
 
 ## バージョンの注意
 
-ImGui は版が上がると**バックエンドの API が変わる**ことがあります。DX12 バックエンドの `Init` が、引数を並べる形から構造体を渡す形に変わった例があります（[DirectX 12 での初期化](dx12.md)）。本体（`imgui.cpp`）とバックエンド（`imgui_impl_*.cpp`）は同じ版の組を使います。片方だけ更新すると `IMGUI_CHECKVERSION` が通っても、バックエンドが使う ImGui 本体の内部の仕様と食い違い描画が崩れる、またはクラッシュします。
+ImGui は版が上がると**バックエンドの API が変わる**ことがあります。DX12 バックエンドの `Init` が引数を並べる形から構造体を渡す形に変わった例があります（[DirectX 12 での初期化](dx12.md)）。本体（`imgui.cpp`）とバックエンド（`imgui_impl_*.cpp`）は同じ版の組を使います。片方だけ更新すると `IMGUI_CHECKVERSION` が通ってもバックエンドが使う ImGui 本体の内部の仕様と食い違い描画が崩れる、またはクラッシュします。
 
 古い記事のコードを写すときは `ImGui_ImplXxx_Init` の引数、`ImTextureID` の型（1.91.4 で `void*` から `ImU64` に変更）が、いまの版と同じかをヘッダーで確かめます。
 
