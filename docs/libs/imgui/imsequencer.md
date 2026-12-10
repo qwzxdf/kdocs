@@ -13,14 +13,14 @@ tags:
 `#include "ImSequencer.h"`
 </div>
 
-**ImSequencer**（イムシーケンサー）は、[ImGuizmo](imguizmo.md) と同じ作者のリポジトリに入っている、タイムライン（シーケンサー）を出す ImGui の部品です。動画編集ソフトや Unity の Timeline のような横軸が時間（フレーム）で、縦に項目が並びそれぞれの項目が「いつからいつまで」を帯で表す画面を作れます。アニメーションのクリップ、エフェクトの発生タイミング、カットシーンのイベントなどをマウスで編集できます。使い方は自分のデータを `SequenceInterface` という決まった窓口（インターフェース）でライブラリに見せる形です。
+**ImSequencer**（イムシーケンサー）は[ImGuizmo](imguizmo.md) と同じ作者のリポジトリに入っている、タイムライン（シーケンサー）を出す ImGui の部品です。動画編集ソフトや Unity の Timeline のような横軸が時間（フレーム）で、縦に項目が並びそれぞれの項目が「いつからいつまで」を帯で表す画面を作れます。アニメーションのクリップ、エフェクトの発生タイミング、カットシーンのイベントなどをマウスで編集できます。使い方は自分のデータを `SequenceInterface` という決まった窓口（インターフェース）でライブラリに見せる形です。
 
 !!! tip "ポイント"
     - 自分の **データ（項目の一覧）を持つクラス**を作り**`ImSequencer::SequenceInterface` を継承**して、決まった関数を実装する。
-    - 毎フレーム、<strong>`ImSequencer::Sequencer(...)` を呼ぶ</strong>。現在のフレーム・開閉・選択・表示の先頭フレームは、自分の変数を渡してライブラリに更新してもらう。
-    - 項目の「開始・終了フレーム」は、<strong>ポインタ（`int*`）を渡す</strong>ので、ライブラリがマウス操作で書き換える。
-    - オプションのフラグで、追加・削除・フレームの移動・コピペのどれを許すかを決める。
-    - 項目の中の絵（カーブなど）は、`CustomDraw` で自由に描ける。
+    - 毎フレーム、<strong>`ImSequencer::Sequencer(...)` を呼ぶ</strong>。現在のフレーム・開閉・選択・表示の先頭フレームは自分の変数を渡してライブラリに更新してもらう。
+    - 項目の「開始・終了フレーム」は <strong>ポインタ（`int*`）を渡す</strong>ので、ライブラリがマウス操作で書き換える。
+    - オプションのフラグで追加・削除・フレームの移動・コピペのどれを許すかを決める。
+    - 項目の中の絵（カーブなど）は `CustomDraw` で自由に描ける。
 
 !!! info "このページを読む前に"
     - [Dear ImGui](index.md)（このセクション全体の地図と読む順番）
@@ -28,10 +28,10 @@ tags:
 
 ## 導入（Visual Studio）
 
-ImSequencer は ImGuizmo のリポジトリに含まれています。[Dear ImGui の導入](install.md) を済ませてから、**ソースを 2 つ追加**します。
+ImSequencer は ImGuizmo のリポジトリに含まれています。[Dear ImGui の導入](install.md) を済ませてから**ソースを 2 つ追加**します。
 
 1. [ImGuizmo（GitHub）](https://github.com/CedricGuillemet/ImGuizmo) を取得して、`third_party/ImGuizmo/` に置く
-2. ソリューション エクスプローラーで、プロジェクトに追加する
+2. ソリューション エクスプローラーでプロジェクトに追加する
 
 - `ImSequencer.h` / `ImSequencer.cpp`: タイムライン本体
 - `ImCurveEdit.h` / `ImCurveEdit.cpp`: カーブ エディタ（項目の中にカーブを描いて編集したいときだけ）
@@ -40,7 +40,7 @@ ImSequencer は ImGuizmo のリポジトリに含まれています。[Dear ImGu
 4. `imgui_internal.h` を使うので ImGui のインクルード パスも通っていること
 
 !!! note "vcpkg"
-    `vcpkg install imguizmo:x64-windows` で入る ImGuizmo には、ImSequencer も含まれていることが多いです。`vcpkg search imguizmo` とインストール先の `include` フォルダーを確認してください。
+    `vcpkg install imguizmo:x64-windows` で入る ImGuizmo には ImSequencer も含まれていることが多いです。`vcpkg search imguizmo` とインストール先の `include` フォルダーを確認してください。
 
 ## 画面のしくみ
 
@@ -62,9 +62,9 @@ n r3 爆発 3 2 hit
 </div>
 
 
-- 項目の**帯の端をドラッグ**すると、開始・終了フレームが変わる
+- 項目の**帯の端をドラッグ**すると開始・終了フレームが変わる
 - 帯の中をドラッグすると帯ごと前後に動く
-- 上の目盛りをクリックすると、現在のフレームが動く
+- 上の目盛りをクリックすると現在のフレームが動く
 - マウス ホイールで時間軸がスクロールする
 
 ## 基本の使い方
@@ -189,14 +189,14 @@ bool Sequencer(SequenceInterface* sequencer, int* currentFrame, bool* expanded,
 
 ソースを読むと次のことが分かります。ここに挙げるものはすべて `ImSequencer.cpp` の挙動です。
 
-- **ズームの状態は関数内の `static` 変数に入っています。** 1 フレームの幅（ピクセル）は、初期値が 10 で 0.1 から 50 の範囲に収められ目標値へ向けて毎フレーム 0.33 ずつ近づきます。つまり、ウィンドウ 1 つにシーケンサーを 2 つ出すとズームが共有されます
+- **ズームの状態は関数内の `static` 変数に入っています。** 1 フレームの幅（ピクセル）は初期値が 10 で 0.1 から 50 の範囲に収められ目標値へ向けて毎フレーム 0.33 ずつ近づきます。つまり、ウィンドウ 1 つにシーケンサーを 2 つ出すとズームが共有されます
 - **目盛りの間隔はズームに合わせて自動で変わります。** ラベルの間が約 150 ピクセル以上になるまで、間隔を広げます
 - **帯の描画は `Get` が返した開始と終了のフレームを含みます。** 右端は終了フレームの次の境（`終了 × 幅 + 幅`）までです。1 フレームだけの項目は幅が 1 フレーム分になります
-- **Alt を押しながら、マウスの中ボタンをドラッグすると、表示範囲がスクロールします。** ウィンドウにフォーカスがあるときだけ動きます
+- **Alt を押しながらマウスの中ボタンをドラッグすると、表示範囲がスクロールします。** ウィンドウにフォーカスがあるときだけ動きます
 - **画面下のスクロール バーはズーム バーを兼ねています。** バーの両端のつまみをドラッグすると、ズームします。マウス ホイールでのズームはソースでは `#if 0` の中にあり無効です
 - **項目の追加はヘッダーの「＋」ボタンで開く `addEntry` のポップアップから行います。** `GetItemTypeCount()` 個の種類を選択肢に並べ選ぶと `Add(type)` を呼んで、新しい項目を選択状態にします
 - **「−」ボタンは各項目の左にあります。** 押すとそのフレームの描画の後で `Del(index)` が呼ばれ選択中の項目なら選択が外れます。複製も同じように描画の後で `Duplicate(index)` が呼ばれます
-- **`BeginEdit(index)` は帯をつかんだ瞬間に `EndEdit()` は、離したときに呼ばれます。** 端をつかむか中をつかむかで、動かす対象（開始、終了、両方）が変わります
+- **`BeginEdit(index)` は帯をつかんだ瞬間に `EndEdit()` は離したときに呼ばれます。** 端をつかむか中をつかむかで動かす対象（開始、終了、両方）が変わります
 
 
 ### SequenceInterface {#interface}
@@ -275,16 +275,16 @@ enum SEQUENCER_OPTIONS {
 ```
 
 - `SEQUENCER_EDIT_NONE`: 何も編集できない（表示だけ）
-- `SEQUENCER_EDIT_STARTEND`: 帯の端と中をドラッグして、開始・終了フレームを変える
-- `SEQUENCER_CHANGE_FRAME`: 上の目盛りをクリック・ドラッグして、現在のフレームを動かす
+- `SEQUENCER_EDIT_STARTEND`: 帯の端と中をドラッグして開始・終了フレームを変える
+- `SEQUENCER_CHANGE_FRAME`: 上の目盛りをクリック・ドラッグして現在のフレームを動かす
 - `SEQUENCER_ADD`: 「＋」ボタンで項目を追加できる
 - `SEQUENCER_DEL`: 「−」ボタンで項目を削除できる（選択中の項目）
 - `SEQUENCER_COPYPASTE`: 「Copy」「Paste」のボタンを出す
 - `SEQUENCER_EDIT_ALL`: `EDIT_STARTEND` と `CHANGE_FRAME`
 
-`SEQUENCER_EDIT_ALL` に追加・削除・コピーが含まれない点に注意します。値は `1 << 2` と `1 << 0` が欠番で `EDIT_STARTEND` が 2、`CHANGE_FRAME` が 8、`ADD` が 16、`DEL` が 32、`COPYPASTE` が 64 です。メニューで「追加と削除も許す」ときは、`SEQUENCER_EDIT_ALL | SEQUENCER_ADD | SEQUENCER_DEL` と書きます。
+`SEQUENCER_EDIT_ALL` に追加・削除・コピーが含まれない点に注意します。値は `1 << 2` と `1 << 0` が欠番で `EDIT_STARTEND` が 2、`CHANGE_FRAME` が 8、`ADD` が 16、`DEL` が 32、`COPYPASTE` が 64 です。メニューで「追加と削除も許す」ときは `SEQUENCER_EDIT_ALL | SEQUENCER_ADD | SEQUENCER_DEL` と書きます。
 
-`|` で組み合わせます。再生中は `SEQUENCER_EDIT_NONE`（または `CHANGE_FRAME` だけ）にして、編集を止めるといった切り替えができます。
+`|` で組み合わせます。再生中は `SEQUENCER_EDIT_NONE`（または `CHANGE_FRAME` だけ）にして編集を止めるといった切り替えができます。
 
 ### Get {#get}
 
@@ -301,8 +301,8 @@ void Get(int index, int** start, int** end, int* type, unsigned int* color);
 | `color` | `unsigned int*` | 帯の色を入れる |
 
 - 戻り値: なし（引数に値を入れる）
-- `start` / `end` はポインタのポインタです。`*start = &clip.start;` のように自分のデータの変数のアドレスを渡します。ライブラリがそのアドレスを通して、直接書き換えます
-- 引数が `nullptr` の場合があるので、`if (start) { ... }` と確認して書きます
+- `start` / `end` はポインタのポインタです。`*start = &clip.start;` のように自分のデータの変数のアドレスを渡します。ライブラリがそのアドレスを通して直接書き換えます
+- 引数が `nullptr` の場合があるので `if (start) { ... }` と確認して書きます
 
 ### BeginEdit と EndEdit（アンドゥ） {#undo data-toc-label="BeginEdit / EndEdit"}
 
@@ -312,7 +312,7 @@ virtual void EndEdit() {}
 ```
 
 - 帯のドラッグを始めたときに `BeginEdit(index)`、離したときに `EndEdit()` が呼ばれます
-- ここで操作前と操作後の値を保存して、アンドゥ（元に戻す）の履歴に積みます（[コマンドパターン](../../design/patterns/command.md)）。ドラッグの途中の値を全部積むとアンドゥが使いにくくなります
+- ここで操作前と操作後の値を保存してアンドゥ（元に戻す）の履歴に積みます（[コマンドパターン](../../design/patterns/command.md)）。ドラッグの途中の値を全部積むとアンドゥが使いにくくなります
 
 ```cpp
 void BeginEdit(int index) override {
@@ -346,7 +346,7 @@ virtual void CustomDraw(int index, ImDrawList* draw_list, const ImRect& rc,
 | `legendClippingRect` | `const ImRect&` | 凡例側の切り取り範囲 |
 
 - 戻り値: なし
-- `GetCustomHeight` が 0 でない項目を開いたときにその中身を自分で描くために呼ばれます。カーブ エディタ（`ImCurveEdit`）を埋め込んで、イージングやパラメータの変化を編集する使い方が定番です
+- `GetCustomHeight` が 0 でない項目を開いたときにその中身を自分で描くために呼ばれます。カーブ エディタ（`ImCurveEdit`）を埋め込んでイージングやパラメータの変化を編集する使い方が定番です
 - `draw_list->PushClipRect(clippingRect.Min, clippingRect.Max, true);` で描く範囲を制限してから描きます
 
 ### ImCurveEdit（カーブの編集） {#curveedit data-toc-label="ImCurveEdit"}
@@ -383,13 +383,13 @@ int Edit(Delegate& delegate, const ImVec2& size, unsigned int id,
 
 必ず実装するのは `GetCurveCount`、`GetMin`、`GetMax`、`GetPointCount`、`GetCurveColor`、`GetPoints`、`EditPoint`、`AddPoint` の 8 つです。
 
-`GetMin` と `GetMax` が参照（`ImVec2&`）を返すのは `Edit` が、ズームやスクロールのたびにこの値を直接書き換えるためだと考えられます（ソースでは、`Edit` が `GetMin()` と `GetMax()` の参照を取りホイールのズームで `min.y` と `max.y` を書き換えています）。表示範囲を保持する変数をデリゲートのメンバーに持たせて、そのまま返します。
+`GetMin` と `GetMax` が参照（`ImVec2&`）を返すのは `Edit` がズームやスクロールのたびにこの値を直接書き換えるためだと考えられます（ソースでは、`Edit` が `GetMin()` と `GetMax()` の参照を取りホイールのズームで `min.y` と `max.y` を書き換えています）。表示範囲を保持する変数をデリゲートのメンバーに持たせて、そのまま返します。
 
-`CurveType` は点の間のつなぎ方です。`CurveNone` は線を描かず `CurveDiscrete` は階段状に `CurveLinear` は直線で、`CurveSmooth` はなめらかな補間で `CurveBezier` はベジェ曲線で、つなぎます。`GetCurveType` を上書きしなければ `CurveLinear` です。
+`CurveType` は点の間のつなぎ方です。`CurveNone` は線を描かず `CurveDiscrete` は階段状に `CurveLinear` は直線で `CurveSmooth` はなめらかな補間で `CurveBezier` はベジェ曲線で、つなぎます。`GetCurveType` を上書きしなければ `CurveLinear` です。
 
-`EditPoint` の戻り値は点を動かしたあとのその点の新しい番号です。点が x 方向に動いて隣の点を追い越すと並びが変わるので `Edit` は、返された番号で選択を付け替えます（デリゲート側で、x の昇順に並べ直すのが定番です）。`AddPoint` はカーブ上の空いた所をダブルクリックしたときに新しい点を足します。
+`EditPoint` の戻り値は点を動かしたあとのその点の新しい番号です。点が x 方向に動いて隣の点を追い越すと並びが変わるので `Edit` は、返された番号で選択を付け替えます（デリゲート側で x の昇順に並べ直すのが定番です）。`AddPoint` はカーブ上の空いた所をダブルクリックしたときに新しい点を足します。
 
-`Edit` の戻り値は `int` です。戻り値の意味はヘッダーに書かれていません。`selectedPoints` を渡すと選択中の点（`EditPoint`）の配列が、この引数へ書き込まれます。`id` は ImGui の ID スタックと同じ役割で、1 つの画面に複数のカーブ エディタを置くときに別々の値にします。
+`Edit` の戻り値は `int` です。戻り値の意味はヘッダーに書かれていません。`selectedPoints` を渡すと選択中の点（`EditPoint`）の配列がこの引数へ書き込まれます。`id` は ImGui の ID スタックと同じ役割で 1 つの画面に複数のカーブ エディタを置くときに別々の値にします。
 
 ```cpp
 struct RampEdit : ImCurveEdit::Delegate {
@@ -425,7 +425,7 @@ ImCurveEdit::Edit(ramp, ImVec2(400.0f, 200.0f), 137);   // 137 は、このエ�
 
 ### ImZoomSlider（表示範囲のスライダー） {#zoomslider data-toc-label="ImZoomSlider"}
 
-リポジトリには `ImZoomSlider.h` もあります。横（または縦）のバーの両端のつまみをドラッグして、表示する範囲を決める部品でタイムラインやカーブの下に置いて、ズームを操作するために使います。ヘッダーだけのテンプレート関数です。
+リポジトリには `ImZoomSlider.h` もあります。横（または縦）のバーの両端のつまみをドラッグして表示する範囲を決める部品でタイムラインやカーブの下に置いて、ズームを操作するために使います。ヘッダーだけのテンプレート関数です。
 
 ```cpp
 template<typename T>
@@ -435,7 +435,7 @@ bool ImZoomSlider::ImZoomSlider(const T lower, const T higher, T& viewLower, T& 
 
 `lower` と `higher` は全体の範囲、`viewLower` と `viewHigher` はいま表示している範囲です（参照で受け取り書き換えます）。`wheelRatio` はマウス ホイール 1 目盛りで動かす量を表示範囲の幅に対する割合で表した値です（ソースでは `ホイール量 × wheelRatio × 表示範囲の幅`）。
 
-`flags` は 4 つです。`ImGuiZoomSliderFlags_Vertical`（1）で縦向きにします。`ImGuiZoomSliderFlags_NoAnchors`（2）は両端のつまみ（アンカー）を出さず `ImGuiZoomSliderFlags_NoMiddleCarets`（4）は、バーの中央の印を出さず `ImGuiZoomSliderFlags_NoWheel`（8）はホイールでの操作を止めます。
+`flags` は 4 つです。`ImGuiZoomSliderFlags_Vertical`（1）で縦向きにします。`ImGuiZoomSliderFlags_NoAnchors`（2）は両端のつまみ（アンカー）を出さず `ImGuiZoomSliderFlags_NoMiddleCarets`（4）はバーの中央の印を出さず `ImGuiZoomSliderFlags_NoWheel`（8）はホイールでの操作を止めます。
 
 ## タイムラインとゲームをつなぐ
 
@@ -454,8 +454,8 @@ void ApplyTimeline(const MySequence& sequence, int current_frame) {
 }
 ```
 
-- 再生 / 停止ボタン: 自分で `ImGui::Button` を置いて、再生中は毎フレーム `current_frame` を進める
-- スクラブ（頭出し）: 縦線をドラッグすると、`current_frame` が変わる。変わるたびにその時点の状態を表示する
+- 再生 / 停止ボタン: 自分で `ImGui::Button` を置いて再生中は毎フレーム `current_frame` を進める
+- スクラブ（頭出し）: 縦線をドラッグすると `current_frame` が変わる。変わるたびにその時点の状態を表示する
 - 保存と読み込み: `clips_` を [JSON](../serialization/nlohmann-json.md) などで保存する
 
 ## ゲームでの使いどころ
@@ -468,7 +468,7 @@ void ApplyTimeline(const MySequence& sequence, int current_frame) {
 ## よくあるミス
 
 ??? failure "`Get` で `start` / `end` に値のコピーを渡す"
-    `*start = &local_variable;` のように**一時的な変数のアドレス**を渡すと関数を抜けたあとに無効になります。`std::vector<Clip>` の中の要素などずっと残るデータのアドレスを渡します。vector が再確保されると、アドレスが無効になるのでタイムラインを描いている最中に項目を追加・削除しません（`Add` / `Del` の中では、描画の後に反映するなどの工夫をします）。
+    `*start = &local_variable;` のように**一時的な変数のアドレス**を渡すと関数を抜けたあとに無効になります。`std::vector<Clip>` の中の要素などずっと残るデータのアドレスを渡します。vector が再確保されるとアドレスが無効になるのでタイムラインを描いている最中に項目を追加・削除しません（`Add` / `Del` の中では、描画の後に反映するなどの工夫をします）。
 
 ??? failure "状態の変数を毎フレーム作り直す"
     `int current_frame = 0;` を関数の中に書くと毎フレーム 0 に戻って、縦線が動かせません。`static` やメンバ変数で持ちます。
@@ -488,15 +488,15 @@ void ApplyTimeline(const MySequence& sequence, int current_frame) {
 | --- | --- |
 | [ImGuizmo](imguizmo.md) | 同じリポジトリ。3D のギズモ |
 | ImGui の `imgui_neo_sequencer` | 別の作者のよりモダンな見た目のシーケンサー |
-| Unity の Timeline / Unreal の Sequencer | 商用エンジンの、同じ種類の機能 |
+| Unity の Timeline / Unreal の Sequencer | 商用エンジンの同じ種類の機能 |
 | 自作 | ImGui の描画 API（`ImDrawList`）で自作もできる |
 
 ## これだけ覚える
 
 !!! abstract "まとめ"
-    - [x] `SequenceInterface` を継承して、自分のデータを見せる（`Get` で開始・終了のアドレスを渡す）
+    - [x] `SequenceInterface` を継承して自分のデータを見せる（`Get` で開始・終了のアドレスを渡す）
     - [x] 毎フレーム `ImSequencer::Sequencer(...)` を呼び現在のフレームなどは**自分の変数**で持つ
-    - [x] オプションのフラグで、編集できる範囲を決める
+    - [x] オプションのフラグで編集できる範囲を決める
     - [x] アンドゥは `BeginEdit` / `EndEdit`、項目の中の絵は `CustomDraw`
     - [x] 色は `0xAABBGGRR`
 
