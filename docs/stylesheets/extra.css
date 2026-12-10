@@ -1086,3 +1086,33 @@ html.kd-search-open {
 .md-typeset ul.page-list > li { cursor: pointer; }
 .md-typeset ul.page-list .pl-head a::after { content: ""; position: absolute; inset: 0; z-index: 0; }
 .md-typeset ul.page-list .pl-desc a, .md-typeset ul.page-list .pl-head .rank, .md-typeset ul.page-list .pl-head span { position: relative; z-index: 1; }
+
+/* 導入のしかたのカード（ヘッダー付き。中にタブを入れる） */
+.md-typeset .admonition.install-card {
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--md-accent-fg-color);
+  border-radius: 0.4rem;
+}
+.md-typeset .install-card > .admonition-title {
+  margin: 0;
+  padding: 0.5rem 1rem 0.5rem 2.4rem;
+  font-size: 0.85rem;
+  background: var(--md-accent-fg-color);
+  color: var(--md-default-bg-color);
+}
+.md-typeset .install-card > .admonition-title::before {
+  background-color: var(--md-default-bg-color);
+}
+.md-typeset .install-card > .admonition-title::after {
+  content: "タブで選ぶ";
+  float: right;
+  font-size: 0.7rem;
+  font-weight: 400;
+  color: var(--md-default-bg-color);
+  opacity: 0.85;
+}
+.md-typeset .install-card > .tabbed-set {
+  margin: 0;
+  padding: 0 1rem 0.6rem;
+}

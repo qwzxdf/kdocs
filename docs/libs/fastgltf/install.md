@@ -11,7 +11,7 @@ fastgltf はヘッダーだけでは使えずビルドが必要なライブラ�
 
 導入のしかたは、次の 4 つから選びます。Visual Studio だけで済ませるなら手動で追加するか vcpkg、CMake でプロジェクトを作っているなら CMake、Conan を使っているなら Conan のタブを見てください。
 
-!!! abstract "導入のしかた（タブで選ぶ）"
+!!! abstract install-card "導入のしかた"
 
     === "Visual Studio"
 
