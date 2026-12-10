@@ -28,9 +28,6 @@ tags:
     - 既定では JSON にあって C++ に無いキーはエラーになる（`error_on_unknown_keys`）。
     - 入力は末尾が `'\0'` の `std::string` が一番速い。
 
-!!! info "このページを読む前に"
-    [nlohmann/json](nlohmann-json.md) で JSON の読み書きに慣れておくと、違いが分かりやすくなります。シリアライズの全体像は [シリアライズ（概要）](../../engine/serialization/index.md) にあります。
-
 ## 導入
 
 ### Visual Studio で導入する（最初に読む）
