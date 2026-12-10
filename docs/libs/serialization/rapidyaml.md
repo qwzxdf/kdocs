@@ -74,17 +74,18 @@ JSON の文法はほぼそのまま YAML としても正しいので、YAML の�
     - `#` の前にスペースがあると、その後ろはコメントになります。`#` を含む文字列（`color: #ff0000`）は `"#ff0000"` と囲みます。
     - `yes` / `no` / `on` / `off` を真偽値として扱うかどうかはライブラリによって違います。真偽値は `true` / `false` と書くのが安全です。
 
-## 導入
+## 導入 {#install}
 
-### Visual Studio で導入する（最初に読む）
-
-Visual Studio を使っているなら、ここから読みます。ライブラリを入れる基本の手順は [Visual Studio：外部ライブラリの入れ方](../../vs/libraries.md) にまとめています。ここでは rapidyaml だけの部分を書きます。
-
-=== "ファイルを置く"
+=== "Visual Studio"
 
     1. [リリースページ](https://github.com/biojppm/rapidyaml/releases) の **単一ヘッダ版**（`rapidyaml-x.y.z.hpp`）を `third_party/rapidyaml/` に置き、1 つの `.cpp` だけで、include の前に `#define RYML_SINGLE_HDR_DEFINE_NOW` を書く
     2. プロジェクトのプロパティを開き（[画面つきの手順](../../vs/include-dirs.md#additional)）、構成を すべての構成、プラットフォームを x64 にする
-    3. C/C++ → 全般 → 追加のインクルード ディレクトリ に、`$(SolutionDir)third_party
+    3. C/C++ → 全般 → 追加のインクルード ディレクトリ に、`$(SolutionDir)third_party\rapidyaml` を追加する
+    4. `#include <ryml.hpp>` と書いてビルドする
+
+    どれか 1 つの `.cpp` だけで `RYML_SINGLE_HDR_DEFINE_NOW` を定義すると、そこで関数の本体が作られます。他の `.cpp` では、普通に include するだけです。
+
+    ライブラリを入れる基本の手順は [Visual Studio：外部ライブラリの入れ方](../../vs/libraries.md) にまとめています。
 
 === "vcpkg"
 
@@ -98,26 +99,14 @@ Visual Studio を使っているなら、ここから読みます。ライブラ
         （マニフェスト モードなら、`vcpkg.json` の `dependencies` に `"ryml"` を足す）
     3. プロジェクトには何も設定せずに、`#include <ryml.hpp>` と書けば使える
 
-apidyaml` を追加する
-    4. `#include <ryml.hpp>` と書いてビルドする
-
-!!! note "C++ の設定"
-    C++11 以上で動きます。エラーで落とさず例外にしたいときは、プロジェクトの「プリプロセッサの定義」に `RYML_DEFAULT_CALLBACK_USES_EXCEPTIONS` を追加します。
-
-### そのほかの方法（CMake など）
-
-=== "vcpkg"
-
-    ```text
-    vcpkg install ryml
-    ```
+    CMake から使うときは、次のように書きます。
 
     ```cmake
     find_package(ryml CONFIG REQUIRED)
     target_link_libraries(my_game PRIVATE ryml::ryml)
     ```
 
-=== "CMake FetchContent"
+=== "CMake"
 
     ```cmake
     include(FetchContent)
@@ -131,9 +120,8 @@ apidyaml` を追加する
     target_link_libraries(my_game PRIVATE ryml::ryml)
     ```
 
-=== "1 ファイル版"
-
-    [リリースページ](https://github.com/biojppm/rapidyaml/releases) から `rapidyaml-<バージョン>.hpp`（全部を 1 ファイルにまとめたもの）をダウンロードします。どれか 1 つの .cpp だけで、include の前に `#define RYML_SINGLE_HDR_DEFINE_NOW` を書きます（ここで関数の本体が作られます）。他の `.cpp` では普通に include するだけです。
+!!! note "C++ の設定"
+    C++11 以上で動きます。エラーで落とさず例外にしたいときは、プロジェクトの「プリプロセッサの定義」に `RYML_DEFAULT_CALLBACK_USES_EXCEPTIONS` を追加します。
 
 ## 3 つの大事な型
 
