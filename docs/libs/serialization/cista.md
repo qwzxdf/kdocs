@@ -56,18 +56,16 @@ cista の `cista::offset::vector` は、中身の場所を<strong>ポインタ�
 
 距離の数字は、イメージです。
 
-## 導入
+## 導入 {#install}
 
-### Visual Studio で導入する（最初に読む）
-
-Visual Studio を使っているなら、ここから読みます。ライブラリを入れる基本の手順は [Visual Studio：外部ライブラリの入れ方](../../vs/libraries.md) にまとめています。ここでは cista だけの部分を書きます。
-
-=== "ファイルを置く"
+=== "Visual Studio"
 
     1. [リリースページ](https://github.com/felixguendling/cista/releases) の **`cista.h`**（全部を 1 ファイルにまとめたもの）を `third_party/cista/` に置く（その場合は `#include "cista.h"` と書く）
     2. プロジェクトのプロパティを開き（[画面つきの手順](../../vs/include-dirs.md#additional)）、構成を すべての構成、プラットフォームを x64 にする
     3. C/C++ → 全般 → 追加のインクルード ディレクトリ に、`$(SolutionDir)third_party\cista` を追加する
     4. `#include <cista/serialization.h>` と書いてビルドする
+
+    ライブラリを入れる基本の手順は [Visual Studio：外部ライブラリの入れ方](../../vs/libraries.md) にまとめています。
 
 === "vcpkg"
 
@@ -81,18 +79,9 @@ Visual Studio を使っているなら、ここから読みます。ライブラ
         （マニフェスト モードなら、`vcpkg.json` の `dependencies` に `"cista"` を足す）
     3. プロジェクトには何も設定せずに、`#include <cista/serialization.h>` と書けば使える
 
-!!! note "C++ の設定"
-    C++17 以上が必要です。メモリマップ（`cista::mmap`）は、Windows でもそのまま使えます。
+    ポートの名前やターゲット名は vcpkg のバージョンで変わることがあるので、`vcpkg search cista` で確認します。
 
-### そのほかの方法（CMake など）
-
-ヘッダオンリーです。C++17 以上が必要です。
-
-=== "1 ファイル版"
-
-    [リリースページ](https://github.com/felixguendling/cista/releases) から `cista.h`（全部を 1 ファイルにまとめたもの）をダウンロードして、プロジェクトに置きます。その場合は `#include "cista.h"` と書きます。
-
-=== "CMake FetchContent"
+=== "CMake"
 
     ```cmake
     include(FetchContent)
@@ -105,13 +94,10 @@ Visual Studio を使っているなら、ここから読みます。ライブラ
     target_link_libraries(my_game PRIVATE cista)
     ```
 
-=== "vcpkg"
+ヘッダオンリーです。C++17 以上が必要です。
 
-    ```text
-    vcpkg install cista
-    ```
-
-    ポートの名前やターゲット名は vcpkg のバージョンで変わることがあるので、`vcpkg search cista` で確認します。
+!!! note "C++ の設定"
+    C++17 以上が必要です。メモリマップ（`cista::mmap`）は、Windows でもそのまま使えます。
 
 ## offset モードと raw モード
 
