@@ -10,36 +10,38 @@ pybind11 のコードを書いても、Python が読める形の DLL に作れ�
 
 このページは公式ドキュメントの「Installing the library」「Build systems」と、FAQ のビルドに関する項目を日本語で解説します。コマンドや CMake のコードは公式の説明に沿って書き直したもので、**実行して確かめてはいません**。
 
-## 導入の方法 {#installing}
+## 導入 {#installing}
 
-pybind11 はヘッダーのみのライブラリです。入れ方は複数あります。
+=== "Visual Studio"
 
-### サブモジュールとして含める {#submodule}
+    pybind11 はヘッダーのみのライブラリです。Git を使うプロジェクトではサブモジュールにするのが公式の勧めです。
 
-Git を使うプロジェクトではサブモジュールにするのが公式の勧めです。
+    ```text
+    git submodule add -b stable ../../pybind/pybind11 extern/pybind11
+    git submodule update --init
+    ```
 
-```text
-git submodule add -b stable ../../pybind/pybind11 extern/pybind11
-git submodule update --init
-```
+    `extern/` の下に置いて `extern/pybind11/include` をインクルードパスに加えるかビルドシステムの連携を使います。相対 URL は GitHub を前提にしています。他のサーバーでは完全な HTTPS か SSH の URL を使います。
 
-`extern/` の下に置いて `extern/pybind11/include` をインクルードパスに加えるかビルドシステムの連携を使います。相対 URL は GitHub を前提にしています。他のサーバーでは完全な HTTPS か SSH の URL を使います。
+=== "vcpkg"
 
-### PyPI {#pypi}
+    Microsoft の依存関係の管理ツールです。公式の説明は vcpkg を clone して `bootstrap-vcpkg` を実行し、`vcpkg integrate install` のあと `vcpkg install pybind11` とする手順です。ポートは Microsoft のスタッフとコミュニティが維持しています。古いときは vcpkg のリポジトリに issue か pull request を出します。Visual Studio のマニフェスト方式（`vcpkg.json`）は、[外部ライブラリの入れ方](../../vs/libraries.md)にあります。
 
-`pip install pybind11` で普通の Python のパッケージとして入ります。全体への導入には `pip install "pybind11[global]"` を使いますが、システムの Python では勧められません（`/usr/local/include/pybind11` と `/usr/local/share/cmake/pybind11` にファイルを書き込むため）。仮想環境か `pyproject.toml` の中で使います。
+=== "CMake"
 
-### conda-forge {#conda}
+    CMake からは、下の[CMake の節](#cmake)の `find_package` か `add_subdirectory` で使います。
 
-`conda install -c conda-forge pybind11` で入ります。
+=== "PyPI"
 
-### vcpkg {#vcpkg}
+    `pip install pybind11` で普通の Python のパッケージとして入ります。全体への導入には `pip install "pybind11[global]"` を使いますが、システムの Python では勧められません（`/usr/local/include/pybind11` と `/usr/local/share/cmake/pybind11` にファイルを書き込むため）。仮想環境か `pyproject.toml` の中で使います。
 
-Microsoft の依存関係の管理ツールです。公式の説明は vcpkg を clone して `bootstrap-vcpkg` を実行し、`vcpkg integrate install` のあと `vcpkg install pybind11` とする手順です。ポートは Microsoft のスタッフとコミュニティが維持しています。古いときは vcpkg のリポジトリに issue か pull request を出します。Visual Studio のマニフェスト方式（`vcpkg.json`）は、[外部ライブラリの入れ方](../../vs/libraries.md)にあります。
+=== "conda-forge"
 
-### Homebrew とそのほか {#brew}
+    `conda install -c conda-forge pybind11` で入ります。
 
-`brew install pybind11` が使えます（macOS の Homebrew と Linux の Linuxbrew）。他のパッケージ管理ツールやコミュニティの配布は、repology.org に一覧があります。
+=== "Homebrew"
+
+    `brew install pybind11` が使えます（macOS の Homebrew と Linux の Linuxbrew）。他のパッケージ管理ツールやコミュニティの配布は、repology.org に一覧があります。
 
 ## CMake（`pybind11_add_module`） {#cmake}
 
