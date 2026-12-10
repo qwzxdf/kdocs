@@ -137,7 +137,7 @@ Cista 0.5 以降は `raw::ptr<T>` も保存形式では相対オフセットな�
 
 cista の `hash_map` と `hash_set` はシリアライズできる独自の実装です。アプリケーションの中でも使えるように設計されています。Swiss Table と同じ方式なので、ポインターとイテレーターの安定性は保証されません。Abseil が 16 バイトのグループ（SSE による検索）を使うのに対し、cista は 8 バイトのグループで、性能の差は小さいと wiki に書かれています。サニタイザーの補助とアロケーターには、対応していません。インターフェイスは `std::unordered_map<K, V>` に似ていますが、完全ではありません。
 
-検証は実際の利用と Clang の LibFuzzer で行われています。ファジングではランダムな挿入と削除をして、中身を `std::unordered_map` と比べています。`cista::hashing` の `is_hash_equivalent` と可変な型の `cista::equal_to<T>::operator()` を使うと別の文字列系の型をキーにした `cista::hash_map` に対して、`std::string_view` で `find()` できます。検索のたびにコピーを作らずに済みます。
+検証は、実際の利用と、Clang の LibFuzzer で行われています。ファジングでは、ランダムな挿入と削除をして、中身を `std::unordered_map` と比べています。`cista::hashing`・`is_hash_equivalent`・`cista::equal_to` による、`std::string_view` での検索は、[cista 本編](cista.md#hashing)に移しました。
 
 ## 解説していないこと
 

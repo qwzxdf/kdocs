@@ -312,6 +312,106 @@ cista を使うデータは、普通「ツールで作って、ゲームと一�
 !!! note "どのくらいのデータから意味がある？"
     数 MB くらいまでなら、[zpp_bits](zpp-bits.md) や [struct_pack](struct-pack.md) でも一瞬で読めるので、cista の扱いにくさに見合わないことが多いです。数十 MB〜数 GB のデータ（オープンワールドの地形、巨大なナビメッシュ、大量のアセットの目次）で、本当にロード時間が問題になったときに検討します。
 
+## 公式の Installation・Hashing・Equality・ベンチマーク {#official}
+
+公式の README と、GitHub の Wiki の Installation and Usage・Hashing Framework・Equality Framework を読んで、上の節に足りなかった所を書きます。Wiki の Serialization Reference と Custom (De-)Serialization Functions は、読んでいません。
+
+### 導入の補足（Installation and Usage） {#installation_more}
+
+README の導入は、最新のリリースから `cista.h` をダウンロードして include する方法だけです。要件は C++17 で、対応するコンパイラは Clang・GCC・MSVC です。外部ライブラリに依存せず、**マクロもソースコード生成も使いません**。
+
+Wiki には、3 つの取り込み方が書かれています。1 つ目は 1 ファイルのヘッダー `cista.h` で、リリースから取るか、CMake のターゲット `cista-test-single-header` で作ります。2 つ目は、大きなプロジェクト向けに勧められている CMake のサブディレクトリです。
+
+```cmake
+add_subdirectory(cista)                  # cista のソース一式を置いたフォルダー
+# ...
+target_link_libraries(my_target cista)   # ヘッダーだけのライブラリなので、インクルード パスが付くだけ
+```
+
+```cpp
+// 必要なヘッダーだけを include すると、コンパイル時間が減る可能性がある
+#include "cista/containers/vector.h"
+#include "cista/reflection/to_tuple.h"
+```
+
+3 つ目は、リリースの ZIP を展開するか、Git のサブモジュールにする方法です（`git submodule add https://github.com/felixguendling/cista.git cista`）。開発のためのビルドは、リポジトリを clone して、`build` フォルダーで `cmake ..` を実行し、`cista-test` ターゲットをビルドします。
+
+Wiki の基本の使い方の注意を、まとめます。保存するデータは、スカラー型と、cista の文字列・vector・ポインターのラッパーでできた、素の C++ の構造体にします。**標準レイアウトで、ポリモーフィックでない集成体**でなければなりません。コンストラクターを宣言してはいけません（リフレクションが働かなくなる）。マシンをまたぐ互換性のために、`int32_t` や `uint8_t` のような、幅の決まった整数型を使います。ただし、同じアーキテクチャー（同じポインター幅）の間での話です。README は、書く側と読む側のポインター幅は同じでなければならず、バイト順の違いには対応する、と書いています。
+
+ポインターを持たせるときは、指される側を `unique_ptr` のラッパーで持ち、参照には生のポインターを使います。バッファの中身を毎回同じにしたい（決定的にしたい）ときは、構造体の隙間のバイトを埋める必要があります（Wiki は、その高度な例に言及していますが、ページには載っていません）。**`hash_map` と `hash_set` のキーに、ポインターを使ってはいけません**。シリアライズのときにポインターの値が変わるので、ハッシュが合わなくなるためです。
+
+2 つの形式の説明も、Wiki に載っています。offset ベースは、デシリアライズせずに読めて、共有メモリに向きますが、ポインターに足し算が 1 回必要なので、実行時が少し遅くなります。raw は、デシリアライズの処理と、書き換えられるバッファが必要ですが、実行時のアクセスが速くなります。また、`cista::mmap` を MODIFY モードで書き換えるのは危険です。確保はヒープで行われ、ファイルの中に、ぶら下がったポインターが残ります。安全なのは、スカラー値のその場の書き換えだけです。
+
+### 公式の測定結果（README） {#readme_bench}
+
+README が載せている測定は、別リポジトリのベンチマークの値で、次のとおりです。単位は、時間がミリ秒、サイズが MB（M）です。**環境や測定条件は、README のページには書かれていません**。
+
+| ライブラリ | 保存 | 読込 | 高速読込 | 走査 | 読込＋走査 | サイズ |
+| --- | --- | --- | --- | --- | --- | --- |
+| Cap'n Proto | 105 | 0.002 | 0.0 | 356 | 353 | 50.5M |
+| cereal | 239 | 197.000 | - | 125 | 322 | 37.8M |
+| cista `offset` | 72 | 0.053 | 0.0 | 132 | 132 | 25.3M |
+| cista `raw` | 3555 | 68.900 | 21.5 | 112 | 133 | 176.4M |
+| Flatbuffers | 2349 | 15.400 | 0.0 | 136 | 133 | 63.0M |
+
+この表から読み取れることは 4 つあります。`offset` は、保存が 72 ms で最速、サイズも 25.3M で最小です。読み込みは 0.053 ms で、Cap'n Proto（0.002 ms）に次いで速く、ここまでの数字は、データ全体を解析する処理がないことを示します。`raw` は、保存が 3555 ms と、とても遅く、サイズも 176.4M と最大です。そのかわり、走査は 112 ms で、最速です。読み込みで解析が必要な cereal は、197 ms かかっています。上の「速さの特徴」のとおり、**`offset` は足し算が増えますが、走査の差は、この測定では小さい**（132 ms 対 112 ms）ことも分かります。
+
+README は、制限として、今のところ C++17 のソフトウェアだけがデータを読み書きできること（他の言語のアクセサー生成は、可能だが未実装）と、言語をまたぐ互換性やプロトコルの進化（下位互換）が必要なら、Protocol Buffers・Cap'n Proto・Flatbuffers・cereal・MessagePack を勧めることを書いています。
+
+### ハッシュの枠組み（Hashing Framework） {#hashing}
+
+キーの型に、ハッシュ関数を手で書くのは面倒です。構造体なら、メンバーを 1 つずつハッシュして混ぜ、`std::vector<T>` や `std::set<T>` も、要素を 1 つずつ混ぜます。cista は、これを自動でやる `cista::hashing<T>` を用意していて、`cista::hash_map` と `cista::hash_set` の既定のハッシュです。
+
+自動でハッシュできるのは、スカラー・イテレートできる型（`vector` や `set`）・標準レイアウトでポリモーフィックでない集成体、と、それらの組み合わせです。char の配列は文字列として扱われます。`hash() const -> size_t` というメンバー関数か、`std::hash<T>` のオーバーロードがあれば、そちらが優先されます。要件を満たさなくても、`cista_members` を実装した型は、既定のハッシュで扱えます。
+
+```cpp
+struct message {
+  int code_{};
+  std::string text_;
+  std::string type_;
+};
+
+message k{3, std::string{"4321"}, std::string{"1234"}};
+CHECK(cista::hashing<message>{}(k) ==
+      // メンバーは宣言順にハッシュされる: code_ → text_ → type_
+      cista::hash(std::string{"1234"},                     // 3 番目: type_ （std::string は char の iterable として混ぜる）
+                  cista::hash(std::string{"4321"},         // 2 番目: text_
+                              cista::hash_combine(cista::BASE_HASH, 3))));  // 1 番目: code_
+```
+
+この式が、混ぜる順序を表しています。最初に `BASE_HASH` と `code_` を `hash_combine` で混ぜ、その結果に `text_`、さらに `type_` を混ぜます。宣言の順番を入れ替えると、ハッシュ値が変わります。シリアライズしたデータの中の `hash_map` は、保存と読み込みで同じ順番・同じハッシュでなければならないので、**メンバーの宣言順を、データを残したまま入れ替えてはいけません**（これは、上の「型のハッシュ」の考え方からの推測で、公式の記述ではありません）。
+
+文字列は、中身の文字が同じなら、型が違ってもハッシュが同じになります。`cista::raw::string`・`cista::offset::string`・`cista::raw::string_view`・`cista::offset::string_view`・`std::string`・`std::string_view`・`char[N]` が、同じ文字列に対して同じ値を出します。
+
+この性質を使うのが、「ハッシュの等価な型」です。`cista::hashing<T>` は、`create<T1>()` で `hashing<T1>` を作れますが、それは `cista::is_hash_equivalent<T, T1>` が真のときだけです。上の文字列の型の間では真で、自作の型は、次のような目印を特殊化して、仲間に入れます。`hash_map` と `hash_set` の検索で、中間の値を作らずに済みます。
+
+```cpp
+// A と B が「ハッシュとして等価」であることを cista に教える（既定のヘルパーは true_type）
+template <typename A, typename B>
+struct is_hash_equivalent_helper : std::true_type {};
+```
+
+### 等価の枠組み（Equality Framework） {#equality}
+
+比較演算子の手書きも面倒です。`std::tie(...) == std::tie(...)` で楽になりますが、同じ決まり文句が並びます。cista は、`equal_to.h` の `cista::equal_to<T>` で、これを自動化します。
+
+`std::equal_to<T>` と似ていますが、**`T` と別の型 `T1` を比べられる**のが違いです。これが、`hash_map::find()` で役に立ちます。たとえば `cista::hash_map<std::string, int>` を、`std::string_view` で検索できます。`std::string` を作らなくて済むので、検索のたびの確保と解放がなくなります。
+
+比べ方は、次の順に試されます。1 つ目は、両方がイテレートできる型なら、`std::equal` で全要素を比べます。2 つ目は、両方が標準レイアウトでポリモーフィックでない集成体か、`cista_members` を実装した型なら、`cista::to_tuple` でタプルにして、要素を 1 つずつ比べます。3 つ目は、どちらにも当てはまらなければ、`T::operator==(T1)` を使います。
+
+```cpp
+// 検索のたびに std::string を作らずに済む例（考え方の説明。コンパイルして確かめていない）
+cista::raw::hash_map<cista::raw::string, int> m;
+m.emplace("hp", 100);
+
+std::string_view key = "hp";
+auto it = m.find(key);   // cista::string と std::string_view は hash equivalent で、等価の枠組みが比べる
+```
+
+### 読めなかった範囲 {#cista_unread}
+
+Wiki の Serialization Reference（モードの完全な一覧）と Custom (De-)Serialization Functions は、取得していません。README に「違い」の節はなく、比較のための節（cista の独自の名前）は、書きませんでした。上のベンチマークは、README の値の転記であり、このサイトでは測っていません。
+
 ## 関数の詳しい説明
 
 ### serialize {#serialize}
