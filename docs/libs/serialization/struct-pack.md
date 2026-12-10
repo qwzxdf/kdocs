@@ -24,18 +24,16 @@ tags:
     - private メンバがあるクラスは `YLT_REFL(型, メンバ...)` で対応させる。
     - `std::string_view` / `std::span` のメンバは、読み込むとバッファを指す（コピーしない）ので、バッファの寿命に注意。
 
-## 導入
+## 導入 {#install}
 
-### Visual Studio で導入する（最初に読む）
-
-Visual Studio を使っているなら、ここから読みます。ライブラリを入れる基本の手順は [Visual Studio：外部ライブラリの入れ方](../../vs/libraries.md) にまとめています。ここでは yalantinglibs（struct_pack） だけの部分を書きます。
-
-=== "ファイルを置く"
+=== "Visual Studio"
 
     1. [GitHub](https://github.com/alibaba/yalantinglibs) の **`include` フォルダー**（`ylt/struct_pack.hpp` など）を `third_party/yalantinglibs/include/` に置く
     2. プロジェクトのプロパティを開き（[画面つきの手順](../../vs/include-dirs.md#additional)）、構成を すべての構成、プラットフォームを x64 にする
     3. C/C++ → 全般 → 追加のインクルード ディレクトリ に、`$(SolutionDir)third_party\yalantinglibs\include` を追加する
     4. `#include <ylt/struct_pack.hpp>` と書いてビルドする
+
+    ライブラリを入れる基本の手順は [Visual Studio：外部ライブラリの入れ方](../../vs/libraries.md) にまとめています。
 
 === "vcpkg"
 
@@ -49,18 +47,7 @@ Visual Studio を使っているなら、ここから読みます。ライブラ
         （マニフェスト モードなら、`vcpkg.json` の `dependencies` に `"yalantinglibs"` を足す）
     3. プロジェクトには何も設定せずに、`#include <ylt/struct_pack.hpp>` と書けば使える
 
-!!! note "C++ の設定"
-    C++20 を推奨します（C++17 でも動く機能がありますが、一部は C++20 が必要です）。C++ 言語標準を `/std:c++latest` にします（[設定](../../vs/settings.md)）。
-
-### そのほかの方法（CMake など）
-
-struct_pack はヘッダオンリーです。yalantinglibs の他の部分（RPC、HTTP など）は使わなくてもかまいません。
-
-=== "vcpkg"
-
-    ```text
-    vcpkg install yalantinglibs
-    ```
+    CMake から使うときは、次のように書きます。
 
     ```cmake
     find_package(yalantinglibs CONFIG REQUIRED)
@@ -68,7 +55,7 @@ struct_pack はヘッダオンリーです。yalantinglibs の他の部分（RPC
     target_compile_features(my_game PRIVATE cxx_std_20)
     ```
 
-=== "CMake FetchContent"
+=== "CMake"
 
     ```cmake
     include(FetchContent)
@@ -84,9 +71,10 @@ struct_pack はヘッダオンリーです。yalantinglibs の他の部分（RPC
     target_link_libraries(my_game PRIVATE yalantinglibs::yalantinglibs)
     ```
 
-=== "フォルダを直接置く"
+struct_pack はヘッダオンリーです。yalantinglibs の他の部分（RPC、HTTP など）は使わなくてもかまいません。
 
-    リポジトリの `include` フォルダの中身（`ylt/` など）をプロジェクトにコピーして、インクルードディレクトリに追加します。
+!!! note "C++ の設定"
+    C++20 を推奨します（C++17 でも動く機能がありますが、一部は C++20 が必要です）。C++ 言語標準を `/std:c++latest` にします（[設定](../../vs/settings.md)）。
 
 !!! note "yalantinglibs に入っているもの"
     | ライブラリ | 何をする |
