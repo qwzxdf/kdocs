@@ -525,6 +525,10 @@ const ImGuiViewport* vp = ImGui::GetMainViewport();
 ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));  // pivot 0.5 で中心合わせ
 ```
 
+ビューポートを探す関数が 3 つあります。`ImGui::GetWindowViewport()` は、現在のウィンドウが属しているビューポートを返します。マルチビューポートでは、ウィンドウがどのビューポートにあるかは、ユーザーの操作で変わります。ウィンドウの位置を画面の座標で扱うコードは、`GetMainViewport()` で済ませず、この関数を使います。`FindViewportByID(id)` は `ImGuiViewport::ID` から、`FindViewportByPlatformHandle(handle)` は OS のウィンドウのハンドル（Win32 なら `HWND`）から、ビューポートを探します。この 2 つは、ヘッダーのコメントによるとバックエンド向けの補助関数で、アプリが使う場面はまれです。`PlatformHandle` に、OS のハンドルが入っています。
+
+DPI の設定は、1.92.0 で `ImGuiConfigFlags` のフラグ（`DpiEnableScaleFonts`・`DpiEnableScaleViewports`）から、`io.ConfigDpiScaleFonts` と `io.ConfigDpiScaleViewports` という `bool` に変わりました（どちらも既定 `false`、実験的）。`ConfigDpiScaleFonts` は、モニターの DPI が変わったときに `style.FontScaleDpi` を自動で書き換えて、フォントを拡大します。**余白や太さは拡大されません**。`ConfigDpiScaleViewports` は、ImGui とプラットフォームのウィンドウの両方を、DPI の変化に合わせて拡大します。
+
 ### ImGuiViewportFlags
 
 ビューポートの性質を表すフラグです。バックエンドが OS ウィンドウを作るときに参照します。
