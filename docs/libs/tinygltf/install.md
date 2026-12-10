@@ -32,6 +32,9 @@ Visual Studio での入れ方の基本は [外部ライブラリの入れ方](..
 
     5. ほかのファイルでは `#include "tiny_gltf.h"` だけを書く（`#define` は書かない）
 
+    !!! warning "最新の main には `tiny_gltf.h` がありません"
+        公式のリポジトリの main は v3（C の API）が本流になり、v2 系の C++ のヘッダー（`tiny_gltf.h`・`json.hpp`・`stb_image.h`・`stb_image_write.h`）は `attic/` フォルダーに移されています。このサイトの v2 のサンプルを動かすには、タグ `v2.9.7`（GitHub のタグ一覧で確かめた、v2 系の新しいほうのタグ）のファイルを使うか、`attic/` の中のファイルを取得します。v3 を使う場合は、[tinygltf v3](v3.md) を見てください。
+
 === "vcpkg"
 
     1. 初回だけ Developer PowerShell で `vcpkg integrate install` を実行する（[準備](../../vs/libraries.md#vcpkg)）
