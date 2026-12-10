@@ -1097,3 +1097,8 @@ html.kd-search-open {
   margin: 0 -0.8rem;
   padding: 0 0.8rem;
 }
+
+/* ページ一覧: 行のどこを押しても、ページへ移動する（見出しのリンクを行全体に広げる） */
+.md-typeset ul.page-list > li { cursor: pointer; }
+.md-typeset ul.page-list .pl-head a::before { content: ""; position: absolute; inset: 0; }
+.md-typeset ul.page-list .pl-desc a { position: relative; z-index: 1; }
