@@ -22,20 +22,21 @@ tags:
     - オプションのフラグで追加・削除・フレームの移動・コピペのどれを許すかを決める。
     - 項目の中の絵（カーブなど）は `CustomDraw` で自由に描ける。
 
-## 導入（Visual Studio）
+## 導入 {#install}
 
-ImSequencer は ImGuizmo のリポジトリに含まれています。[Dear ImGui の導入](install.md) を済ませてから**ソースを 2 つ追加**します。
+=== "Visual Studio"
 
-1. [ImGuizmo（GitHub）](https://github.com/CedricGuillemet/ImGuizmo) を取得して、`third_party/ImGuizmo/` に置く
-2. ソリューション エクスプローラーでプロジェクトに追加する
+    ImSequencer は ImGuizmo のリポジトリに含まれています。[Dear ImGui の導入](install.md) を済ませてから**ソースを 2 つ追加**します。
 
-- `ImSequencer.h` / `ImSequencer.cpp`: タイムライン本体
-- `ImCurveEdit.h` / `ImCurveEdit.cpp`: カーブ エディタ（項目の中にカーブを描いて編集したいときだけ）
+    1. [ImGuizmo（GitHub）](https://github.com/CedricGuillemet/ImGuizmo) を取得して、`third_party/ImGuizmo/` に置く
+    2. ソリューション エクスプローラーでプロジェクトに追加する
+        - `ImSequencer.h` / `ImSequencer.cpp`: タイムライン本体
+        - `ImCurveEdit.h` / `ImCurveEdit.cpp`: カーブ エディタ（項目の中にカーブを描いて編集したいときだけ）
+    3. 追加のインクルード ディレクトリ に `$(SolutionDir)third_party\ImGuizmo` を追加する
+    4. `imgui_internal.h` を使うので ImGui のインクルード パスも通っていること
 
-3. 追加のインクルード ディレクトリ に `$(SolutionDir)third_party\ImGuizmo` を追加する
-4. `imgui_internal.h` を使うので ImGui のインクルード パスも通っていること
+=== "vcpkg"
 
-!!! note "vcpkg"
     `vcpkg install imguizmo:x64-windows` で入る ImGuizmo には ImSequencer も含まれていることが多いです。`vcpkg search imguizmo` とインストール先の `include` フォルダーを確認してください。
 
 ## 画面のしくみ
