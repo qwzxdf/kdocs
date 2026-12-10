@@ -33,7 +33,9 @@ theme:
       toggle:
         icon: material/brightness-4
         name: システム設定に合わせる
-  font: false
+  font:
+    text: Noto Sans JP
+    code: JetBrains Mono
   features:
     - navigation.instant
     - navigation.instant.prefetch
