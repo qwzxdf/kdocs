@@ -22,36 +22,36 @@ tags:
     - リンクを新しく作る・消す操作は `BeginCreate` / `BeginDelete`<strong> で受け取り </strong>自分のデータに反映する（`AcceptNewItem` で許可）。
     - ノードの位置などはライブラリが設定ファイル（JSON）に自動で保存する。
 
-## 導入（Visual Studio）
+## 導入 {#install}
 
-imgui-node-editor は**ソースを数ファイル、プロジェクトに追加する**のが一番確実です。先に [Dear ImGui の導入](install.md) を済ませておきます。
+=== "Visual Studio"
 
-### 方法 1：ソースを入れる
+    imgui-node-editor は**ソースを数ファイル、プロジェクトに追加する**のが一番確実です。先に [Dear ImGui の導入](install.md) を済ませておきます。
 
-1. [GitHub の imgui-node-editor](https://github.com/thedmd/imgui-node-editor) を取得して、`third_party/imgui-node-editor/` に置く（`git clone` または ZIP）
-2. 次のファイルをソリューション エクスプローラーでプロジェクトに追加
+    1. [GitHub の imgui-node-editor](https://github.com/thedmd/imgui-node-editor) を取得して、`third_party/imgui-node-editor/` に置く（`git clone` または ZIP）
+    2. 次のファイルをソリューション エクスプローラーでプロジェクトに追加
 
-| ファイル | 内容 |
-| --- | --- |
-| `imgui_node_editor.cpp` | 本体 |
-| `imgui_node_editor_api.cpp` | 公開する関数 |
-| `imgui_canvas.cpp` | ズーム・移動できる画面 |
-| `crude_json.cpp` | 設定ファイル用の JSON |
-| `imgui_node_editor.h` / `imgui_node_editor_internal.h` / `imgui_node_editor_internal.inl` / `imgui_bezier_math.h` / `imgui_bezier_math.inl` / `imgui_extra_math.h` / `imgui_extra_math.inl` / `imgui_canvas.h` / `crude_json.h` | ヘッダ（フォルダーごと置けばよい） |
+        | ファイル | 内容 |
+        | --- | --- |
+        | `imgui_node_editor.cpp` | 本体 |
+        | `imgui_node_editor_api.cpp` | 公開する関数 |
+        | `imgui_canvas.cpp` | ズーム・移動できる画面 |
+        | `crude_json.cpp` | 設定ファイル用の JSON |
+        | `imgui_node_editor.h` / `imgui_node_editor_internal.h` / `imgui_node_editor_internal.inl` / `imgui_bezier_math.h` / `imgui_bezier_math.inl` / `imgui_extra_math.h` / `imgui_extra_math.inl` / `imgui_canvas.h` / `crude_json.h` | ヘッダ（フォルダーごと置けばよい） |
 
-3. 追加のインクルード ディレクトリ に `$(SolutionDir)third_party\imgui-node-editor` を追加する
-4. ImGui の `imgui_internal.h` を使うので ImGui のインクルード パスも通っていること
+    3. 追加のインクルード ディレクトリ に `$(SolutionDir)third_party\imgui-node-editor` を追加する
+    4. ImGui の `imgui_internal.h` を使うので ImGui のインクルード パスも通っていること
 
-!!! warning "ImGui のバージョンとの組み合わせ"
-    imgui-node-editor は ImGui の内部の仕組みを使っているので、新しすぎる ImGui だとビルドエラーになることがあります。`master` ブランチと同じころの ImGui（リポジトリのタグ、`develop` ブランチなど）の組み合わせを使います。うまくいかないときは ImGui のバージョンを 1 つ前に下げます。
+    !!! warning "ImGui のバージョンとの組み合わせ"
+        imgui-node-editor は ImGui の内部の仕組みを使っているので、新しすぎる ImGui だとビルドエラーになることがあります。`master` ブランチと同じころの ImGui（リポジトリのタグ、`develop` ブランチなど）の組み合わせを使います。うまくいかないときは ImGui のバージョンを 1 つ前に下げます。
 
-### 方法 2：vcpkg
+=== "vcpkg"
 
-```powershell
-vcpkg search imgui-node-editor
-```
+    ```powershell
+    vcpkg search imgui-node-editor
+    ```
 
-ポートがある場合は `vcpkg install` で入れられます。ポートの有無・名前・バージョンは変わるので必ず `vcpkg search` で確認します。見つからなければ方法 1 を使います。
+    ポートがある場合は `vcpkg install` で入れられます。ポートの有無・名前・バージョンは変わるので必ず `vcpkg search` で確認します。見つからなければ「Visual Studio」のタブの方法を使います。
 
 ### 名前空間の別名
 
