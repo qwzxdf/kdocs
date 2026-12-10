@@ -12,6 +12,7 @@ C++ のコードから Python のモジュールを `import` して関数を呼�
 
 !!! info "このページを読む前に"
     - [型変換](type-conversion.md)
+- [GIL・スレッド・その他](gil-misc.md)
     - [例外](exceptions.md)（`error_already_set`）
 
 ## ラッパー型 {#wrappers}
@@ -128,6 +129,40 @@ py::eval_file("script.py", scope);                             // ファイル�
 複数行のコードには C++11 の生の文字列リテラル（`R"( ... )"`）が向きます。最初の文は開きの区切りの後の新しい行から始め各行の字下げをそろえます。
 
 テンプレートの引数が解釈を決めます。`eval_expr`（`eval` の既定）・`eval_single_statement`・`eval_statements`（`eval_file` の既定）です。`exec` は `eval<eval_statements>` の略記です。文のモードは常に `none` を返します。
+
+## 参照カウントと capsule・weakref・モジュールの後片付け {#refcount}
+
+`py::handle` は、参照カウントを管理しない薄いラッパーです。`py::object` は、持っている間のカウントを自動で増減します。`handle` の `inc_ref()` と `dec_ref()` は、手動でカウントを増減する関数で、自分で釣り合わせる責任を負います。`object` の `release()` は、カウントを減らさずに、所有権を手放して `handle` を返します。ほかの所有者に所有権を渡すとき（C API に渡すなど）に使います。借りた参照から `object` を作るには `py::reinterpret_borrow<py::object>(h)`（カウントを増やす）、盗んだ参照から作るには `py::reinterpret_steal<py::object>(h)`（増やさない）です。ここを取り違えると、カウントがずれてリークか二重解放になります。
+
+`py::capsule` は、任意の C++ のポインターを Python のオブジェクトとして持つ型です。第 2 引数に、破棄時に呼ばれる関数を渡せます。公式は、モジュールの終了処理が必要なときの、3 つの方法を挙げています（pybind11 はモジュールの破棄時に呼ぶ仕組みを持たないため）。
+
+```cpp
+// 方法 1: モジュールの属性に capsule を置く。モジュールが破棄されるとき呼ばれる。
+// クラスのインスタンスがまだ生きているうちに呼ばれることがある。
+auto cleanup_callback = []() { /* ここで後片付け。GIL を持った状態で呼ばれる */ };
+m.add_object("_cleanup", py::capsule(cleanup_callback));
+
+// 方法 2: クラスに置く。そのクラスのインスタンスがすべて回収されてから呼ばれる。
+m.attr("BaseClass").attr("_cleanup") = py::capsule(cleanup_callback);
+
+// 方法 3: 弱参照（_cleanup 属性を公開したくないとき）。
+py::cpp_function cb([](py::handle weakref) {
+  /* ここで後片付け */
+  weakref.dec_ref();                         // 弱参照自体を解放する
+});
+(void)py::weakref(m.attr("BaseClass"), cb).release();   // 意図的にリークさせて、生かしておく
+```
+
+方法 1 と 2 は、`_cleanup` という属性を Python に公開してしまい、Python から早く呼ばれると未定義の動作になりえます。方法 3 はそれを避けられます。PyPy は終了時にオブジェクトを回収しないので、別の工夫が要ると公式は注記しています。
+
+複数のモジュールの間で C++ のオブジェクトを共有するには `py::set_shared_data` と `py::get_shared_data` を使います（内部で capsule を使います。同じ pybind11 のバージョンでビルドしたモジュールだけが互いに見えます）。
+
+```cpp
+auto data = reinterpret_cast<MyData*>(py::get_shared_data("mydata"));
+if (!data) data = static_cast<MyData*>(py::set_shared_data("mydata", new MyData(42)));
+```
+
+最初に読み込まれたモジュールが `MyData` を作り、あとのモジュールは同じポインターを得ます。
 
 ## よくあるミス {#mistakes}
 
