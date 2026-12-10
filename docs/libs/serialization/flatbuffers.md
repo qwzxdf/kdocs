@@ -122,11 +122,16 @@ FlatBuffers を使う作業は、5 つの段階に分かれます。スキーマ
 
 公式はほかにも Cap'n Proto、MessagePack、Thrift、YAML、C# の組み込みシリアライズ、Project Anarchy のシリアライズを比べた対象として挙げています。ただし、これらは測っていません。ベンチマークのコードは `benchmarks/` ディレクトリー（git の `benchmarks` ブランチ）にあります。
 
-## 導入
+## 導入 {#install}
 
-### Visual Studio で導入する（最初に読む）
+FlatBuffers はヘッダーに加えて、スキーマからコードを作るコンパイラー `flatc.exe` が要ります。そのため、「ライブラリを入れる」と「`flatc` を動かす」の 2 つを準備します。ライブラリを入れる基本の手順は [Visual Studio：外部ライブラリの入れ方](../../vs/libraries.md) にまとめています。
 
-Visual Studio を使っているならここから読みます。ライブラリを入れる基本の手順は [Visual Studio：外部ライブラリの入れ方](../../vs/libraries.md) にまとめています。FlatBuffers はヘッダーに加えて、スキーマからコードを作るコンパイラー `flatc.exe` が要ります。そのため、「ライブラリを入れる」と「`flatc` を動かす」の 2 つを準備します。
+=== "Visual Studio"
+
+    1. [リリースページ](https://github.com/google/flatbuffers/releases) から、Windows 用の `flatc` の zip（バイナリ）とソースの zip をダウンロードする
+    2. ソースの `include` フォルダーを `third_party/flatbuffers/include` に置く。`flatc.exe` は `tools/flatc.exe` に置く
+    3. プロジェクトのプロパティを開き（[画面つきの手順](../../vs/include-dirs.md#additional)）、構成を すべての構成、プラットフォームを x64 にする
+    4. C/C++ → 全般 → 追加のインクルード ディレクトリ に、`$(SolutionDir)third_party\flatbuffers\include` を追加する
 
 === "vcpkg"
 
@@ -141,12 +146,34 @@ Visual Studio を使っているならここから読みます。ライブラリ
     3. プロジェクトには何も設定せずに `#include "flatbuffers/flatbuffers.h"` と書けば使える
     4. `flatc.exe` は vcpkg が入れ先の `tools` フォルダーにコピーする。通常は `<vcpkg のルート>\installed\x64-windows\tools\flatbuffers\flatc.exe` にある（見つからないときは、`installed` の下を `flatc.exe` で検索する）
 
-=== "ファイルを置く"
+=== "CMake"
 
-    1. [リリースページ](https://github.com/google/flatbuffers/releases) から、Windows 用の `flatc` の zip（バイナリ）とソースの zip をダウンロードする
-    2. ソースの `include` フォルダーを `third_party/flatbuffers/include` に置く。`flatc.exe` は `tools/flatc.exe` に置く
-    3. プロジェクトのプロパティを開き（[画面つきの手順](../../vs/include-dirs.md#additional)）、構成を すべての構成、プラットフォームを x64 にする
-    4. C/C++ → 全般 → 追加のインクルード ディレクトリ に、`$(SolutionDir)third_party\flatbuffers\include` を追加する
+    自分のプロジェクトが CMake を使っているなら、FlatBuffers のソースを `add_subdirectory` で取り込むのが、公式のおすすめです。コンパイラーの設定がそろうので、Debug と Release の混在によるエラーを避けられます。
+
+    ```cmake
+    # FlatBuffers をビルドに直接取り込む（flatbuffers のターゲットができる）
+    add_subdirectory(${FLATBUFFERS_SRC_DIR}
+                     ${CMAKE_CURRENT_BINARY_DIR}/flatbuffers-build
+                     EXCLUDE_FROM_ALL)
+
+    # 自分のターゲットにリンクする（インクルードパスも自動で付く）
+    target_link_libraries(own_project_target PRIVATE flatbuffers)
+    ```
+
+    `flatc` を自分でビルドするときは、次の 2 行で足ります。Windows では `-G "Visual Studio 17 2022"` のようにジェネレーターを選びます。
+
+    ```sh
+    cmake -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release
+    make -j
+    ```
+
+=== "Conan"
+
+    ```sh
+    conan install --requires="flatbuffers/[*]" --build=missing
+    ```
+
+    Bazel のビルド方法もあります。これらの詳しい手順は [`flatc` と生成コード](flatbuffers-flatc.md)にまとめました。
 
 公式のリリースページにはビルド済みのバイナリが置かれています。リリースは SLSA3 の署名つきで、検証の手順がビルドのページに書かれています（[`flatc` と生成コード](flatbuffers-flatc.md)で触れます）。
 
@@ -165,29 +192,6 @@ Visual Studio を使っているならここから読みます。ライブラリ
 ```
 
 `--cpp` は C++ のコードを作る指定です。`-o` は出力先のフォルダーです。出力先の `generated` を追加のインクルード ディレクトリにも加えておくと `#include "monster_generated.h"` が通ります。生成されたヘッダーはバージョン管理に入れる流儀と入れずに毎回作る流儀があります。このページでは毎回作る方を前提にします。生成ヘッダーの先頭には `flatbuffers.h` のバージョンが一致しているかを調べる `static_assert` が入ります（後で見ます）。`flatc` とライブラリのバージョンがずれると、ここでビルドが止まります。
-
-### そのほかの方法（CMake など）
-
-公式のビルドの手順は CMake が中心です。`flatc` を自分でビルドするときは次の 2 行で足ります。Windows では `-G "Visual Studio 17 2022"` のようにジェネレーターを選びます。
-
-```sh
-cmake -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release
-make -j
-```
-
-自分のプロジェクトが CMake を使っているなら FlatBuffers のソースを `add_subdirectory` で取り込むのが、公式のおすすめです。コンパイラーの設定がそろうので、Debug と Release の混在によるエラーを避けられます。
-
-```cmake
-# FlatBuffers をビルドに直接取り込む（flatbuffers のターゲットができる）
-add_subdirectory(${FLATBUFFERS_SRC_DIR}
-                 ${CMAKE_CURRENT_BINARY_DIR}/flatbuffers-build
-                 EXCLUDE_FROM_ALL)
-
-# 自分のターゲットにリンクする（インクルードパスも自動で付く）
-target_link_libraries(own_project_target PRIVATE flatbuffers)
-```
-
-Conan（`conan install --requires="flatbuffers/[*]" --build=missing`）や Bazel のビルド方法もあります。これらの詳しい手順は[`flatc` と生成コード](flatbuffers-flatc.md)にまとめました。
 
 ## スキーマを書く
 
