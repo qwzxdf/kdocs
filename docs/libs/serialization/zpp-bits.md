@@ -24,18 +24,16 @@ tags:
     - private メンバがあるクラスは `using serialize = zpp::bits::members<N>;` か `serialize` 関数で対応させる。
     - 信用できないデータを読むときは `alloc_limit` で確保するメモリの上限を決める。
 
-## 導入
+## 導入 {#install}
 
-### Visual Studio で導入する（最初に読む）
-
-Visual Studio を使っているなら、ここから読みます。ライブラリを入れる基本の手順は [Visual Studio：外部ライブラリの入れ方](../../vs/libraries.md) にまとめています。ここでは zpp_bits だけの部分を書きます。
-
-=== "ファイルを置く"
+=== "Visual Studio"
 
     1. [GitHub](https://github.com/eyalz800/zpp_bits) から **`zpp_bits.h`**（1 ファイル）をダウンロードして、`third_party/zpp_bits/` に置く
     2. プロジェクトのプロパティを開き（[画面つきの手順](../../vs/include-dirs.md#additional)）、構成を すべての構成、プラットフォームを x64 にする
     3. C/C++ → 全般 → 追加のインクルード ディレクトリ に、`$(SolutionDir)third_party\zpp_bits` を追加する
     4. `#include <zpp_bits.h>` と書いてビルドする
+
+    ライブラリを入れる基本の手順は [Visual Studio：外部ライブラリの入れ方](../../vs/libraries.md) にまとめています。
 
 === "vcpkg"
 
@@ -49,18 +47,9 @@ Visual Studio を使っているなら、ここから読みます。ライブラ
         （マニフェスト モードなら、`vcpkg.json` の `dependencies` に `"zpp-bits"` を足す）
     3. プロジェクトには何も設定せずに、`#include <zpp_bits.h>` と書けば使える
 
-!!! note "C++ の設定"
-    C++20 が必要です。C++ 言語標準を `/std:c++latest`（または C++20 以上）にします（[設定](../../vs/settings.md)）。MSVC での対応状況は、README で確認してください。
+    ポートの名前やターゲット名は vcpkg のバージョンで変わることがあるので、`vcpkg search zpp` で確認します。ヘッダ 1 つなので、直接置く方法でも十分です。
 
-### そのほかの方法（CMake など）
-
-ヘッダ 1 ファイル（`zpp_bits.h`）だけです。C++20 が必要です（GCC 11 以降、Clang 12 以降、Visual Studio 2026）。
-
-=== "ヘッダを直接置く"
-
-    [GitHub](https://github.com/eyalz800/zpp_bits) から `zpp_bits.h` をダウンロードして、プロジェクトのインクルードディレクトリに置きます。一番簡単です。
-
-=== "CMake FetchContent"
+=== "CMake"
 
     ```cmake
     include(FetchContent)
@@ -74,13 +63,10 @@ Visual Studio を使っているなら、ここから読みます。ライブラ
     target_compile_features(my_game PRIVATE cxx_std_20)
     ```
 
-=== "vcpkg"
+ヘッダ 1 ファイル（`zpp_bits.h`）だけです。C++20 が必要です（GCC 11 以降、Clang 12 以降、Visual Studio 2026）。
 
-    ```text
-    vcpkg install zpp-bits
-    ```
-
-    ポートの名前やターゲット名は vcpkg のバージョンで変わることがあるので、`vcpkg search zpp` で確認します。ヘッダ 1 つなので、直接置く方法でも十分です。
+!!! note "C++ の設定"
+    C++20 が必要です。C++ 言語標準を `/std:c++latest`（または C++20 以上）にします（[設定](../../vs/settings.md)）。MSVC での対応状況は、README で確認してください。
 
 ## 仕組み：構造体を自動で分解する
 
