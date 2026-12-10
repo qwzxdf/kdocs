@@ -15,10 +15,6 @@ tags:
     - 法線オフセットはジオメトリの法線（ノーマル マップなし）でずらす。角では補間した頂点法線を使いずらしすぎないようにする。
     - 小さな定数バイアスは併用する。法線オフセットで大部分を抑え深度の精度の誤差を定数で補う。
 
-!!! info "このページを読む前に"
-    - [Shadow Bias](index.md)（このセクション全体の地図と読む順番）
-    - [Comparison Samplers](../shadow-map-basics/comparison-sampler.md)（影の比較の流れ）
-
 ## 読んだ資料とこのページの範囲 {#sources}
 
 このページは特定の論文を読んで書いたものではありません。Isidoro の "Shadow Mapping: GPU-based Tips and Techniques"（GDC 2006）、Microsoft の "Common Techniques to Improve Shadow Depth Maps"、Dimitrov の "Cascaded Shadow Maps"（NVIDIA、2007）は読んでいません。必要なずらし量の式はこのページで導いたものです。導出が数値実験（C++）と合うことを確かめました。

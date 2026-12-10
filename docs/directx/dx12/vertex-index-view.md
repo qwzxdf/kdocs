@@ -21,9 +21,6 @@ tags:
     - バッファは DEFAULT のヒープに置きアップロードで送る（[Upload Buffer](upload-buffer.md)）。
     - 入力レイアウトは PSO の中で決める（[PSO](pso.md)）。
 
-!!! info "このページを読む前に"
-    バッファの作り方と GPU への送り方は [Heaps and Resources](heaps-resources.md) と [Upload Buffer](upload-buffer.md) で説明しています。入力レイアウトは [PSO](pso.md) の一部です。コマンド リストのメソッドは[ID3D12GraphicsCommandList](api/id3d12graphicscommandlist.md) にまとめています。
-
 ## 頂点バッファ ビュー
 
 ```cpp

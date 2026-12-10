@@ -24,9 +24,6 @@ api:
     - コンパイル済みシェーダーの blob は、そのまま PSO に渡す（`D3D12_SHADER_BYTECODE`）。
     - 寿命は `ComPtr` で管理する。blob を解放すると取り出したポインタも無効になる。
 
-!!! info "このページを読む前に"
-    シェーダーのコンパイルは [Shaders and DXC](../shaders-dxc.md)、ルート シグネチャは [Root Signature](../root-signature.md) で説明しています。
-
 ## メソッド一覧
 
 | メソッド | 役割 |

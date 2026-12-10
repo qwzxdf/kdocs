@@ -10,9 +10,6 @@ tags:
 
 このページは公式ドキュメントの tutorial の variables・tables の章と、API の `table`・`proxy`・`optional`・`object`・`new_table`・`environment` などの章を日本語で解説します。サンプルコードはコンパイルして確かめていません。
 
-!!! info "このページを読む前に"
-    - [Lua の世界と実行](state.md)（`sol::state` とスクリプトの実行）
-
 ## 変数を読む {#read}
 
 次のような設定ファイル `variables.lua` があるとします。

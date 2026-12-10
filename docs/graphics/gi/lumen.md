@@ -15,11 +15,6 @@ Unreal Engine 5 の Lumen と Nanite は、名前だけが先に広まって中�
     - 積の重点サンプリング（BRDF と前フレームの光の積）は、同じ本数のレイで誤差を大きく減らす。このページの玩具の実験では誤差が 26.9 % から 2.2 % に下がった。
     - ソフトウェア トレースとハードウェア トレースの得失は、シーンで逆転する。重なったメッシュが多いシーンでは差が 10 倍を超えた（PS5、1080p）。
 
-!!! info "このページを読む前に"
-    - [Global Illumination (GI)](index.md)
-    - [DDGI](ddgi.md)（動的なプローブによる GI）
-    - [Mesh Shaders](../draw-call/mesh-shaders.md)（Nanite に近い考え方の入り口）
-
 ## 読んだ資料 {#sources}
 
 - Daniel Wright, Krzysztof Narkowicz, Patrick Kelly, "Lumen: Real-time Global Illumination in Unreal Engine 5"（SIGGRAPH 2022、Advances in Real-Time Rendering in Games）。スライド全 199 枚の本文と読み上げ原稿を全部読みました。画像や動画の中身は読めていません。

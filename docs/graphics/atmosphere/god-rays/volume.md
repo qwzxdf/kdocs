@@ -15,10 +15,6 @@ tags:
     - 解像度が低いので、細い筋は欠ける。ジッターと時間方向の蓄積で見かけの解像度を上げる。
     - 複数のライト、半透明の物体にも同じボリュームで対応できる。
 
-!!! info "このページを読む前に"
-    - [God Rays](index.md)（このセクション全体の地図と読む順番）
-    - [Volumetric Fog](../volumetric-fog/index.md)（froxel の考え方）
-
 ## 読んだ資料 {#sources}
 
 - Bart Wronski, "Volumetric Fog: Unified, Compute Shader Based Solution to Atmospheric Scattering", SIGGRAPH 2014 Advances in Real-Time Rendering in Games。スライドとノート 67 枚の本文を全部読みました。図とビデオと付録のコード（画像）は読めていません。

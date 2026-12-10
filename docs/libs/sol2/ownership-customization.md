@@ -10,10 +10,6 @@ C++ のオブジェクトを Lua に渡したとき「誰が消すのか」「�
 
 このページは公式ドキュメントの tutorial の「ownership」「adding your own types」と、API の `stack`・`unique_usertype_traits`・「customization traits」を日本語で解説します。サンプルコードはコンパイルして確かめていません。
 
-!!! info "このページを読む前に"
-    - [ユーザー型（usertype）](usertypes.md)（userdata のメモリの配置）
-    - [関数](functions.md)（引数の受け渡し）
-
 ## オブジェクトの所有権 {#ownership}
 
 sol2 は既定では安全ですが、いくつかの書き方はぶら下がりとリークを生みます。

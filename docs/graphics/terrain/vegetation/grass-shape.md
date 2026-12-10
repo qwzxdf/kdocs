@@ -17,10 +17,6 @@ tags:
     - 帯は真横から見ると厚みが 0 になるので、視線に応じて幅を広げます。両面を描きます。
     - 根元の色を地面の色に合わせると、境目が消えます。根元が暗いと AO の代わりにもなります。
 
-!!! info "このページを読む前に"
-    - [Vegetation](index.md)（このセクション全体の地図と読む順番）
-    - [GPU Pipeline Overview](../../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-
 ## 草の形を選ぶ {#shapes}
 
 <svg class="fig flow" viewBox="0 0 720 250" role="img" aria-label="草の 4 つの形。クロス板、房、1 本ずつの帯、ビルボード"><text x="14" y="22" class="fig-title">草の形と三角形の数（1 本あたり）</text>

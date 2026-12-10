@@ -14,10 +14,6 @@ tags:
     - 1 パスでソート不要。
     - 近似なので色の順序が正確でない。
 
-!!! info "このページを読む前に"
-    - [Order-Independent Transparency (OIT)](index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-
 ## Weighted Blended OIT
 <strong>順序を無視</strong>して 深度に応じた「重み」を付けた加重平均で合成する、近似手法です（McGuire と Bavoil、2013）。1 パスで描けレンダー ターゲット 2 枚だけなので軽く、ゲームで実用的です。
 

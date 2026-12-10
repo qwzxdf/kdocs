@@ -25,9 +25,6 @@ PC には GPU が複数載っていることがあります。ノート PC な�
     - `QueryVideoMemoryInfo` の `Budget` を超える使い方をすると、OS が他のメモリへ追い出して急に遅くなる。
     - `IDXGIAdapter3` は `As` で取り出す。
 
-!!! info "このページを読む前に"
-    アダプターを列挙して選ぶ流れは [Device and Factory](../factory-device.md) にあります。取り出したアダプターを作るのは [IDXGIFactory](idxgifactory.md) です。
-
 ## メソッド一覧
 
 | メソッド | 役割 |

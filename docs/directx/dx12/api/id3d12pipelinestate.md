@@ -24,9 +24,6 @@ PSO（Pipeline State Object）は、シェーダー、ブレンド、ラスタ�
     - `GetCachedBlob` で取った塊は、同じ GPU とドライバーでしか使えない。
     - 複数の PSO をまとめて保存するなら [ID3D12PipelineLibrary](id3d12pipelinelibrary.md) のほうが楽。
 
-!!! info "このページを読む前に"
-    PSO の中身の組み立て方は [PSO](../pso.md)、作るメソッドは [ID3D12Device](id3d12device.md#creategraphicspipelinestate) にあります。
-
 ## メソッド一覧
 
 | メソッド | 役割 |

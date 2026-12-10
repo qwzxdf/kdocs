@@ -14,10 +14,6 @@ CPython には「安定 ABI」（stable ABI）という仕組みがあります�
 !!! tip "ポイント"
     `Py_LIMITED_API` を `0x030C0000`（3.12）以上にしてビルドすると、1 つの `*.abi3.so`（Windows は `*.pyd`）が複数の CPython で動きます。CMake なら `pybind11_add_module(example STABLE_ABI example.cpp)` です。ただし、埋め込み（`pybind11/embed.h`）とサブインタープリター（`pybind11/subinterpreter.h`）、`py::custom_type_setup` は使えません。
 
-!!! info "このページを読む前に"
-    - [ビルドとパッケージ](build.md)（`pybind11_add_module` と setuptools）
-    - [GIL とそのほか](gil-misc.md)（フリー スレッド）
-
 ## 2 つの安定 ABI
 
 `abi3` は CPython 3.12 以降向けの従来からある安定 ABI です。`Py_LIMITED_API` を `0x030C0000` かそれより新しい値に定義して作りプラットフォームごとに 1 つの `*.abi3.so` を配ります。

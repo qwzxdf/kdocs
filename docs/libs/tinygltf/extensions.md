@@ -16,10 +16,6 @@ glTF は仕様を変えずに機能を足すために `extensions`（標準化�
     - Draco は `TINYGLTF_ENABLE_DRACO` で有効にする。デコードのみでエンコードはできない。
     - 対応しない必須の拡張は tinygltf だけでは扱えない。
 
-!!! info "このページを読む前に"
-    - [glTF の基本と規約](gltf-basics.md#extensions)（拡張とは何か）
-    - [tinygltf のオプションとコールバック](options.md)（マクロの置き方）
-
 ## Value 型 {#value}
 
 `tinygltf::Value` は JSON の値を表す型です。内部の型は `Type()` で調べられます。

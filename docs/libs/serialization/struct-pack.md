@@ -24,9 +24,6 @@ tags:
     - private メンバがあるクラスは `YLT_REFL(型, メンバ...)` で対応させる。
     - `std::string_view` / `std::span` のメンバは、読み込むとバッファを指す（コピーしない）ので、バッファの寿命に注意。
 
-!!! info "このページを読む前に"
-    [シリアライズの概要](../../engine/serialization/index.md) と [zpp_bits](zpp-bits.md) を先に読むと、違いが分かりやすいです。読み込みの結果は [std::expected](../../stl/utilities/expected.md) とほぼ同じ使い方です。
-
 ## 導入
 
 ### Visual Studio で導入する（最初に読む）

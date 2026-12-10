@@ -18,10 +18,6 @@ tags:
     - 背景はピント内の物の色を混ぜないようにサンプルの重みを制御します。
     - 半解像度でも前景と背景は分けて保存します。
 
-!!! info "このページを読む前に"
-    - [Depth of Field (DOF)](index.md)（このセクション全体の地図と、読む順番）
-    - [Circle of Confusion (CoC)](coc.md)（ボケの大きさを求める式）
-
 ## 前景と背景の違い {#difference}
 
 <svg class="fig illust" viewBox="0 0 780 260" role="img" aria-label="前景と背景のボケ">

@@ -24,9 +24,6 @@ tags:
     - エラーは例外で来る。ファイルを読む処理は `try` / `catch (const json::exception&)` で囲む。
     - 大量の JSON を速く読みたいときだけ [simdjson](simdjson.md) を検討する。
 
-!!! info "このページを読む前に"
-    [シリアライズの概要](../../engine/serialization/index.md) を先に読むと、なぜ JSON を使うのかが分かります。例外については [標準の例外](../../stl/support/exceptions.md)、STL の型は [vector](../../stl/containers/vector.md) と [map](../../stl/containers/map.md) を見てください。
-
 ## 導入
 
 ### Visual Studio で導入する（最初に読む）

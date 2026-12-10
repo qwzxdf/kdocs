@@ -20,9 +20,6 @@ tags:
     - ペイロード（`TraceRay` に渡す構造体）は小さく、再帰は浅くする。
     - GPU が対応していないときは、SSR やシャドウ マップなどの代用に切り替える。
 
-!!! info "このページを読む前に"
-    GPU の機能の確認は [Device and Factory](factory-device.md#checkfeaturesupport)、バッファの作り方は [Heaps and Resources](heaps-resources.md)、UAV バリアは [Resource Barrier](resource-barrier.md)、コンピュート シェーダーの基本は [Compute Shader](compute-shader.md) で説明しています。DXR のシェーダー側は [Ray Generation](../../graphics/reflections/rt-reflections/ray-generation.md) にあります。
-
 ## 全体の流れ
 
 準備は 6 つの段階です。

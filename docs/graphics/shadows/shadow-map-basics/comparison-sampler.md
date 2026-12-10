@@ -15,10 +15,6 @@ tags:
     - 範囲外は光が当たる扱いにする。境界色は 1.0（最も遠い）。ただし、光の far を超えた点と near の手前も別に除く。
     - reversed-Z では、比較関数を `GREATER_EQUAL` にしてバイアスの向きも逆にする。
 
-!!! info "このページを読む前に"
-    - [Shadow Map Basics](index.md)（このセクション全体の地図と読む順番）
-    - [MVP 変換](../../../3d/transforms-mvp.md)（ワールド・ビュー・射影の流れ）
-
 ## 読んだ資料とこのページの範囲 {#sources}
 
 このページは特定の論文を読んで書いたものではありません。Reeves、Salesin、Cook の "Rendering Antialiased Shadows with Depth Maps"（1987、PCF の原典）と Microsoft の Direct3D 11 のドキュメント（`D3D11_SAMPLER_DESC`、`SampleCmp`、`GatherCmp`）は今回の執筆では読んでいません。`SampleCmp` と `GatherCmp` の動作（比較してから双線形補間、`GatherCmp` が 2×2 の比較結果を返す順序）は、このページが C++ で再現したものです。実機での動作は確認していません。

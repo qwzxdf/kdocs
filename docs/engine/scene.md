@@ -18,9 +18,6 @@ tags:
     - **切り替えは「予約」して、フレームの最後に行う**（Update の途中で自分自身を消すと落ちる）。
     - ポーズやメニューを重ねるなら、`std::vector<std::unique_ptr<Scene>>` をスタックとして使う。
 
-!!! info "このページを読む前に"
-    [継承と仮想関数](../basics/virtual.md)、[`std::unique_ptr`](../stl/utilities/unique_ptr.md) を使います。
-
 ## 基本
 
 ```cpp

@@ -26,9 +26,6 @@ D3D12 の GPU はリソースが今どう使われているかを自分では追
     - `COMMON` と `PRESENT` はどちらも 0。スワップ チェーンのバックバッファは `COMMON` から始まる。
     - `UPLOAD` ヒープのリソースは `GENERIC_READ` のまま `READBACK` ヒープのリソースは `COPY_DEST` のまま変えられない。
 
-!!! info "このページを読む前に"
-    バリアを置く流れは [Resource Barrier](../resource-barrier.md)、`ResourceBarrier` メソッドの引数は [ID3D12GraphicsCommandList](id3d12graphicscommandlist.md#resourcebarrier) を先に読んでください。リソースの作り方は [Heaps and Resources](../heaps-resources.md) にあります。
-
 ## D3D12_RESOURCE_STATES {#d3d12_resource_states}
 
 ```cpp

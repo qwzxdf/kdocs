@@ -17,10 +17,6 @@ tags:
 !!! tip "ポイント"
     Lua の世界は `sol::state`、Lua の値は `sol::object` や `sol::table`、Lua の関数は `sol::function` で扱います。C++ のクラスを見せるのは `new_usertype` です。スクリプトの実行は失敗する前提で書き `sol::protected_function` と `safe_script` でエラーを受けます。毎フレーム大量に境界を越える使い方は遅くなるので、スクリプトに任せるのは頻度が低く変更の多い部分に絞ります。
 
-!!! info "このページを読む前に"
-    - [外部ライブラリの入れ方](../../vs/libraries.md)（vcpkg）
-    - [リソース管理](../../engine/resource.md)（スクリプトもリソースの 1 つ）
-
 ## ページ一覧
 
 公式ドキュメントの章立てに沿って、次のページに分けています。上から順に読むと tutorial の流れになります。

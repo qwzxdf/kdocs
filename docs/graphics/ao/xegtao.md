@@ -15,10 +15,6 @@ tags:
     - 遠いサンプルほど粗い深度ミップを読む。ミップの番号は `log2(画面上の距離) − 3.3` で決まる。
     - 既定の半径は 0.5（ワールド単位）に補正の 1.457 を掛けた値である。シーンの縮尺に合わせて決める。
 
-!!! info "このページを読む前に"
-    - [GTAO](gtao.md)（地平線を探す積分の考え方）
-    - [AO Filtering](filtering/index.md)（バイラテラル ブラーと時間方向の蓄積）
-
 ## 読んだ資料 {#sources}
 
 - Intel XeGTAO のソース（GameTechDev/XeGTAO、`XeGTAO.h`、`XeGTAO.hlsli`、`vaGTAO.hlsl`）。バージョン 1.30（ベント法線対応）の master を全部読みました。デバッグ表示のコードとリファレンスの RTAO の部分は、解説していません。

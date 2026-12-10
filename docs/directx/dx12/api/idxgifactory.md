@@ -27,9 +27,6 @@ api:
     - `MakeWindowAssociation` で Alt+Enter の全画面切り替えを止められる。
     - GPU が無い PC では `EnumWarpAdapter` のソフトウェア描画が最後の手段になる。
 
-!!! info "このページを読む前に"
-    ファクトリーを作ってアダプターを選びデバイスを作る流れは [Device and Factory](../factory-device.md) に、スワップ チェーンを作ったあとの使い方は [Swap Chain (D3D12)](../swap-chain.md) にあります。`ComPtr` と `IID_PPV_ARGS` は [ComPtr](../../concepts/comptr.md) を見てください。
-
 ## メソッド一覧
 
 | メソッド・関数 | 役割 |

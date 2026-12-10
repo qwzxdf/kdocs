@@ -14,11 +14,6 @@ ImGui の標準の見た目は無骨なダーク テーマです。デバッグ�
 !!! tip "ポイント"
     スタイルは最初に 1 回、全体を決めます。標準の 3 種類のテーマから 1 つを選び（`StyleColorsDark` など）、その後で個別の値を上書きします。順番が逆だとテーマの関数が上書きの結果を消します。一部の部品だけ変えたいときは `PushStyleColor` / `PushStyleVar` で積み `Pop` で必ず戻します。見た目を探るときは `ImGui::ShowStyleEditor()` を開くと実行中に全項目を動かせます。
 
-!!! info "このページを読む前に"
-    - [Dear ImGui](index.md)（このセクション全体の地図と読む順番）
-    - [Dear ImGui の導入（Visual Studio）](install.md)（ImGui の入れ方）
-    - [仕組みと最小のコード](basics.md)（`CreateContext` と 1 フレームの流れ）
-
 ## 標準のテーマ {#themes}
 
 ImGui には 3 つの標準テーマがあります。どれも `ImGuiStyle` の色を一括で設定する関数です。

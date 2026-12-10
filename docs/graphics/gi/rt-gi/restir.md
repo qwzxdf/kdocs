@@ -14,9 +14,6 @@ tags:
     - 再利用すると実質のサンプル数が桁違いに増える。
     - バイアスの管理（再利用してよいかの判定）が難しい。
 
-!!! info "このページを読む前に"
-    - [Ray-Traced GI](index.md)（このセクション全体の地図と読む順番）
-
 <!-- fig:restir-reservoir:begin -->
 
 <svg class="fig illust motion" data-fig="restir-reservoir" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

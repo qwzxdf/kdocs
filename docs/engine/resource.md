@@ -19,9 +19,6 @@ tags:
     - 使われなくなったら自動で消したいなら `std::shared_ptr` / `std::weak_ptr` で数える方法もある。
     - 読み込みは重いので、ロード画面や別スレッドで行う。
 
-!!! info "このページを読む前に"
-    [`std::unordered_map`](../stl/containers/unordered_map.md)、[所有権](../basics/ownership.md)、[ハンドル](handle.md) を使います。
-
 ## 基本
 
 ```cpp

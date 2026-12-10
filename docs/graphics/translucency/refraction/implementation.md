@@ -17,9 +17,6 @@ tags:
     - 画面外、ガラスより手前の物、重なりが画面空間の屈折の限界です。
     - 出力のアルファは 1 です。背景は自分で混ぜているのでブレンドは不要です。
 
-!!! info "このページを読む前に"
-    - [Refraction](index.md)（このセクション全体の地図と読む順番）
-
 ## 描画パイプライン {#pipeline}
 
 <svg class="fig flow" viewBox="0 0 720 230" role="img" aria-label="不透明、屈折の向こうの半透明、コピー、屈折物体、手前の半透明の順に描く"><defs><marker id="rfA" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker></defs><text x="14" y="22" class="fig-title">屈折する物を描くパスの順番</text>

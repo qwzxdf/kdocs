@@ -15,10 +15,6 @@ tags:
     - キューブマップの 1 画素の立体角は、面の端ほど小さい。中心を 1 とすると角では約 0.19 になる。立体角を掛けずに足すと係数がずれる。
     - 拡散は SH、鏡面は粗さごとにぼかしたミップつきのキューブマップで引く。空が変わったら SH は毎フレーム、鏡面は数フレームに分けて更新する。
 
-!!! info "このページを読む前に"
-    - [Sky Models](index.md)（このセクション全体の地図と読む順番）
-    - [Spherical Harmonics (SH)](../../gi/theory/spherical-harmonics.md)（SH の基底と、球面関数の展開。このページは放射照度に絞って使う）
-
 ## 読んだ資料 {#sources}
 
 - Ramamoorthi, Hanrahan, "An Efficient Representation for Irradiance Environment Maps"（SIGGRAPH 2001）。4 ページ全部を読みました。式 (3) の基底、(10) の投影、(12)(13) の放射照度の式と定数 c1〜c5 は、この論文の値です。

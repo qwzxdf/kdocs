@@ -23,9 +23,6 @@ api:
     - ルート パラメーターは少ないほど速い。32 ビット定数は 1 つにつき 1 DWORD。
     - 入力レイアウトを使う描画では `ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT` を付ける。
 
-!!! info "このページを読む前に"
-    ルート シグネチャの考え方は [Root Signature](../root-signature.md)、テーブルが指すものは [Descriptor Heap](../descriptor-heap.md) で説明しています。サンプラーの構造体は [View and Descriptor Structs](view-structs.md#d3d12_static_sampler_desc) にあります。
-
 ## 構造体一覧
 
 | 構造体 | 役割 | 使う場所 |

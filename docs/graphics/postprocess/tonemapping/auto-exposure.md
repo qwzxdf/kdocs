@@ -16,9 +16,6 @@ tags:
     - 明→暗は遅く暗→明は速く（目は暗順応が遅い）。
     - 最小・最大の EV を制限し、露出補正で画作りを残す。
 
-!!! info "このページを読む前に"
-    - [Tone Mapping and Exposure](index.md)（このセクション全体の地図と、読む順番）
-
 ## 全体の流れ
 
 <svg class="fig illust" viewBox="0 0 780 170" role="img" aria-label="自動露出の流れ">

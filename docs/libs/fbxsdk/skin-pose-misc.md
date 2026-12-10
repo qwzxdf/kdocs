@@ -14,11 +14,6 @@ tags:
 !!! tip "ポイント"
     ゲームのスキニングで必ず確認するのは `FbxSkin::GetSkinningType()` です。`eLinear` は普通のリニア スキニング、`eDualQuaternion` はデュアル クォータニオンで、実行時の計算が違います。バインド ポーズは `FbxPose::IsBindPose()` で見分けます。`FbxConstraint` と `FbxCharacter` は DCC ツール上のリグの設定で、ゲームではベイクされたアニメーションがあれば読む必要はありません。
 
-!!! info "このページを読む前に"
-    - [データの取り出し方](reading.md)（`FbxSkin` と `FbxCluster` の基本）
-    - [FBX SDK のメッシュとマテリアル](meshes.md)（`FbxMesh` と制御点）
-    - [FBX SDK のオブジェクトの仕組み](object-model.md)（接続）
-
 ## FbxSkin のスキニング方式
 
 `FbxSkin` はスキン デフォーマーです。`FbxCluster`（ボーン 1 本ごとの影響）をまとめて持ちどのジオメトリを変形させるかを `SetGeometry()` と `GetGeometry()` で持ちます。読み込みではメッシュの `GetDeformer(i, FbxDeformer::eSkin)` で取り出します（[データの取り出し方](reading.md)）。ここでは、そのクラスが持つ残りの項目を説明します。

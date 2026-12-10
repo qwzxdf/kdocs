@@ -21,9 +21,6 @@ tags:
     - シェーダーへの渡し方は 3 通り。ルート CBV（アドレスを直接）、ディスクリプタ テーブルの CBV、ルート定数。
     - HLSL の `cbuffer` は 16 バイト（`float4` 1 つ分）の境界をまたげない。行列は `row_major` にする。
 
-!!! info "このページを読む前に"
-    バッファを置く UPLOAD のヒープは [Heaps and Resources](heaps-resources.md)、フレームごとに領域を分ける考え方は [Frame Resources](frame-resources.md)、シェーダーへ渡す窓口は [Root Signature](root-signature.md) で説明しています。CBV のディスクリプタを作るメソッドは [ID3D12Device](api/id3d12device.md#createconstantbufferview) にあります。
-
 ## HLSL 側の宣言
 
 まず、シェーダーでの受け取り方です。

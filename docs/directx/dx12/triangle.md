@@ -21,9 +21,6 @@ tags:
     - ここでは簡単にするため、毎フレーム GPU の完了を待つ。実用では [Frame Resources](frame-resources.md) のように並列にする。
     - 見えないときはバリア、ビューポートとシザー、PSO の形式、面の向きを疑う。
 
-!!! info "このページを読む前に"
-    次のページを読んでから進むとコードのどの部分が何をしているか分かります。[Device and Factory](factory-device.md)、[Command Queue](command-queue.md)、[Command List](command-list.md)、[Fence](fence.md)、[Swap Chain](swap-chain.md)、[Root Signature](root-signature.md)、[PSO](pso.md)、[Upload Buffer](upload-buffer.md) です。構造体を短く書く関数は [Helper Functions](util.md) の `dx12_util.h` を使います。
-
 ## 全体の流れ
 
 準備は次の順に進めます。

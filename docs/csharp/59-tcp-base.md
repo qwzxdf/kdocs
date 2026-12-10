@@ -15,11 +15,6 @@ tags:
 
 この章は、手を動かす順に進めます。TCP の性質は、コードに必要になった所で、短く挟みます。詳しい仕組み（ウィンドウ、再送、切断の状態など）は第 62 章にまとめてあるので、先に読まなくても進めます。合言葉による守りや、エンジンが固まったときの見つけ方も、動くものができたあとの第 61 章で扱います。
 
-!!! info "このページを読む前に"
-    - [第 53 章 プロセスを分ける：落ちても生きる構成](53-process-split.md)（なぜ分けるのか、通信路の比較）
-    - [第 54 章 IEngineService を差し替える](54-remote-engine-service.md)（任意。`IEngineService` を通信越しにする考え方）
-    - [C# 連携](index.md)（このセクション全体の地図と読む順番）
-
 !!! abstract "この章で作るもの"
     - `TcpServer.cpp`（C++）：Winsock のサーバー。長さ付きの JSON を読んで、返事を書く
     - `Framing.cs`、`TcpTransport.cs`、`IEngineTransport.cs`（C#）：長さ付きメッセージと TCP の接続

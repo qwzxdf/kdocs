@@ -14,11 +14,6 @@ tags:
     - GPU 駆動なら、カリングも GPU で行える。
     - 描画命令の数が減る。
 
-!!! info "このページを読む前に"
-    - [Vegetation](index.md)（このセクション全体の地図と、読む順番）
-    - [MVP 変換（モデル・ビュー・プロジェクション）](../../../3d/transforms-mvp.md)（座標変換（ワールド・ビュー・射影）の流れ）
-    - [GPU Pipeline Overview](../../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-
 ## インスタンシング
 <strong>同じメッシュを位置・向き・大きさだけ変えて、大量に描く</strong>のがインスタンシングです。
 

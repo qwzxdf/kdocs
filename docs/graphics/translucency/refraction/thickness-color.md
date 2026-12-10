@@ -14,9 +14,6 @@ tags:
     - 色ごとに吸収係数を変えると、色付きになる。
     - 厚みが一定でも見た目を作れる（簡易版）。
 
-!!! info "このページを読む前に"
-    - [Refraction](index.md)（このセクション全体の地図と読む順番）
-
 <!-- fig:beer-thickness:begin -->
 
 <svg class="fig illust motion" data-fig="beer-thickness" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

@@ -21,9 +21,6 @@ tags:
     - 値は増やすだけで、減らさない。1 フレームごとに 1 増やすのが定番。
     - フレームの同時進行、終了時の全完了待ちアップロードの完了確認に必ず使う。
 
-!!! info "このページを読む前に"
-    `Signal` を積む窓口は [Command Queue](command-queue.md)、フェンスで守る相手は [Command Allocator](command-allocator.md) です。Win32 のイベント（`HANDLE`）が出てきますが、このページの範囲で使い方を説明します。メソッドの引数と戻り値は [ID3D12Fence](api/id3d12fence.md) にあります。
-
 ## 作る
 
 ```cpp

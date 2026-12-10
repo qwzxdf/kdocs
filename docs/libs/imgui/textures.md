@@ -14,11 +14,6 @@ tags:
 !!! tip "ポイント"
     DirectX 11 では `ImTextureID` は `ID3D11ShaderResourceView*`（SRV）をキャストしたものです。画像を出すにはテクスチャを作って SRV を作り `ImGui::Image((ImTextureID)(intptr_t)srv, ImVec2(w, h))` を毎フレーム呼びます。SRV は ImGui が描き終わるまで生かしておく必要があります。ゲームの画面を出したいときはレンダー ターゲットに描いて、その SRV を渡します。
 
-!!! info "このページを読む前に"
-    - [Dear ImGui](index.md)（このセクション全体の地図と読む順番）
-    - [Dear ImGui の導入（Visual Studio）](install.md)（ImGui の入れ方）
-    - [仕組みと最小のコード](basics.md)（1 フレームの流れ。`Render` の後にバックエンドが描く）
-
 ## ImTextureID と ImTextureRef {#id}
 
 `ImTextureID` は `imgui.h` で次のように説明されています。バックエンド固有の GPU 上のテクスチャを指す識別子です。レンダラーのバックエンドが自分のネイティブなハンドルをこの中に入れます。型は `ImU64` で 1.91.4 で `void*` から変わりました。ポインターでも整数でも入るようにするためです。`ImTextureID_Invalid`（無効な値）は 0 です。`imconfig.h` で型を変更することもできます。

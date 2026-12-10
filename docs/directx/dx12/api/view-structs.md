@@ -23,9 +23,6 @@ GPU はリソースの名前もポインタも知りません。シェーダー�
     - `ViewDimension` が決めた共用体のメンバーだけを埋める。
     - 頂点・インデックス・定数バッファのビューは、リソースの GPU 仮想アドレスを持つ。
 
-!!! info "このページを読む前に"
-    ディスクリプタの考え方は [Descriptor](../descriptor.md) と [Descriptor Heap](../descriptor-heap.md)、書き込むメソッドは [ID3D12Device](id3d12device.md) で説明しています。
-
 ## 構造体一覧
 
 | 構造体 | 役割 | 使う場所 |

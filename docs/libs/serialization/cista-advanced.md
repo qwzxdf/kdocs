@@ -19,9 +19,6 @@ cista はデータをメモリ上の形のまま書き出して、読むとき�
 !!! tip "ポイント"
     書き込みと読み込みで、同じ `mode` を使います（特に `WITH_VERSION` と `WITH_INTEGRITY` は、データの開始位置を変えます）。信用できないデータには `DEEP_CHECK` を付けます。ポインターは `unique_ptr`・`indexed_vector`・`indexed` で指せる先を作ってから指します。
 
-!!! info "このページを読む前に"
-    [cista](cista.md)（offset モードと raw モード、`serialize`・`deserialize`・`mmap`）を先に読んでください。
-
 ## 名前空間とデータ構造
 
 `cista::offset` と `cista::raw` のどちらにも `vector<T>`・`string`・`unique_ptr<T>`・`hash_map<K, V>`・`ptr<T>` があります。`std::` のものとはインターフェイスが完全には一致しません。`hash_map` は Google の Swiss Table に基づきます。`ptr<T>` は `raw` では `T*` そのもので、`offset` では `T*` のように使える専用の型 `offset_ptr<T>` です。

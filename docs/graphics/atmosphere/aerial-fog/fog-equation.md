@@ -17,9 +17,6 @@ tags:
     - 密度は「視界が D メートル」から、`σ = 3 / D` で決められます。
     - 加算ブレンドの物には霧の色を足さず透過率の掛け算だけを適用します。
 
-!!! info "このページを読む前に"
-    - [Aerial Perspective and Fog](index.md)（このセクション全体の地図と、読む順番）
-
 <!-- fig:fog-curves:begin -->
 
 <svg class="fig illust motion" data-fig="fog-curves" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

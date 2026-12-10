@@ -16,10 +16,6 @@ tags:
     - 最初は少数のチェック（`bugprone-*`、`performance-*`）から。全部を有効にすると警告で埋まる
     - 誤検出もある。無視したい場所には `// NOLINT` を付けるが、理由を添える
 
-!!! info "このページを読む前に"
-    - [Visual Studio の設定](settings.md)（プロジェクトのプロパティ）
-    - [チーム開発の進め方](../git/team.md)（整形ツールとの組み合わせ）
-
 ## Visual Studio での有効化 {#enable}
 
 プロジェクトのプロパティで「Code Analysis」を開きます。

@@ -22,9 +22,6 @@ api:
     - バリアは `Type` を先に決めて、使うメンバー（`Transition`、`UAV`、`Aliasing`）だけを埋める。
     - 遷移バリアの `StateBefore` はリソースの実際の今の状態と一致させる。
 
-!!! info "このページを読む前に"
-    コピーの手順は [Texture Upload](../texture-upload.md)、バリアの考え方は [Resource Barrier](../resource-barrier.md) で説明しています。構造体を渡すコマンドは [ID3D12GraphicsCommandList](id3d12graphicscommandlist.md) にあります。
-
 ## 構造体一覧
 
 | 構造体 | 役割 | 使う場所 |

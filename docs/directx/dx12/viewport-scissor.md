@@ -21,9 +21,6 @@ D3D12 ではこの 2 つをコマンド リストごとに必ず設定します�
     - 縮小したレンダー ターゲット（ブルームなど）に描くときは、同じ大きさに変える。
     - ビューポートは `float`、シザー矩形は整数（`D3D12_RECT`。left、top、right、bottom）。
 
-!!! info "このページを読む前に"
-    この 2 つはコマンド リストに記録する命令です。先に [Command List](command-list.md) を読むと「`Reset` で設定が消える」理由が分かります。メソッドの引数は [ID3D12GraphicsCommandList](api/id3d12graphicscommandlist.md#rssetviewports) にあります。
-
 ## 設定する
 
 ```cpp

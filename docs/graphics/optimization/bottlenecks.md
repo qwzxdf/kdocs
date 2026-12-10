@@ -17,10 +17,6 @@ tags:
     - 三角形の脚が 1 ピクセルだと 2×2 のクアッドの単位で計算するので、有効に使われるのは 25% です。脚 32 ピクセルで 88.9% です。
     - 1080p の G-Buffer（4 バイトの RT が 4 枚 + 深度）は 39.6 MiB で、書き 1 回と読み 1 回を 60 fps で続けると 4.63 GiB/s の帯域を使います。4K では 4 倍の 18.54 GiB/s です。
 
-!!! info "このページを読む前に"
-    - [Optimization](index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-
 ## CPU が重いか GPU が重いか {#cpu-gpu}
 
 ### 並列に動くから遅い方が決める {#parallel}

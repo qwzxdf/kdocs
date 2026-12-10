@@ -17,11 +17,6 @@ tags:
     - 動きベクトルの精度が品質を決める。ゴースト（残像）に注意。
     - 動的解像度と組み合わせて、フレーム時間を一定に保つ。
 
-!!! info "このページを読む前に"
-    - [Optimization](../optimization/index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-    - [Bottlenecks](../optimization/bottlenecks.md)（CPU と GPU のどちらが遅いかの切り分け）
-
 ## TAA（時間的アンチエイリアシング）
 
 ### 仕組み

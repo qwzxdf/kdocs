@@ -17,11 +17,6 @@ tags:
     - ソートが必要（奥から手前）。順序が崩れると見た目が壊れる。
     - 数が多いときはGPU パーティクル（コンピュートで更新）。
 
-!!! info "このページを読む前に"
-    - [Optimization](../optimization/index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-    - [Bottlenecks](../optimization/bottlenecks.md)（CPU と GPU のどちらが遅いかの切り分け）
-
 ## なぜ重いのか
 
 - **Early-Z が効かない**: 奥も見せるので深度テストで捨てられない

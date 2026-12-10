@@ -17,11 +17,6 @@ tags:
     - 半透明はオーバードローが避けられない。パーティクルは特に重い。
     - 小さな三角形は 2×2 ピクセル単位の実行のため、無駄が大きい（quad overdraw）。
 
-!!! info "このページを読む前に"
-    - [Optimization](index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-    - [Bottlenecks](bottlenecks.md)（CPU と GPU のどちらが遅いかの切り分け）
-
 ## 何が無駄なのか
 
 <svg class="fig illust" viewBox="0 0 800 260" role="img" aria-label="オーバードローの例">

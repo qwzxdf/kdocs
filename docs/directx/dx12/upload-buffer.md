@@ -21,9 +21,6 @@ tags:
     - 毎フレーム変わるデータ（定数バッファ）は、UPLOAD のバッファへ直接書く。DEFAULT へは送らない。
     - テクスチャのアップロードは、行の幅の決まりがあるので[Texture Upload](texture-upload.md) で説明する。
 
-!!! info "このページを読む前に"
-    ヒープの種類は [Heaps and Resources](heaps-resources.md)、状態の切り替えは [Resource Barrier](resource-barrier.md)、完了の待ち方は [Fence](fence.md) で説明しています。コピーの命令は [ID3D12GraphicsCommandList::CopyBufferRegion](api/id3d12graphicscommandlist.md#copybufferregion)、`Map` は [ID3D12Resource](api/id3d12resource.md#map) にあります。
-
 ## 頂点バッファを送る
 
 まず、2 つのバッファを作ります。GPU が描くときに使う DEFAULT のバッファと中継用の UPLOAD のバッファです。

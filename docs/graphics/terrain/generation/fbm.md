@@ -14,9 +14,6 @@ tags:
     - ゲイン ＝ 振幅の倍率（約 0.5）。
     - オクターブが多いと細かいが重い。
 
-!!! info "このページを読む前に"
-    - [Terrain Generation](index.md)（このセクション全体の地図と、読む順番）
-
 <!-- fig:fbm-octaves:begin -->
 
 <svg class="fig illust motion" data-fig="fbm-octaves" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

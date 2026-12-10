@@ -17,10 +17,6 @@ tags:
     - 実測では平均の重なりが 4 の場面で、4 層だと 37 % の画素が足りませんでした。
     - 現在は PPLL や WBOIT に置き換わっていて、使いどころは小さな半透明物かリファレンスの作成です。
 
-!!! info "このページを読む前に"
-    - [Order-Independent Transparency (OIT)](index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-
 <!-- fig:depth-peeling-passes:begin -->
 
 <svg class="fig illust motion" data-fig="depth-peeling-passes" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

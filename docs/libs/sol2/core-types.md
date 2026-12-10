@@ -14,10 +14,6 @@ sol2 を使っていると `sol::type`、`sol::reference`、`sol::stack_referenc
 !!! tip "ポイント"
     sol2 のあらゆる Lua の値の入れ物（`table`、`function`、`object`、`coroutine` など）は `sol::reference` を土台にしていて、値は Lua のレジストリで生かされます。スタックだけを参照する `sol::stack_*` 版は軽いですが、スタックが変わると壊れます。深いキーへ書くときは `lua[sol::create_if_nil][...]...` で途中のテーブルを自動で作れます。
 
-!!! info "このページを読む前に"
-    - [変数とテーブル](tables.md)（`sol::object` と参照型の寿命）
-    - [所有権とカスタマイズ](ownership-customization.md)（`sol::stack`）
-
 ## sol::type と状態の列挙体
 
 `sol::type` は Lua の型を表す列挙体です。値は C API の `LUA_T*` と同じ数です。

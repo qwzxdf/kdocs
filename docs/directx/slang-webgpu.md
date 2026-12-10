@@ -17,10 +17,6 @@ HLSL で書いたシェーダーは DirectX では動きますが、Vulkan や M
     - WebGPU のシェーダー言語は WGSL。ネイティブ用の実装（Dawn、wgpu）を使うとアプリからも使える
     - どちらも「API ごとの違いを吸収する層」という立ち位置
 
-!!! info "このページを読む前に"
-    - [Shaders and DXC](dx12/shaders-dxc.md)
-    - [DX12 and Vulkan Mapping](vulkan-mapping.md)
-
 ## Slang {#slang}
 
 Slang は NVIDIA が中心になって作り Khronos Group（Vulkan を管理する団体）に移管された、シェーダー言語とコンパイラーです。

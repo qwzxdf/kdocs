@@ -21,9 +21,6 @@ tags:
     - PSO、ルート シグネチャ、ビューポートなどの状態はリストごとに持つ。`Reset` のたびに設定し直す。
     - 記録したリソースは GPU が実行を終えるまで解放してはいけない。
 
-!!! info "このページを読む前に"
-    命令の置き場は [Command Allocator](command-allocator.md)、リストを GPU に渡す窓口は [Command Queue](command-queue.md) です。どちらも短いので先に目を通しておくとこのページの流れが追いやすくなります。メソッドの引数と戻り値は[ID3D12GraphicsCommandList](api/id3d12graphicscommandlist.md) にまとめています。
-
 ## 作る
 
 コマンド リストは `CreateCommandList` で作ります。種類と記録先のアロケーターを渡します。

@@ -16,9 +16,6 @@ tags:
     - HDR ディスプレイは別のトーンマップ・別の出力形式（PQ・Rec.2020）。
     - UIはペーパー ホワイトを別に調整して合成する。
 
-!!! info "このページを読む前に"
-    - [Tone Mapping and Exposure](index.md)（このセクション全体の地図と、読む順番）
-
 <!-- fig:gamma-srgb:begin -->
 
 <svg class="fig illust motion" data-fig="gamma-srgb" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

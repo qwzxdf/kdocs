@@ -15,9 +15,6 @@ SSR は画素ごとにレイを進めるので、画面が大きいほど歩数�
     - 見えない反射はトレースしない。この例では粗さ 0.7 超の除外だけで、画素の約 48 % を省けた。
     - 本格的な粗さは確率的に複数のレイを飛ばす[Stochastic SSR](../ssr-stochastic.md)で扱う。
 
-!!! info "このページを読む前に"
-    - [SSR Basics](index.md)（このセクション全体の地図と読む順番）
-
 ## 読んだ資料 {#sources}
 
 - Stachowiak, Uludag, "Stochastic Screen-Space Reflections"（SIGGRAPH 2015）、Uludag の "Hi-Z Screen-Space Cone-Traced Reflections"（GPU Pro 5）、Walter らの "Microfacet Models for Refraction through Rough Surfaces"（2007）、Heitz の "Sampling the GGX Distribution of Visible Normals"（2018）は、このページの執筆では読んでいません。

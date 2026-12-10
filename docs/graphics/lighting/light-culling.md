@@ -17,11 +17,6 @@ tags:
     - Tiled / Clustered Deferred：ライティングをコンピュートで、1 パスで（G-Buffer を 1 回だけ読む）。
     - Tiled / Clustered Forward（Forward+）：Forward でタイル／クラスターのライト リストを使う（MSAA・半透明が使える）。
 
-!!! info "このページを読む前に"
-    - [Lighting](index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-    - [Bottlenecks](../optimization/bottlenecks.md)（CPU と GPU のどちらが遅いかの切り分け）
-
 ## なぜ、絞るのか
 
 **100 個のライトがあるシーン**であるピクセルに実際に届くライトは、数個です。全 100 個を計算するのは無駄です。

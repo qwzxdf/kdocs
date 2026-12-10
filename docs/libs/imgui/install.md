@@ -20,10 +20,6 @@ tags:
     - 本体とバックエンドは必ず同じ版にそろえる。
     - 導入の確認は `IMGUI_CHECKVERSION()` と `GetVersion()` を呼ぶところまで、画面を出す前に済ませる。
 
-!!! info "このページを読む前に"
-    - [Dear ImGui](index.md)（このセクション全体の地図と読む順番）
-    - [Visual Studio のインクルード ディレクトリ](../../vs/include-dirs.md)（追加のインクルード ディレクトリの設定）
-
 !!! note "このページの資料"
     公式の wiki「Getting Started」（導入の手引き）とリポジトリの `docs/README.md`、`misc/` の README、vcpkg の `imgui` ポートの `vcpkg.json`（版 1.93.1）を読みました。コードは手引きと `example_win32_directx12` を日本語のコメントで書き直したもので、コンパイルして確かめていません。
 

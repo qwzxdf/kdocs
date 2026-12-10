@@ -15,10 +15,6 @@ tags:
     - 曲面の反射では広がり角が変わる。凸面は広がり凹面は縮む。
     - デノイザーで強くぼかすならミップ 0 でも足りることがある。
 
-!!! info "このページを読む前に"
-    - [Ray-Traced Reflections](index.md)（このセクション全体の地図と、読む順番）
-    - [Ray Generation](ray-generation.md)（反射レイの作り方）
-
 ## 読んだ資料 {#sources}
 
 - Akenine-Möller, Nilsson, Andersson, Barré-Brisebois, Toth, Karis, "Texture Level of Detail Strategies for Real-Time Ray Tracing", Ray Tracing Gems 第 20 章。20.1〜20.2、20.3.4（レイ コーン）、20.4、20.5 の本文を読みました。ray differentials の導出（20.3.2〜20.3.3）と、付録のコード（20.6）は読んでいません。

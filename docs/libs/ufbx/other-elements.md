@@ -14,10 +14,6 @@ tags:
 !!! tip "ポイント"
     `UFBX_ELEMENT_*` は`UNKNOWN` を含めて 42 種類あり `ufbx_as_*` 関数で `ufbx_element*` から具体的な型に変えられます。ゲームで使うことが多いのは `lod_groups`、`poses`（バインド ポーズ）、`constraints`（IK・エイム）、`cache_files`（頂点キャッシュ）、`nurbs_surfaces` です。曲線と曲面は ufbx の関数でメッシュに変えてから使います。
 
-!!! info "このページを読む前に"
-    - [エレメントとプロパティ](elements.md)（共通部分と ID）
-    - [メッシュ](meshes.md)（`ufbx_mesh` のデータ）
-
 ## エレメントの種類の全体
 
 `ufbx_element_type` の値は次のとおりです。`UFBX_ELEMENT_NODE` から `UFBX_ELEMENT_LOD_GROUP` までの間（`UFBX_ELEMENT_TYPE_FIRST_ATTRIB` から `UFBX_ELEMENT_TYPE_LAST_ATTRIB`）がノードに結びつく属性（メッシュ、ライト、カメラ、ボーン、空など）です。

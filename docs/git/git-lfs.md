@@ -16,10 +16,6 @@ Git LFS（Large File Storage）は、<strong>大きなファイルの中身を�
     - track はファイルを `git add` する前に行う。あとからでは履歴に入った分は軽くならない
     - GitHub の無料枠には LFS の容量と転送量の上限がある。大きなデータは事前に見積もる
 
-!!! info "このページを読む前に"
-    - [記録する](commit.md)（コミット）と [.gitignore](gitignore.md)
-    - [事故の対処](accidents.md#bigfile)（巨大ファイルを入れてしまう事故）
-
 ## 導入（SourceTree） {#setup}
 
 SourceTree には Git LFS の機能が入っています。リポジトリごとに 1 回、初期化して預けるファイルの種類を決めます。メニューの「リポジトリ → Git LFS」を開きます。

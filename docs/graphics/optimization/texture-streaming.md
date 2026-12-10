@@ -17,11 +17,6 @@ tags:
     - 仮想テクスチャは巨大なテクスチャをタイル単位で扱う。
     - 読み込みが間に合わないとぼやけた画像が見える。
 
-!!! info "このページを読む前に"
-    - [Optimization](index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-    - [Bottlenecks](bottlenecks.md)（CPU と GPU のどちらが遅いかの切り分け）
-
 ## サイズの感覚
 
 | 条件 | サイズ |

@@ -16,10 +16,6 @@ tags:
     - 必須の項目は `check_sections`（既定は `REQUIRE_VERSION` だけ）で増やせる。
     - tinygltf の v2.9 系は保守モードで、新機能は入らない。新しい v3 は別の API（[v3 の概要](v3.md)）。
 
-!!! info "このページを読む前に"
-    - [tinygltf（glTF の読み込み）](index.md)（このセクション全体の地図と、読む順番）
-    - [最小の読み込みと Model の全体像](quickstart.md)（最小のコードと `Model` の中身）
-
 ## 4 つの読み込み関数 {#functions}
 
 ```cpp

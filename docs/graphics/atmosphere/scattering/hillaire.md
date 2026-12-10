@@ -15,9 +15,6 @@ tags:
     - 空気遠近法 LUT：カメラからの距離ごとの散乱。
     - 動的に更新できる（時刻・天候）。
 
-!!! info "このページを読む前に"
-    - [Atmospheric Scattering](index.md)（このセクション全体の地図と、読む順番）
-
 ## Hillaire 2020：4 つの LUT
 <strong>Hillaire（2020, "A Scalable and Production Ready Sky and Atmosphere Rendering Technique"）</strong>は、軽い LUT を毎フレーム更新する方式です。大気の組成（霧の濃さ・時間帯）を動的に変えられるのが強みで、Unreal Engine の SkyAtmosphereなどに使われています。
 

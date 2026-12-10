@@ -21,9 +21,6 @@ SDL や GLFW のようなウィンドウ ライブラリを使うならこのペ
     - `WM_SIZE`（大きさの変更）と `WM_DESTROY`（閉じる）は、必ず処理する。
     - ウィンドウの大きさが変わったときは、GPU の完了を待ってからバック バッファを作り直す。
 
-!!! info "このページを読む前に"
-    Win32 の知識はほとんど要りません。ここで作った `HWND` を[Swap Chain](swap-chain.md) に渡し、[Drawing a Triangle](triangle.md) の `Renderer::Init(hwnd)` で使います。
-
 ## ウィンドウ クラスを登録する
 
 ```cpp

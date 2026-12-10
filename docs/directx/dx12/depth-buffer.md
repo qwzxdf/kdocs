@@ -22,9 +22,6 @@ D3D12 では深度バッファを `ALLOW_DEPTH_STENCIL` のフラグを付けた
     - PSO には `DSVFormat` と深度テストの設定（`DepthStencilState`）が必要。
     - 毎フレーム、`ClearDepthStencilView` でクリアする。
 
-!!! info "このページを読む前に"
-    DSV のヒープは [Descriptor Heap](descriptor-heap.md)、テクスチャを作る `MakeTexture2DDesc` は [Helper Functions](util.md)、深度テストの設定を持つ PSO は [PSO](pso.md)、状態の切り替えは [Resource Barrier](resource-barrier.md) で説明しています。クリアの命令は [ID3D12GraphicsCommandList](api/id3d12graphicscommandlist.md#cleardepthstencilview) にあります。
-
 ## 作る
 
 まず、深度バッファのリソースを作ります。クリア値を最適化のヒントとして渡します。

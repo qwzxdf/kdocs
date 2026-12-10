@@ -16,9 +16,6 @@ tags:
     - 露出補正 ＝ 自動露出の結果に足す EV のずれ。アーティストの調整。
     - 露出が合っていないと明部が真っ白に飛ぶか暗部が真っ黒に潰れる。
 
-!!! info "このページを読む前に"
-    - [Tone Mapping and Exposure](index.md)（このセクション全体の地図と、読む順番）
-
 <!-- fig:exposure-ev:begin -->
 
 <svg class="fig illust motion" data-fig="exposure-ev" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

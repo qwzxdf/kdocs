@@ -21,9 +21,6 @@ GPU の処理時間は GPU 自身に時刻を記録させて測ります。ク�
     - 結果は数フレーム遅れて読む。完了を待たない。
     - 本格的な解析は PIX、Nsight、Radeon GPU Profiler を使う。
 
-!!! info "このページを読む前に"
-    結果を読み出す READBACK のバッファは [Heaps and Resources](heaps-resources.md) と [Upload Buffer](upload-buffer.md)、フレームごとに領域を分ける考え方は [Frame Resources](frame-resources.md) で説明しています。クエリの命令は [ID3D12GraphicsCommandList](api/id3d12graphicscommandlist.md#endquery)、周波数は [ID3D12CommandQueue](api/id3d12commandqueue.md#gettimestampfrequency) にあります。
-
 ## クエリ ヒープを作る
 
 ```cpp

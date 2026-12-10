@@ -21,9 +21,6 @@ GPU の中には描画をするエンジン、計算をするエンジン、メ�
     - 別々のキューは並列に動く。順番をそろえたいときはフェンスを使う。
     - スワップ チェーンは DIRECT のキューに結びつく。
 
-!!! info "このページを読む前に"
-    キューに渡すのは記録が終わったコマンド リストです。先に [Command List](command-list.md) を読むと流れが分かります。GPU の完了を知る [Fence](fence.md) もこのページで何度か出てきます。メソッドを 1 つずつ引くときは[ID3D12CommandQueue](api/id3d12commandqueue.md) を見てください。
-
 ## キューを作る
 
 キューは `CreateCommandQueue` に `D3D12_COMMAND_QUEUE_DESC` を渡して作ります。最初は DIRECT のキューを 1 つだけ作れば足ります。

@@ -21,9 +21,6 @@ tags:
     - ディスクリプタを書いたあともリソース本体は別にある。リソースは生かしておく。
     - どのディスクリプタをどのレジスタに結ぶかは、ルート シグネチャが決める（[Root Signature](root-signature.md)）。
 
-!!! info "このページを読む前に"
-    ディスクリプタを置く表は [Descriptor Heap](descriptor-heap.md)、リソースそのものは [Heaps and Resources](heaps-resources.md) で説明しています。ビューを作る各メソッドの引数は [ID3D12Device](api/id3d12device.md) にあります。
-
 ## 6 種類のディスクリプタ
 
 ディスクリプタは役割で 6 種類に分かれます。

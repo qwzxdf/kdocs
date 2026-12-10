@@ -17,10 +17,6 @@ tags:
     - フィルタされたテクスチャの縁の黒い輪郭は、乗算済みアルファで避けられます。
     - レンダー ターゲットごとに別のブレンドを指定できます（`IndependentBlendEnable`）。
 
-!!! info "このページを読む前に"
-    - [Alpha Blending and Sorting](index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-
 ## ブレンドの式 {#formula}
 
 ```text

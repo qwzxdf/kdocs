@@ -14,11 +14,6 @@ tags:
 !!! tip "ポイント"
     ゲームで使うならまず `material->pbr` を読みます。`base_color`・`metalness`・`roughness`・`normal_map`・`emission_color` が主な項目でどれも「値」と「テクスチャ」を持つ `ufbx_material_map` です。値は `has_value` でテクスチャは `texture != nullptr` で設定されているかを確かめます。テクスチャのファイル名は制作者の PC の絶対パスのことがあるのでファイル名だけを取り出してゲームのフォルダーで探します。ufbx が変換できるのは ufbx が知っている形のマテリアルだけです。ほかは `fbx` の側で読みます。
 
-!!! info "このページを読む前に"
-    - [FBX と ufbx の基本](quickstart.md)（シーンとリスト）
-    - [メッシュ](meshes.md)（`material_parts` と `node->materials`）
-    - [PBR](../../3d/pbr.md)（メタリックとラフネス）
-
 ## マテリアルの 2 つの読み方
 
 `ufbx_material` には同じマテリアルを 2 通りに見たものが入っています。

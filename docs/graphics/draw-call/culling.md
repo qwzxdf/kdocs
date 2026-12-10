@@ -17,11 +17,6 @@ tags:
     - CPU でのカリングの限界：物体数が増えると判断自体が CPU の負担。→ 階層構造・GPU Driven・Meshlet。
     - カリングの単位（物体・クラスター・三角形）を細かくするほど、無駄が減る（が、判断の数は増える）。
 
-!!! info "このページを読む前に"
-    - [Draw Call](index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-    - [Bottlenecks](../optimization/bottlenecks.md)（CPU と GPU のどちらが遅いかの切り分け）
-
 ## カリングの種類
 
 <svg class="fig illust" viewBox="0 0 800 300" role="img" aria-label="カリングの種類（真上から見た図）">

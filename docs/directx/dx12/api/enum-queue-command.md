@@ -30,9 +30,6 @@ D3D12 の GPU への命令はコマンド リストに記録して、コマン�
     - `BUNDLE` はキューに直接渡せない。`DIRECT` のリストから `ExecuteBundle` で呼ぶ。
     - トポロジは 2 か所で指定する。PSO には大まかな種類（`D3D12_PRIMITIVE_TOPOLOGY_TYPE`）、コマンド リストには細かい並べ方（`D3D_PRIMITIVE_TOPOLOGY`）。
 
-!!! info "このページを読む前に"
-    キュー、アロケーター、リストの関係は [Command Queue](../command-queue.md)、[Command Allocator](../command-allocator.md)、[Command List](../command-list.md) を先に読んでください。
-
 ## D3D12_COMMAND_LIST_TYPE {#d3d12_command_list_type}
 
 ```cpp

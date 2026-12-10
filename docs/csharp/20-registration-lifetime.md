@@ -10,10 +10,6 @@ tags:
 
 この章では登録と解決の違い実体が作られるタイミング、インターフェースを挟むかどうかの判断を扱います。
 
-!!! info "このページを読む前に"
-    - [第 19 章 Prism の起動で何が起きるか](19-prism-startup.md)（`RegisterTypes` が `CreateShell` より前に呼ばれる）
-    - [第 18 章 DI とは何か](18-di-basics.md)（登録、解決、注入）
-
 !!! abstract "この章での Editor"
     前半は仕組みを確かめる実験です。Editor の中だとウィンドウなどが絡んで分かりにくいので、別の小さなコンソール アプリ（NuGet で `Prism.DryIoc` を入れる）で行い Editor には入れません。後半の「インターフェースを挟む」では、Editor の `AssetScanner` に実際に手を入れます。
 

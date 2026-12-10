@@ -25,9 +25,6 @@ api:
     - `SetPrivateData` で、オブジェクトに自分のデータを結びつけられる。
     - `GetDevice` は、作ったデバイスを取り出す。
 
-!!! info "このページを読む前に"
-    オブジェクトを作る流れは [Device and Factory](../factory-device.md)、デバッグ レイヤーのメッセージは [Debug Layer](../debug-layer.md) にあります。
-
 ## メソッド一覧
 
 | メソッド | 役割 |

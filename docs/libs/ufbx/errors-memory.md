@@ -14,10 +14,6 @@ tags:
 !!! tip "ポイント"
     確保の方法は `temp_allocator`（読み込み中だけの一時データ）と `result_allocator`（できあがるシーン）で別々に指定できます。`memory_limit` と `allocation_limit` で上限を決めると、超えたとき `UFBX_ERROR_MEMORY_LIMIT` や `UFBX_ERROR_ALLOCATION_LIMIT` で失敗します。使ったメモリは `scene->metadata.result_memory_used` などで分かります。
 
-!!! info "このページを読む前に"
-    - [FBX と ufbx の基本](quickstart.md)（エラーとシーンの寿命）
-    - [読み込みオプション](load-options.md)
-
 ## アロケーターを差し替える
 
 `ufbx_allocator_opts` は確保の関数と上限をまとめた構造体です。

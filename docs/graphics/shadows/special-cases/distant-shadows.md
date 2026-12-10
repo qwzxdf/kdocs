@@ -15,10 +15,6 @@ tags:
     - 雲の影は雲の層の高さを `tan(太陽の仰角)` で割った分だけ地面で太陽の反対側にずれる。高さ 2000 m、仰角 15° なら約 7.5 km。
     - 近くは動的な影、遠くは焼いた影、境は `smoothstep` のフェードでつなぐ。
 
-!!! info "このページを読む前に"
-    - [Special Cases](index.md)（このセクション全体の地図と読む順番）
-    - [Cascaded Shadow Maps (CSM)](../cascaded.md)（近景のカスケードの仕組み）
-
 ## 読んだ資料とこのページの範囲 {#sources}
 
 このページは特定の論文を読んで書いたものではありません。Dimitrov の "Cascaded Shadow Maps"（NVIDIA、2007）、Engel の同名の章（ShaderX5）、Wright の "Dynamic Occlusion with Signed Distance Fields"（2015）は、読んでいません。距離場の影の背景は Lumen の SIGGRAPH 2022 の発表（別ページで全部読みました）で、メッシュ距離場の作り方に触れた範囲だけを使います。

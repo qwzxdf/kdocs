@@ -17,9 +17,6 @@ tags:
     - アクネを消すためにバイアスを上げると、必ずトレードオフになります。
     - 対策は法線オフセット、前面カリング、受け手平面バイアスなど浮きにくい方法を分担させることです。
 
-!!! info "このページを読む前に"
-    - [Shadow Bias](index.md)（このセクション全体の地図と読む順番）
-
 <!-- fig:bias-tradeoff:begin -->
 
 <svg class="fig illust motion" data-fig="bias-tradeoff" viewBox="0 0 780 420" role="img"><rect x="0" y="0" width="780" height="420" rx="14" fill="#ffffff"/>

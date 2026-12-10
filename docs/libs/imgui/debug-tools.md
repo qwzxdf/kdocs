@@ -18,11 +18,6 @@ ImGui で画面を作っているとボタンを押しても反応しないウ�
     - 「この UI はどのコードが出している」は Item Picker で、デバッガーを呼び出し位置に止める。
     - 開発の席ではアサートかエラー ツールチップを必ず有効にしておく。
 
-!!! info "このページを読む前に"
-    - [Dear ImGui](index.md)（このセクション全体の地図と読む順番）
-    - [基本](basics.md)（`NewFrame` から `Render` までの流れと ID の考え方）
-    - [ゲームでのデバッグ画面](debug-ui.md)（ゲーム側の調整画面）
-
 !!! note "このページの資料"
     GitHub の wiki「Debug Tools」「Error Handling」、`docs/FAQ.md` の ID Stack の節、`imgui.h`・`imgui.cpp` の `ShowMetricsWindow` と `ShowDebugLogWindow` と `ShowIDStackToolWindow` の実装（いずれも `docking` ブランチ、版の表記 `1.93.2 WIP`）を読みました。Metrics ウィンドウの各項目は `ShowMetricsWindow` の実装（`imgui.cpp` の 22856 行付近から 23500 行付近まで）を上から全部読んで書いています。画面は実際には見ていません。コードはコンパイルして確かめていません。
 

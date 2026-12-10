@@ -23,9 +23,6 @@ GPU の処理に何ミリ秒かかったか、何個のピクセルが描かれ�
     - 記録は `EndQuery`（タイムスタンプなら `EndQuery` だけ）。結果は `ResolveQueryData` で READBACK のバッファへ。
     - 結果を読むのは GPU が終わってから。数フレーム遅らせて読む。
 
-!!! info "このページを読む前に"
-    計測の流れ全体は [GPU Queries and Timing (D3D12)](../query-timing.md) にあります。
-
 ## 種類
 
 `D3D12_QUERY_HEAP_DESC::Type` で記録の種類を決めます。

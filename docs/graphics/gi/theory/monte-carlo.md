@@ -17,9 +17,6 @@ tags:
     - 乱数の選び方でも誤差は大きく変わります。R2 列は同じ本数で白色乱数の約 7.7 分の 1（256 本）でした。
     - リアルタイムでは少ないサンプルとデノイズや時間蓄積が基本です。
 
-!!! info "このページを読む前に"
-    - [GI Theory](index.md)（このセクション全体の地図と読む順番）
-
 <!-- fig:monte-carlo-converge:begin -->
 
 <svg class="fig illust motion" data-fig="monte-carlo-converge" viewBox="0 0 780 420" role="img"><rect x="0" y="0" width="780" height="420" rx="14" fill="#ffffff"/>

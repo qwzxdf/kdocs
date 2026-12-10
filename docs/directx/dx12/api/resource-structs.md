@@ -23,9 +23,6 @@ api:
     - CPU から読まない `Map` は `D3D12_RANGE` に `End = 0` を渡す。
     - `D3D12_RECT` は `RECT` と同じ形で、`right` と `bottom` は含まない。
 
-!!! info "このページを読む前に"
-    構造体を渡す先のメソッドは [ID3D12Device](id3d12device.md) と [ID3D12Resource](id3d12resource.md)、全体の流れは [Heaps and Resources](../heaps-resources.md) で説明しています。組み立てを短くする関数は [Helper Functions](../util.md) にあります。
-
 ## 構造体一覧
 
 | 構造体 | 役割 | 使う場所 |

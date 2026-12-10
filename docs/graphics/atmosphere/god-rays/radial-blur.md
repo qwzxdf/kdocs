@@ -14,9 +14,6 @@ tags:
     - 太陽が画面外にあると、使えない。
     - サンプル数が少ないと縞が出る。
 
-!!! info "このページを読む前に"
-    - [God Rays](index.md)（このセクション全体の地図と読む順番）
-
 <!-- fig:radial-streak:begin -->
 
 <svg class="fig illust motion" data-fig="radial-streak" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

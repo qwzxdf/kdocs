@@ -14,11 +14,6 @@ GPU が描く三角形の頂点は「位置・法線・UV」が 1 つにまと�
 !!! tip "ポイント"
     ufbx の「頂点」は位置、「インデックス」は頂点に UV・法線・色が付いた 1 つの組、「面」は連続したインデックスの範囲です。属性は `vertex_position`・`vertex_normal`・`vertex_uv` のように別々の `indices` と `values` を持ち `mesh->vertex_normal[index]` で引きます。GPU に渡すには `ufbx_triangulate_face` で三角形にして、`ufbx_generate_indices` で重複をまとめます。マテリアルで分けるなら `material_parts` を使いノードごとのマテリアルは `node->materials` から読みます。
 
-!!! info "このページを読む前に"
-    - [FBX と ufbx の基本](quickstart.md)（読み込みとリストの形）
-    - [ノードと座標系](nodes.md)（座標系の変換とメッシュの行列）
-    - [メッシュとテクスチャ](../../3d/mesh-textures.md)（頂点バッファ・インデックスバッファの形）
-
 ## 頂点・インデックス・面
 
 ufbx のメッシュ `ufbx_mesh` は 3 つの用語で整理されています。

@@ -21,9 +21,6 @@ D3D12 ではこれらを**1 つにまとめた不変のオブジェクト**に�
     - PSO を切り替える回数を減らす。同じ PSO で描く物をまとめて描く。
     - ブレンド、深度、ラスタライザーを変えたいときは別の PSO を作る。1 つだけ変えることはできない。
 
-!!! info "このページを読む前に"
-    PSO に渡すものは、[Shaders and DXC](shaders-dxc.md)（コンパイル済みのシェーダー）と [Root Signature](root-signature.md)（引数の型）です。この 2 つを先に読んでおくと組み立ての流れが分かります。作るメソッドは [ID3D12Device::CreateGraphicsPipelineState](api/id3d12device.md#creategraphicspipelinestate) にあります。既定の設定を作る関数は [Helper Functions](util.md) です。
-
 ## 描画用の PSO を作る
 
 ```cpp

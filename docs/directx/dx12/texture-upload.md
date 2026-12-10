@@ -21,9 +21,6 @@ tags:
     - GPU がコピーを終えるまで、中継バッファは解放できない（フェンスで待つ）。
     - ミップマップは自動では作られない。ビルド時に DDS へ入れておくか計算シェーダーで作る。
 
-!!! info "このページを読む前に"
-    アップロードの基本の流れは [Upload Buffer](upload-buffer.md)、テクスチャを作る `MakeTexture2DDesc` は [Helper Functions](util.md)、コピーする命令は [ID3D12GraphicsCommandList::CopyTextureRegion](api/id3d12graphicscommandlist.md#copytextureregion)、配置を計算するメソッドは [ID3D12Device::GetCopyableFootprints](api/id3d12device.md#getcopyablefootprints) にあります。
-
 ## テクスチャと中継バッファを作る
 
 まず、DEFAULT のテクスチャを作ります。初期状態はこれからコピーを受けるので、`COPY_DEST` です。

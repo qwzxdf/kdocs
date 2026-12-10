@@ -16,9 +16,6 @@ tags:
     - タイル サイズ ＝ 最大ブラー長にそろえる。
     - タイルの数は少ない（1080p で 120×68）。コストは小さい。
 
-!!! info "このページを読む前に"
-    - [Motion Blur](index.md)（このセクション全体の地図と読む順番）
-
 <!-- fig:tile-max:begin -->
 
 <svg class="fig illust motion" data-fig="tile-max" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

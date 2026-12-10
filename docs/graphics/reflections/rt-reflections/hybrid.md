@@ -14,9 +14,6 @@ tags:
     - 半解像度でトレースして、アップサンプル。
     - レイの数・距離に上限を設ける。
 
-!!! info "このページを読む前に"
-    - [Ray-Traced Reflections](index.md)（このセクション全体の地図と、読む順番）
-
 <!-- fig:rt-hybrid-flow:begin -->
 
 <svg class="fig illust motion" data-fig="rt-hybrid-flow" viewBox="0 0 780 420" role="img"><rect x="0" y="0" width="780" height="420" rx="14" fill="#ffffff"/>

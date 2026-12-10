@@ -16,10 +16,6 @@ Git と GitHub はよく混同されます。Git は履歴を管理する道具�
     - 認証は Git Credential Manager が楽。SSH 鍵も使える
     - 変更はプルリクエストで `main` に入れる。レビューと自動チェックの入り口になる
 
-!!! info "このページを読む前に"
-    - [リモートとプッシュ・プル](remote.md)
-    - [SourceTree のインストールと最初の設定](install.md)
-
 ## アカウントとリポジトリ {#account}
 
 github.com でアカウントを作ります。メールアドレスは[Git の設定](install.md#user) に書いたものと同じにしてください。

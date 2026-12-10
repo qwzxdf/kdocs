@@ -17,10 +17,6 @@ tags:
     - 平面投影は三角形が重なる所が 2 回描かれて濃くなるので、ステンシルで 1 画素 1 回に制限します。
     - モバイル、遠くの小さな物、キャラクターの接地感の補助に使います。
 
-!!! info "このページを読む前に"
-    - [Special Cases](index.md)（このセクション全体の地図と読む順番）
-    - [MVP 変換（モデル・ビュー・プロジェクション）](../../../3d/transforms-mvp.md)（座標変換（ワールド・ビュー・射影）の流れ）
-
 <!-- fig:blob-planar:begin -->
 
 <svg class="fig illust motion" data-fig="blob-planar" viewBox="0 0 780 440" role="img"><rect x="0" y="0" width="780" height="440" rx="14" fill="#ffffff"/>

@@ -16,11 +16,6 @@ glTF の頂点データはバッファ ビューのオフセットとバイト�
     - 型が合わないと assert する。3 成分のアクセサーを 2 成分の型で読まない。
     - 既定では `ByteView`・`Array`・`Vector` のバッファだけを読める。URI のままのバッファは `LoadExternalBuffers` を付けるかアダプターを渡す。
 
-!!! info "このページを読む前に"
-    - [特徴と最小の読み込み](quickstart.md)（`Asset` と `Expected`）
-    - [オプションと拡張](options.md#data-source)（`DataSource` の種類）
-    - [glTF の構造](../tinygltf/structure.md)（accessor・bufferView・buffer の関係）
-
 ## ElementTraits {#element-traits}
 
 アクセサー ツールの関数は受け取る型 `ElementType` をテンプレート引数に取ります。fastgltf はその型が「何成分のベクトルか」「成分は何の型か」を知らないと変換できません。それを教えるのが `ElementTraits` の特殊化です。

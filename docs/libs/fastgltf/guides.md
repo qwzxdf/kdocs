@@ -15,10 +15,6 @@ tags:
     - Android は最初に `setAndroidAssetManager` を呼び `AndroidGltfDataBuffer` で読む。
     - `Expected` を返すファクトリ関数は、毎回エラーを確かめる。
 
-!!! info "このページを読む前に"
-    - [特徴と最小の読み込み](quickstart.md)（`Parser`・`GltfDataBuffer`・`Expected`）
-    - [オプションと拡張](options.md)（`Options` と `DataSource`）
-
 ## extras を読む {#extras}
 
 glTF のほとんどのオブジェクトは、`extras` という自由な JSON の置き場所を持てます。Blender のカスタム プロパティが、ここに出力されます。fastgltf は extras を解析せず `Asset` にも保存しません。その代わりに解析のあいだにコールバックを呼んで、生の JSON の文字列を渡します。

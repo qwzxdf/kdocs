@@ -12,10 +12,6 @@ ImGuizmo のリポジトリにはギズモ以外にも小さな編集用の部�
 !!! tip "ポイント"
     ImGradient と GraphEditor はデータを持たず**`Delegate` を継承した自分のクラス**を渡して使います。部品はクリックやドラッグを読み取って `Delegate` の関数を呼ぶだけです。データの持ち方は自由です。ImLightRig は自分の配列を直接書き換えます。
 
-!!! info "このページを読む前に"
-    - [ImGuizmo](imguizmo.md)（ライブラリの入れ方と全体の構成）
-    - [ImDrawList と ImDrawData](drawlist.md)（これらの部品は描画リストに直接描いています）
-
 読んだのは `src/` の `ImGradient.h`・`ImGradient.cpp`・`GraphEditor.h`・`ImLightRig.h`・`ImVectorEditor.h` です（ImGuizmo の `master`、ソースの版の表記は `v1.92.5 WIP`）。`GraphEditor.cpp` と `ImVectorEditor.cpp` の実装は読んでいません。そのため、これらの動作はヘッダーのコメントと宣言の範囲で書いています。コードはコンパイルして確かめていません。
 
 ## ImGradient：グラデーションの編集 {#imgradient}

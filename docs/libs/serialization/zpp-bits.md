@@ -24,9 +24,6 @@ tags:
     - private メンバがあるクラスは `using serialize = zpp::bits::members<N>;` か `serialize` 関数で対応させる。
     - 信用できないデータを読むときは `alloc_limit` で確保するメモリの上限を決める。
 
-!!! info "このページを読む前に"
-    [シリアライズの概要](../../engine/serialization/index.md) と [cereal](cereal.md) を先に読むと、バイナリシリアライザの考え方（書いた順番に読む）が分かります。[テンプレート](../../basics/template.md) の concepts と、[std::expected](../../stl/utilities/expected.md) のような「エラーを戻り値で返す」書き方も関係します。
-
 ## 導入
 
 ### Visual Studio で導入する（最初に読む）

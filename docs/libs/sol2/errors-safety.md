@@ -10,10 +10,6 @@ tags:
 
 sol2 は既定では速さと簡単さを優先し、検査は必要な所だけで行います。マクロで安全確認を足すと失敗が例外やエラーになって見つかります。このページは公式ドキュメントの「errors」「exceptions」「config and safety」「rtti」「performance」「compilation」「build」「unicode」の章と、API の `error` を日本語で解説します。サンプルコードはコンパイルして確かめていません。
 
-!!! info "このページを読む前に"
-    - [Lua の世界と実行](state.md)（`script` と `safe_script`）
-    - [関数](functions.md)（`protected_function`）
-
 ## スクリプトの失敗 {#running}
 
 スクリプトは文法エラー・ファイルの読み込みの失敗・実行時のエラーで失敗します。`sol::state` と `sol::state_view` の `safe_script` 系の関数はエラー用のコールバックを受け取ります。コールバックは何かが失敗したときだけ呼ばれます。既定のコールバックは `sol::script_default_on_error` と `sol::script_pass_on_error` の 2 つです。前者はトレースバックを作って例外を投げ（例外が無効ならパニック）、後者はエラーを呼び出し元に戻します。

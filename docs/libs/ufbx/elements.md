@@ -14,9 +14,6 @@ FBX の中身はメッシュ、ノード、マテリアル、ライト、アニ�
 !!! tip "ポイント"
     ufbx の `ufbx_node` や `ufbx_mesh` はどれも先頭に `ufbx_element` の共通部分（`name`、`props`、`element_id`、`typed_id`）を持ちます。`element_id` はシーン全体で一意、`typed_id` は同じ種類の中で一意の番号でシーンの配列の添字として使えます。値は `ufbx_node::local_transform` のように型付きの項目へ解釈して渡されますが元のキーと値の組（`props`）も読めます。ただし元の値と解釈後の値は同じとは限りません。
 
-!!! info "このページを読む前に"
-    - [FBX と ufbx の基本](quickstart.md)（シーンとリストの形）
-
 ## エレメントとは
 
 `ufbx_node`、`ufbx_mesh`、`ufbx_material` といった型はどれも `ufbx_element` を先頭に埋め込んだ構造体です。そのため、どれでも `ufbx_element` として扱え共通の項目をそのまま読めます。

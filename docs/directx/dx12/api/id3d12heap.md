@@ -25,9 +25,6 @@ api:
     - 同じ場所に重ねて置いたリソースは、同時には使えない（エイリアシング）。切り替えにバリアが要る。
     - ヒープの種類（DEFAULT、UPLOAD、READBACK）と置けるリソースの種類（バッファ、テクスチャ、レンダー ターゲット）は作るときに決まる。
 
-!!! info "このページを読む前に"
-    コミテッドとプレースドの違いは [Heaps and Resources](../heaps-resources.md) にあります。作るメソッドは [ID3D12Device](id3d12device.md#createheap) です。
-
 ## メソッド一覧
 
 | メソッド | 役割 |

@@ -16,9 +16,6 @@ tags:
     - ASC CDL は業界標準の形式（スロープ・オフセット・パワー・彩度）。
     - ゲームではリニアでなく、ガンマ・対数空間で行うと感覚が合う。
 
-!!! info "このページを読む前に"
-    - [Color Grading](index.md)（このセクション全体の地図と読む順番）
-
 ## 3 つのつまみ
 
 <svg class="fig illust" viewBox="0 0 780 250" role="img" aria-label="リフト・ガンマ・ゲイン">

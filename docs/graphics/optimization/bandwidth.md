@@ -17,11 +17,6 @@ tags:
     - モバイル GPU（タイル型）は、帯域がさらに貴重（オンチップ メモリを活かす）。
     - 「計算を増やして、メモリを減らす」が近年の定番の方針。
 
-!!! info "このページを読む前に"
-    - [Optimization](index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-    - [Bottlenecks](bottlenecks.md)（CPU と GPU のどちらが遅いかの切り分け）
-
 ## 帯域とは
 
 **GPU が 1 つのピクセルを塗るためには、メモリからデータを読み**（テクスチャ・G-Buffer）、結果をメモリに書き（レンダーターゲット）ます。この「運ぶ量」が帯域の消費です。

@@ -15,11 +15,6 @@ ReSTIR（Reservoir-based Spatio-Temporal Importance Resampling）は、<strong>�
 !!! tip "ポイント"
     土台は重要度に基づくリサンプリング（RIS）です。候補を複数ランダムに選んで重みに従って 1 つに絞ります。絞った結果を持ち運ぶ入れ物がリザーバーで、必要な情報は選ばれたサンプルと重みの合計などです。リザーバーどうしは混ぜられるので、隣のピクセル（空間）と前のフレーム（時間）から借りれば、実質のサンプル数が増えます。借りた候補が今のピクセルで有効かは確認しなければなりません。履歴の長さには上限を設けます。
 
-!!! info "このページを読む前に"
-    - [Global Illumination (GI)](index.md)
-    - [Ray-Traced GI](rt-gi/index.md)（レイを飛ばして間接光を求める基本と、ノイズ）
-    - [Monte Carlo Integration](theory/monte-carlo.md)（サンプルの重み `f / p` で積分を推定する考え方）
-
 ## 1 フレームの流れ
 
 ReSTIR は 1 フレームの中で次の 4 つを順に行います。

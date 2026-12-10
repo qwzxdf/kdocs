@@ -12,11 +12,6 @@ tags:
 !!! tip "ポイント"
     衝突はブロードフェーズ（AABB で絞る）→ ナローフェーズ（GJK と EPA で正確に調べる）の 2 段階です。フィルターはできるだけ早い段階で効かせるほど安くなります。すり抜けは `LinearCast`、メッシュの継ぎ目の引っかかりは `mActiveEdgeCosThresholdAngle` と `mEnhancedInternalEdgeRemoval` で対処します。
 
-!!! info "このページを読む前に"
-    - [レイヤー](layers.md)（`ObjectLayer` と `BroadPhaseLayer` の作り方）
-    - [物体（Body）](bodies.md)（物体の作成とモーション クオリティ）
-    - [クエリ（レイキャストなど）](queries.md)（レイキャストと形状キャストの使い方）
-
 ## 衝突の問い合わせの入口
 
 Jolt には衝突を調べる入口が対象の大きさ別に 4 つあります。

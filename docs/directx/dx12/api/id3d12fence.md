@@ -24,9 +24,6 @@ GPU の仕事は CPU から見ると、いつ終わるか分かりません。�
     - 待つときは `SetEventOnCompletion` と `WaitForSingleObject` を組み合わせる。
     - 終了前には必ず最後の数字まで待ってから、リソースを解放する。
 
-!!! info "このページを読む前に"
-    フェンスの作り方とフレームごとの使い方は [Fence](../fence.md) で説明しています。GPU に渡す窓口は [ID3D12CommandQueue](id3d12commandqueue.md) です。
-
 ## メソッド一覧
 
 | メソッド | 役割 |

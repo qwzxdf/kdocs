@@ -15,10 +15,6 @@ tags:
     - 光漏れはセルが壁より厚くなる距離（標準で 15.6 m）から始まる。壁の近くではセル内の複数サンプルが効く。
     - 遠くは froxel で粗く持たず空気遠近法に任せる。境目はフェードで消す。
 
-!!! info "このページを読む前に"
-    - [Volumetric Fog](index.md)（このセクション全体の地図と、読む順番）
-    - [Froxels](froxel.md)（froxel の配置と奥行きの分割）
-
 ## 読んだ資料 {#sources}
 
 - Bart Wronski, "Volumetric Fog: Unified, Compute Shader Based Solution to Atmospheric Scattering", SIGGRAPH 2014 Advances in Real-Time Rendering in Games。スライドとノート 67 枚の本文を全部読みました。図とビデオと付録のコード（画像）は読めていません。

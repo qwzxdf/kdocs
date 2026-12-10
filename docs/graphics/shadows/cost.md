@@ -17,11 +17,6 @@ tags:
     - 点光源の影は6 面。影を落とすライトの数を制限する。
     - フィルタリング（PCF）は読み込み回数に比例して重くなる。
 
-!!! info "このページを読む前に"
-    - [Optimization](../optimization/index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-    - [Bottlenecks](../optimization/bottlenecks.md)（CPU と GPU のどちらが遅いかの切り分け）
-
 ## 何が重いのか
 
 - **シーンの再描画**: 光の視点から、影を落とす物体を全部描き直す

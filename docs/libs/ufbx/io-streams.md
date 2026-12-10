@@ -14,10 +14,6 @@ ufbx はデータの入口を `ufbx_stream` というコールバックの束に
 !!! tip "ポイント"
     `ufbx_stream` は `read_fn`（必須）、`skip_fn`・`size_fn`・`close_fn`（任意）と自分のデータへのポインタ `user` の組です。`read_fn` が `SIZE_MAX` を返すと `UFBX_ERROR_IO` で失敗します。外部ファイルの開き方は `ufbx_load_opts::open_file_cb` で差し替えられメインのファイルだけは `open_main_file_with_default` で除外できます。
 
-!!! info "このページを読む前に"
-    - [FBX と ufbx の基本](quickstart.md)（`ufbx_load_*` の入口とエラー）
-    - [読み込みオプション](load-options.md)（`load_external_files` など）
-
 ## ufbx_stream
 
 `ufbx_stream` の定義は次のとおりです（`ufbx.h`、コメントは日本語にしました）。

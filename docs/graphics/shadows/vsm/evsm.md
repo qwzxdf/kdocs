@@ -14,9 +14,6 @@ tags:
     - 光漏れが VSM より大幅に少ない。
     - メモリは VSM の 2 倍。
 
-!!! info "このページを読む前に"
-    - [VSM, ESM and MSM](index.md)（このセクション全体の地図と、読む順番）
-
 <!-- fig:evsm-warp:begin -->
 
 <svg class="fig illust motion" data-fig="evsm-warp" viewBox="0 0 780 420" role="img"><rect x="0" y="0" width="780" height="420" rx="14" fill="#ffffff"/>

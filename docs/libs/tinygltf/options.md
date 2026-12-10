@@ -16,10 +16,6 @@ tinygltf はヘッダー 1 つで動く手軽さの代わりに組み込みの�
     - ファイルの読み書きは `SetFsCallbacks`、URI の処理は `SetURICallbacks` で差し替える。
     - 設定のコールバックは一部だけを差し替えられない。全部を定義する。
 
-!!! info "このページを読む前に"
-    - [tinygltf の導入（Visual Studio）](install.md)（`TINYGLTF_IMPLEMENTATION` の置き方）
-    - [tinygltf の読み込み API](loading.md)（読み込み関数と画像の設定）
-
 ## マクロ {#macros}
 
 マクロは実装を展開する `.cpp`（`TINYGLTF_IMPLEMENTATION` を書いたファイル）の `#include "tiny_gltf.h"` の前に定義します。ヘッダーだけを読み込むほかの `.cpp` で食い違いがあると、構造体の定義が変わって動作がおかしくなる設定（たとえば `TINYGLTF_USE_RAPIDJSON`）もあります。そうしたマクロはプロジェクト全体の定義（`/D` や CMake の `target_compile_definitions`）で、全ファイルに共通に与えます。

@@ -12,9 +12,6 @@ tags:
 
 作り方は状態の数と中身の重さで 3 つに分かれます。状態が少ないうちは `enum class` と `switch` で十分で、迷ったらこれです。状態ごとに持ちたいデータが違ってきたら [`std::variant`](../../stl/utilities/variant.md)、状態ごとの処理が大きくなったら、状態をクラスにします（State パターン）。
 
-!!! info "このページを読む前に"
-    後半の State パターンは [継承と仮想関数](../../basics/virtual.md)、variant の方式は [`std::variant`](../../stl/utilities/variant.md) を使います。分からなければ先にそちらを読んでください。
-
 ## 基本
 
 ### enum class + switch

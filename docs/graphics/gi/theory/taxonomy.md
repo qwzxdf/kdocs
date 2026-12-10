@@ -15,9 +15,6 @@ tags:
     - 画面だけでは足りない場面は多い。壁際で平らな壁しか映らないときは画面から取れる光が 0 % になる。
     - 実際のゲームは複数を組み合わせる。焼いた光を土台にして画面空間が取れた分だけ重ねるという形が基本。
 
-!!! info "このページを読む前に"
-    - [GI Theory](index.md)（このセクション全体の地図と読む順番）
-
 ## 読んだ資料 {#sources}
 
 - Ramamoorthi, Hanrahan, "An Efficient Representation for Irradiance Environment Maps"（SIGGRAPH 2001）。全 4 ページを読みました。空間の点に持つ光を 9 個の係数で表せる根拠です。

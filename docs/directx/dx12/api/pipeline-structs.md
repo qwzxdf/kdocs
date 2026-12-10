@@ -23,9 +23,6 @@ D3D12 では描画の設定（シェーダー、ブレンド、深度テスト�
     - `FrontCounterClockwise` は左手系・CW が表のこのサイトでは既定の `FALSE` のままにする。
     - ラスタライザー、ブレンド、深度の既定の設定は [`MakeDefaultRasterizerDesc`](../util.md#makedefaultrasterizerdesc) などで作る。
 
-!!! info "このページを読む前に"
-    PSO の全体像は [PSO](../pso.md)、シェーダーのコンパイルは [Shaders and DXC](../shaders-dxc.md)、ルート シグネチャは [Root Signature](../root-signature.md) と [Root Signature Structs](root-signature-structs.md) で説明しています。
-
 ## 構造体一覧
 
 | 構造体 | 役割 | 使う場所 |

@@ -24,9 +24,6 @@ tags:
     - 普通のポインタ（`T*`）は保存できない。`unique_ptr` / `shared_ptr` にするか、ID で保存する。
     - 違う CPU（エンディアン）の間でやり取りするなら `PortableBinaryArchive`。
 
-!!! info "このページを読む前に"
-    [シリアライズの概要](../../engine/serialization/index.md) の「自作の簡単なバイナリシリアライザ」を読むと、cereal が中で何をしているかが分かります。[テンプレート](../../basics/template.md) と [継承と仮想関数](../../basics/virtual.md)、[unique_ptr](../../stl/utilities/unique_ptr.md) も関係します。
-
 ## 導入
 
 ### Visual Studio で導入する（最初に読む）

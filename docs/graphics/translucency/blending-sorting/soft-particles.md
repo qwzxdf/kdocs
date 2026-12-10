@@ -17,9 +17,6 @@ tags:
     - 深度バッファを読むので、書き込みを無効にした読み取り専用の DSV と SRV を組み合わせます。
     - 加算ブレンドのパーティクルでは、アルファでなく色にフェードを掛けます。
 
-!!! info "このページを読む前に"
-    - [Alpha Blending and Sorting](index.md)（このセクション全体の地図と、読む順番）
-
 <!-- fig:soft-particles-depth:begin -->
 
 <svg class="fig illust motion" data-fig="soft-particles-depth" viewBox="0 0 780 420" role="img"><rect x="0" y="0" width="780" height="420" rx="14" fill="#ffffff"/>

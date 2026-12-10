@@ -19,12 +19,6 @@ tags:
 
 この章で、順に直します。直したあとの形が、実際にエディタに入れる形です。
 
-!!! info "このページを読む前に"
-    - [第 59 章 TCP 編 1：最小のエンジンとエディタを繋ぐ](59-tcp-base.md)（この章で直す、最小の構成）
-    - [第 60 章 TCP 編 2：Prest のエディタに組み込む](60-tcp-editor.md)（`EngineProcess` と `RemoteEngineService`）
-    - [第 62 章 TCP を深く知る](62-tcp-deep.md)（任意。`FIN`、`RST`、Nagle などの仕組みの詳細）
-    - [C# 連携](index.md)（このセクション全体の地図と読む順番）
-
 !!! abstract "この章で足す・直すもの"
     - `Editor/Engine/TcpStream.cs`（新規）：送信側だけを閉じられる `Stream`
     - `Editor/Engine/EngineClient.cs`（変更）：`CloseGracefullyAsync` を足す

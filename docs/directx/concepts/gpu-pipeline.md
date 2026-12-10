@@ -19,10 +19,6 @@ tags:
     - 計算シェーダーはこのパイプラインとは 別に自由に動く。
     - GPU は 大量のスレッドを並列に動かす。1 つの頂点・ピクセルは独立に処理される。
 
-!!! info "このページを読む前に"
-    - [DirectX Concepts](index.md)（このセクション全体の地図と、読む順番）
-    - [Coordinate Conventions](conventions.md)（このセクションの約束（座標系・行列））
-
 ## 全体の流れ
 
 ```text

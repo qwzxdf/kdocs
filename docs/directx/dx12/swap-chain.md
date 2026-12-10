@@ -22,9 +22,6 @@ D3D12 のスワップ チェーンはコマンド キューに結びつけて作
     - 描く前に `PRESENT` から `RENDER_TARGET` へ描いたあとに `RENDER_TARGET` から `PRESENT` へバリアで切り替える。
     - `_SRGB` の形式はスワップ チェーンに指定できない。`UNORM` で作って RTV を `_SRGB` で作る。
 
-!!! info "このページを読む前に"
-    バック バッファに描くための RTV は、[Descriptor Heap](descriptor-heap.md) と [Descriptor](descriptor.md) で説明しています。状態の切り替えは [Resource Barrier](resource-barrier.md)、キューは [Command Queue](command-queue.md) が基本です。ウィンドウの作り方は [Win32 Window and Message Loop](window.md) を参照してください。
-
 ## 作る
 
 スワップ チェーンは DXGI のファクトリー（[Device and Factory](factory-device.md)）で作ります。D3D12 では `Present` がそのキューの仕事のあとに実行されるようにデバイスではなくキューを渡します。

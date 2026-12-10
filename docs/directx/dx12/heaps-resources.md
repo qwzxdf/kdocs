@@ -21,9 +21,6 @@ GPU には CPU のメモリとは別に専用のメモリ（VRAM）がありま�
     - 描画に使うメッシュとテクスチャは、UPLOAD に書いてから DEFAULT へコピーする（[Upload Buffer](upload-buffer.md)）。
     - 作るときにリソースの初期状態も指定する（[Resource Barrier](resource-barrier.md)）。
 
-!!! info "このページを読む前に"
-    リソースの状態は [Resource Barrier](resource-barrier.md)、アップロードの流れは [Upload Buffer](upload-buffer.md) で説明しています。作るメソッドの引数と戻り値は [ID3D12Device](api/id3d12device.md#createcommittedresource)、作ったあとのメソッドは [ID3D12Resource](api/id3d12resource.md) にあります。構造体を短く書く関数は [Helper Functions](util.md) です。
-
 ## 3 種類のヒープ
 
 DEFAULT は GPU 専用のメモリ（VRAM）です。CPU からは見えません。GPU からは最速で読み書きできるので、メッシュ、テクスチャ、レンダー ターゲット、深度バッファ、UAV など描画に使うほとんどのものはここに置きます。

@@ -21,9 +21,6 @@ GPU が命令を実行している間はそのメモリに触れません。読�
     - 1 つのアロケーターで同時に記録できるリストは、1 つだけ。スレッドごとに別のアロケーターを使う。
     - 種類（DIRECT、COMPUTE、COPY）はコマンド リストと同じにする。
 
-!!! info "このページを読む前に"
-    命令を記録する側は [Command List](command-list.md)、GPU の完了を確認する仕組みは [Fence](fence.md) で説明しています。先に読んでおくと `Reset` のタイミングの話が分かりやすくなります。メソッドの詳細は [ID3D12CommandAllocator](api/id3d12commandallocator.md) にあります。
-
 ## 作る
 
 アロケーターは `CreateCommandAllocator` に種類だけを渡して作ります。

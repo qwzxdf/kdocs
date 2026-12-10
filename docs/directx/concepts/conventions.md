@@ -19,9 +19,6 @@ tags:
     - 三角形の表は DirectX の既定と同じ時計回り。`FrontCounterClockwise` は既定の `FALSE` のままにする。
     - 行列はメモリ上、行優先（DirectXMath）。HLSL の既定は列優先なので `row_major` を付ける。
 
-!!! info "このページを読む前に"
-    - [DirectX Concepts](index.md)（このセクション全体の地図と、読む順番）
-
 ## このサイトの規約
 
 - 座標系: 左手系

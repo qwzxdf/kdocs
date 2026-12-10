@@ -21,9 +21,6 @@ tags:
     - 変わる頻度の高いものを前に置く（性能のヒント）。
     - 固定のサンプラーは静的サンプラーとして埋め込める。
 
-!!! info "このページを読む前に"
-    ルート シグネチャが指す先の [Descriptor Heap](descriptor-heap.md) と [Descriptor](descriptor.md) を先に読むと、ディスクリプタ テーブルの話が分かりやすくなります。HLSL のレジスタ（`b0`、`t0`、`s0`）は [Shaders and DXC](shaders-dxc.md) にあります。作るメソッドは [ID3D12Device::CreateRootSignature](api/id3d12device.md#createrootsignature) です。
-
 ## 3 種類のルート パラメーター
 
 ルート シグネチャはルート パラメーターの並びです。パラメーターには 3 種類あります。

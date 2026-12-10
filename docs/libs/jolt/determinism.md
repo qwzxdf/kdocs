@@ -14,11 +14,6 @@ tags:
 !!! tip "ポイント"
     同じバイナリなら CPU が違っても決定的です。異なるコンパイラ・OS・CPU 間でも合わせたいときは、`CROSS_PLATFORM_DETERMINISTIC` を有効にして作ります（約 8% 遅くなります）。ブロードフェーズへの問い合わせの結果は決定的ではなく、リスナーの呼ばれる順序もまちまちなので、ロジックに使うときは自分で並べ直します。巻き戻しは `SaveState` と `RestoreState`。大きな世界は `JPH_DOUBLE_PRECISION` です。
 
-!!! info "このページを読む前に"
-    - [世界の初期化と更新](system.md)（固定タイムステップ）
-    - [ビルドと設定](build.md)（`JPH_DOUBLE_PRECISION` などの定義）
-    - [物体（Body）](bodies.md)（`BodyID` と接触リスナー）
-
 ## 決定的になる条件
 
 Jolt のシミュレーションが決定的になる条件は、2 つです。

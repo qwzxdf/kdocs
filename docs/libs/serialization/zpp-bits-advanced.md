@@ -19,9 +19,6 @@ zpp_bits の基本は構造体を `out(x)` で書き `in(y)` で読むだけで�
 !!! tip "ポイント"
     RPC は `rpc<bind<関数, ID>...>` で呼べる関数を宣言し、クライアントとサーバーで要求と応答をやり取りします。Protobuf の形式は実験的で、README によると読み込みが 2 倍から 5 倍遅くなります。サイズの型・上限・variant の ID など、シリアライズ本体の項目は、本編に移しました。
 
-!!! info "このページを読む前に"
-    [zpp_bits](zpp-bits.md)（`in`・`out`・`data_in_out`・エラー処理の基本）を先に読んでください。
-
 ## 本編に移した項目
 
 アーカイブの作り方とオプション・エラーの種類・集成体でない型と `members<N>`・明示的な `serialize` と `as_bytes`・サイズの型・variant と ID・バイト順とビュー・位置と上限・`optional_ptr`・リフレクションの道具・varint・リテラルとコンパイル時の `to_bytes` は、[zpp_bits の本編](zpp-bits.md#readme)に、まとめて移しました。重複を避けるため、このページには書きません。

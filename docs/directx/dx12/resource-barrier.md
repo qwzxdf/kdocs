@@ -22,9 +22,6 @@ D3D11 ではこの切り替えをドライバーが自動でやっていまし�
     - 複数のバリアは 1 回の `ResourceBarrier` でまとめて渡すほうが効率がよい。
     - デバッグ レイヤー（GPU ベース検証）がバリアの間違いを教えてくれる。
 
-!!! info "このページを読む前に"
-    バリアはコマンド リストに記録する命令です。先に [Command List](command-list.md) を読むと流れが分かります。リソースの作り方は [Heaps and Resources](heaps-resources.md)、`ResourceBarrier` の引数は [ID3D12GraphicsCommandList](api/id3d12graphicscommandlist.md#resourcebarrier) にあります。バリアを作る小さな関数は [Helper Functions](util.md) です。
-
 ## リソースの状態
 
 リソースは作るときに初期状態を指定し、そのあとはバリアで状態を変えます。主な状態の意味は次のとおりです。

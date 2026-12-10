@@ -10,10 +10,6 @@ Prism は DryIoc を使っていますが、DI コンテナーはほかにもた
 
 この章ではコンテナーの種類を整理し、Prism が書き方をそろえている仕組みを説明します。そして、Prism を介さずに DryIoc だけを使う最小の例で、コンテナーの動きを手元で確かめます。
 
-!!! info "このページを読む前に"
-    - [第 20 章 登録とライフタイム](20-registration-lifetime.md)（`Register`、`RegisterSingleton`、`Resolve` の意味）
-    - [第 18 章 DI とは何か](18-di-basics.md)
-
 !!! abstract "この章での Editor"
     この章でも Editor にファイルは足しません。Prism を介さない DryIoc だけの動きは、別の小さなコンソール アプリで確かめます。
 

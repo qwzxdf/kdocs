@@ -12,10 +12,6 @@ tags:
 !!! tip "ポイント"
     キーの種類は `ImGuiKey_` の列挙 1 つで、キーボード・ゲームパッド・マウスのボタンまで全部を表します。押したかどうかは `IsKeyPressed`、持続は `IsKeyDown` で調べますが編集操作のショートカットは `Shortcut` を使うのが基本です。フォーカスのあるウィンドウや操作中の部品にキーを正しく振り分けてくれます。
 
-!!! info "このページを読む前に"
-    - [仕組みと最小のコード](basics.md)（`ImGuiIO` と入力をゲームと ImGui で分ける `WantCaptureKeyboard`）
-    - [バックエンドと例](backends.md)（キーの入力を ImGui に渡すのはバックエンドの仕事です）
-
 基準は **Dear ImGui 1.92 以降**です。読んだのは `imgui.h`（版の表記は `1.93.2 WIP`）の `ImGuiKey`・`ImGuiInputFlags_`・`ImGuiMouseButton_`・`ImGuiMouseCursor_`・`ImGuiMouseSource`・`ImGuiKeyData`・`ImGuiIO` の入力まわりと、`Inputs Utilities` の各関数のコメントです。ここのコードはコンパイルして確かめていません。
 
 ## ImGuiKey：すべての入力を表す列挙 {#imguikey}

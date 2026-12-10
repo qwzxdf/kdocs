@@ -15,10 +15,6 @@ tags:
     - DFAO は剛体のメッシュ向きで、動く物は行列の更新で済む。VXAO は動く物を毎フレーム再ボクセル化する。
     - 実際に品質を左右するのは、方式の名前より解像度・円錐の本数・フィルターである。
 
-!!! info "このページを読む前に"
-    - [Ray-Traced, Distance-Field and Voxel AO](index.md)（このセクション全体の地図と、読む順番）
-    - [RTAO](rtao.md)・[DFAO](dfao.md)・[VXAO](vxao.md)（各方式の仕組み）
-
 ## 読んだ資料 {#sources}
 
 数字と手順は次の資料を読んで書いています。

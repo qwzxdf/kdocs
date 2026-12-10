@@ -15,9 +15,6 @@ tags:
     - 外から要素を指すなら、ポインタではなく [ハンドル](../../engine/handle.md)（index + generation）で。
     - 実は「vector に入れて、消すときは swap して pop_back」でも十分速いことが多い。まずはそれで試す。
 
-!!! info "このページを読む前に"
-    [`std::vector`](../../stl/containers/vector.md)、[`std::array`](../../stl/containers/array.md)、[キャッシュ効率](../../basics/cache.md) が分かると読みやすいです。
-
 ## 基本
 
 ### 固定長の配列 + 使用中フラグ

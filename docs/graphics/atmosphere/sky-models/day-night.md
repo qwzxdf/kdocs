@@ -15,9 +15,6 @@ tags:
     - 日没後も空はしばらく明るい。市民薄明は日没から約 30 分（北緯 35 度の春分）である。
     - 大気の LUT のうち時刻で更新が要るのは、空の見た目のもの（Sky-View、Aerial Perspective、多重散乱）である。透過率の LUT は大気の係数を変えたときだけ更新する。
 
-!!! info "このページを読む前に"
-    - [Sky Models](index.md)（このセクション全体の地図と読む順番）
-
 <!-- fig:day-night:begin -->
 
 <svg class="fig illust motion" data-fig="day-night" viewBox="0 0 780 420" role="img"><rect x="0" y="0" width="780" height="420" rx="14" fill="#ffffff"/>

@@ -15,11 +15,6 @@ tags:
     - GPU の内部（占有率・メモリ待ち）は、ベンダーのツール（Nsight・RGP）。
     - オーバードローの可視化は、自作でも簡単に作れる。
 
-!!! info "このページを読む前に"
-    - [Optimization](index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-    - [Bottlenecks](bottlenecks.md)（CPU と GPU のどちらが遅いかの切り分け）
-
 ## 道具の一覧
 
 - **RenderDoc**（無料）: 1 フレームをドロー コール 1 つずつに分解。何をどの順番で描いたか。テクスチャ、バッファの中身

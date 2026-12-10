@@ -10,9 +10,6 @@ Lua を組み込んだゲームでは最初にやることが決まっていま�
 
 このページは公式ドキュメントの tutorial（getting started・existing code・quick 'n' dirty の前半）と、API の `state` の章に沿って、`sol::state` と `sol::state_view`、スクリプトの実行と読み込みの違い環境、バイトコードの転送を解説します。サンプルコードはコンパイルして確かめていません。
 
-!!! info "このページを読む前に"
-    - [sol2（Lua の組み込み）](index.md)（導入と最小の例）
-
 ## sol::state と sol::state_view {#state}
 
 `sol::state` は新しい `lua_State*` を作って所有します。スコープを抜けると Lua の世界ごと片付けます。ゲームの起動時に 1 つ作り終了まで持つのが普通です。

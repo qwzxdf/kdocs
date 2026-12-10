@@ -15,10 +15,6 @@ tags:
     - コストの桁は後処理が約 1 ms、TAA が 1080p で 0.2 ms 前後、MSAA 8x が 5 ms 前後（いずれも論文の測定で、GPU がそれぞれ違う）。
     - 組み合わせるなら「MSAA か SMAA で空間の縁、TAA で時間」が定番の形である。
 
-!!! info "このページを読む前に"
-    - [Anti-Aliasing](index.md)（このセクション全体の地図と読む順番）
-    - [MSAA](msaa.md)・[FXAA](fxaa.md)・[SMAA](smaa.md)・[TAA](taa.md)（各方式の仕組み）
-
 ## 読んだ資料 {#sources}
 
 このページの数字と手順は次の 2 本の論文を全文読んで書いています。

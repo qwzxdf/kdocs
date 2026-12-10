@@ -24,9 +24,6 @@ tags:
     - モードには `WITH_VERSION`<strong>（型のチェック）と </strong>`WITH_INTEGRITY`<strong>（チェックサム）を付けるのが基本。信用できないデータには </strong>`DEEP_CHECK`。
     - 普通のセーブデータなら、[cereal](cereal.md) や [zpp_bits](zpp-bits.md) の方が扱いやすい。
 
-!!! info "このページを読む前に"
-    [ポインタ](../../basics/pointer.md)、[キャッシュ効率](../../basics/cache.md)、[未定義動作](../../basics/ub.md) を先に読むと、cista が何をしているか、何が危ないかが分かります。比較のために [zpp_bits](zpp-bits.md) も読んでおくのがおすすめです。
-
 ## ゼロコピーとは
 
 普通のシリアライザと cista の読み込みを比べます。

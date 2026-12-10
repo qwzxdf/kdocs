@@ -12,10 +12,6 @@ FBX SDK でモデルを読むとまず「位置が合わない」「向きがお
 !!! tip "ポイント"
     ノードのローカルな変換は `LclTranslation`・`LclRotation`・`LclScaling` の 3 つのプロパティで、親から見た値です。ワールドの変換行列は `EvaluateGlobalTransform()` で得ます（直接設定する API はありません）。メッシュのような中身だけを動かす変換がジオメトリ変換で子には伝わりません。座標系は `FbxAxisSystem::ConvertScene`、単位は `FbxSystemUnit::ConvertScene` で変換しますがどちらもメッシュの頂点の値は変えません。
 
-!!! info "このページを読む前に"
-    - [FBX SDK の基本](quickstart.md)（マネージャーとシーン）
-    - [FBX SDK のオブジェクトの仕組み](object-model.md)（プロパティ）
-
 ## 変換のデータ
 
 ノードは位置・回転・拡大縮小を親ノードから見た値としてプロパティで持っています。名前の `Lcl` は「ローカル」の略です。

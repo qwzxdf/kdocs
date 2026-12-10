@@ -22,9 +22,6 @@ api:
     - `Map` の `pReadRange` に「読まない」を伝える（`{0, 0}`）と無駄な同期を避けられる。
     - GPU アドレスを取れるのは、バッファだけ。
 
-!!! info "このページを読む前に"
-    ヒープの種類（`DEFAULT`、`UPLOAD`、`READBACK`）は [Heaps and Resources](../heaps-resources.md)、書き込み用のバッファの使い方は [Upload Buffer](../upload-buffer.md) で説明しています。
-
 ## メソッド一覧
 
 | メソッド | 役割 |

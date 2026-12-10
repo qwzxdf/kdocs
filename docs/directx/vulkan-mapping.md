@@ -17,10 +17,6 @@ DX12 を読んだあとで Vulkan の資料を開くと知らない言葉ばか�
     - シェーダーは SPIR-V 形式。HLSL は DXC で SPIR-V に変換して使える
     - 座標の違い（Y の向き深度の範囲）に注意
 
-!!! info "このページを読む前に"
-    - [DirectX 12 Guide](dx12/guide.md)
-    - [Device and Factory](dx12/factory-device.md)
-
 ## オブジェクトの対応 {#objects}
 
 | DX12 | Vulkan | 一言 |

@@ -14,9 +14,6 @@ tags:
 !!! tip "ポイント"
     ターゲットは `pybind11::module`（拡張モジュール用）、`pybind11::embed`（埋め込み用）、`pybind11::headers`（ヘッダーだけ）の 3 つを覚えます。コマンドは `pybind11_add_module` が本体で中で `pybind11_extension`（拡張子の設定）と `pybind11_strip`（シンボルの削除）を呼びます。ビルドの時間を縮めたいなら `PRECOMPILE` を試します。
 
-!!! info "このページを読む前に"
-    - [ビルドとパッケージ](build.md)（`find_package(pybind11)` と `pybind11_add_module`）
-
 ## 読み込み方と変数
 
 pybind11 は `add_subdirectory(extern/pybind11)` かインストール済みのものを `find_package(pybind11 CONFIG)` で使います。どちらも機能は同じです。`find_package(pybind11 2.9 EXACT CONFIG REQUIRED)` のような版指定はリリース版以外では勧められていません。

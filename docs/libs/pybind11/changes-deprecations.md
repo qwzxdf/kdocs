@@ -14,10 +14,6 @@ tags:
 !!! tip "ポイント"
     v3.0 は ABI が変わったので、pybind11 を使う拡張モジュールは全部再ビルドします。CMake の既定は FindPython モードになりました。v2 の警告が出ていたものは、3.x のうちに消える可能性があります。`py::enum_` は `py::native_enum` へ `PYBIND11_OVERLOAD*` は `PYBIND11_OVERRIDE*` へ移します。
 
-!!! info "このページを読む前に"
-    - [ビルドとパッケージ](build.md)
-    - [クラスの束縛](classes.md)（`py::enum_` と `py::native_enum`）
-
 ## v3.0 で変わったこと
 
 v3.0（2025 年 7 月）は ABI を更新した最初の大きな版です。Unix ではほぼ何年かぶりの必須の更新で、v2.13 でビルドした拡張と ABI の互換がありません。pybind11 を使うモジュール同士で型を共有するならすべて v3.0 で再ビルドします。

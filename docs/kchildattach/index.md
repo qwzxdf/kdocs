@@ -10,9 +10,6 @@ C# のアプリが C++ の exe を `Process.Start` で起動します。Visual S
 
 K-ChildAttach は、この手作業をなくす Visual Studio 用の拡張です。デバッグ中のプロセスが子プロセスを起動したら、それを見つけて、自動でデバッガーをアタッチします。
 
-!!! info "このページを読む前に"
-    拡張機能の入れ方は [Visual Studio](../vs/index.md) にあります。C# から C++ の exe を呼ぶ構成は [C# 連携](../csharp/index.md) で扱っています。
-
 ## ダウンロード
 
 !!! warning "初版（0.1.0）です"

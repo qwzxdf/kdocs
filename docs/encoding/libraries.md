@@ -15,10 +15,6 @@ tags:
     - 迷ったら ライブラリのドキュメントで「UTF-8」「wide」「Unicode」を検索。
     - 文字の切り取り・数え方・並べ替えが必要なら utfcpp / ICU。検証だけなら simdutf。
 
-!!! info "このページを読む前に"
-    - [encoding/index.md](index.md)（このセクション全体の地図と、読む順番）
-    - [文字コードの基礎](unicode-basics.md)（文字コードの基礎）
-
 ## ライブラリごとの要求
 
 ライブラリが受け取る文字列は大きく 3 つの流派に分かれます。<strong>UTF-8 の `char*`</strong>（ほとんどのクロスプラットフォームなライブラリ）、<strong>UTF-16 の `wchar_t*`</strong>（Windows 由来の API）、そして<strong>ANSI</strong>（実行環境のコード ページ。古い C の関数）です。自分のゲームの文字列を UTF-8 に統一していれば、1 つ目はそのまま渡せ 2 つ目は境界で変換し、3 つ目は使わないように避けます。

@@ -14,10 +14,6 @@ tags:
     - 3D テクスチャ（例：160×90×64）で持つ。
     - 近くが細かいので、少ないセルで見た目を保てる。
 
-!!! info "このページを読む前に"
-    - [Volumetric Fog](index.md)（このセクション全体の地図と、読む順番）
-    - [MVP 変換（モデル・ビュー・プロジェクション）](../../../3d/transforms-mvp.md)（座標変換（ワールド・ビュー・射影）の流れ）
-
 <!-- fig:froxel-slices:begin -->
 
 <svg class="fig illust motion" data-fig="froxel-slices" viewBox="0 0 780 440" role="img"><rect x="0" y="0" width="780" height="440" rx="14" fill="#ffffff"/>

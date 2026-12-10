@@ -14,10 +14,6 @@ FBX SDK のアニメーションは「スタック」「レイヤー」「カー
 !!! tip "ポイント"
     シーンは複数の `FbxAnimStack`（クリップ）を持ちスタックは 1 つ以上の `FbxAnimLayer` を持ちます。レイヤーの中の `FbxAnimCurveNode` がプロパティと `FbxAnimCurve`（カーブ）をつなぎカーブはキー（`FbxAnimCurveKey`）の並びです。ある時刻の姿勢は `EvaluateLocalTransform(time)` や `EvaluateGlobalTransform(time)` で得ます。ゲームではツールで一定のレートに焼き込むのが定番です。
 
-!!! info "このページを読む前に"
-    - [FBX SDK のノードと変換](transforms.md)（ノードの変換と評価）
-    - [FBX SDK のオブジェクトの仕組み](object-model.md)（プロパティと接続）
-
 ## 5 つのクラス
 
 `FbxAnimStack` はアニメーション データの最上位の入れ物で、1 つ以上のレイヤーを持ちます。歩き走りのようなクリップがスタック 1 つ分です。アニメーションがないシーンにはスタックは要りません。

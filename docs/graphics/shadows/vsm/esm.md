@@ -17,9 +17,6 @@ VSM は分散を使うので遮蔽物が重なる所に光漏れが出ます。�
     - ぼかすと影の領域がぼかしの半径ぶん縮みます。1 次元の実測で半径 8 テクセルなら影の端が 8 テクセル内側へ動きました。
     - 浮動小数点の 32 ビットが無難です。ぼかしはログ空間で行うとあふれません。
 
-!!! info "このページを読む前に"
-    - [VSM, ESM and MSM](index.md)（このセクション全体の地図と、読む順番）
-
 <!-- fig:esm-exp:begin -->
 
 <svg class="fig illust motion" data-fig="esm-exp" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

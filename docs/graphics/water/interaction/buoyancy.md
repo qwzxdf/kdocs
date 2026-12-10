@@ -17,9 +17,6 @@ tags:
     - 小さな揺れの周期は `2π sqrt(m / (ρ g A))` で、測った値と一致しました。
     - 物が水を押す反作用は高さマップに波紋として書き込みます。
 
-!!! info "このページを読む前に"
-    - [Water Interaction](index.md)（このセクション全体の地図と、読む順番）
-
 <!-- fig:buoyancy-draft:begin -->
 
 <svg class="fig illust motion" data-fig="buoyancy-draft" viewBox="0 0 780 420" role="img"><rect x="0" y="0" width="780" height="420" rx="14" fill="#ffffff"/>

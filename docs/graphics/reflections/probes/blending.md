@@ -15,10 +15,6 @@ tags:
     - 128×128 のプローブ 1 つは、RGBA16F でミップ込み 1,024 KiB。64 個で 64 MiB。BC6H なら 1 つ 128 KiB、64 個で 8 MiB。
     - 動的に撮り直すときは 1 フレームに 1 面。プローブごとにずらすと全プローブが同じ面を同時に撮らない。
 
-!!! info "このページを読む前に"
-    - [Reflection Probes](index.md)（このセクション全体の地図と読む順番）
-    - [Parallax Correction](parallax.md)（プローブごとの視差補正）
-
 ## 読んだ資料とこのページの範囲 {#sources}
 
 このページは特定の論文を読んで書いたものではありません。Lagarde と de Rousiers の "Moving Frostbite to Physically Based Rendering 3.0"（2014）は、太陽と露出の節だけを別のページ用に読みました。プローブの節は読んでいません。Lagarde と Zanuttini の "Local Image-Based Lighting With Parallax-Corrected Cubemap"（2012）も読んでいません。重みの式と混ぜ方はこのページが書いたもので、特定のエンジンの実装ではありません。数字は 1 次元の例とメモリの計算です。

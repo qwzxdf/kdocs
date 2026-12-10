@@ -10,9 +10,6 @@ tags:
 
 このページは公式ドキュメントの tutorial の functions と、「functions」の章、API の `function`・`protected_function`・`overload`・`resolve`・`c_call`・`variadic_args`・`variadic_results`・`as_args`・`as_returns`・`this_state`・`policies`・`protect`・`tie` を日本語で解説します。サンプルコードはコンパイルして確かめていません。
 
-!!! info "このページを読む前に"
-    - [変数とテーブル](tables.md)（`lua["名前"]` とプロキシ）
-
 ## C++ の関数を Lua に渡す {#bind}
 
 自由関数を Lua に結び付ける書き方は 3 つありどれも同じ結果になります。

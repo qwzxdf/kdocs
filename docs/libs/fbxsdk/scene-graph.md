@@ -14,10 +14,6 @@ FBX SDK のシーンはノードの木です。メッシュもカメラもライ
 !!! tip "ポイント"
     `FbxScene` は 1 ファイルに 1 つでルートの `FbxNode` と全体の設定（`FbxGlobalSettings`）を持ちます。ノードは位置・回転・拡大縮小を持ちメッシュなどの中身は `FbxNodeAttribute` を継承したクラスで、`SetNodeAttribute()` で付けます。1 つのノードは複数の属性を持てます（LOD に使えます）。1 つの属性を複数のノードで共有するとメモリを節約できます。ルートのノードは書き出しでは保存されません。
 
-!!! info "このページを読む前に"
-    - [FBX SDK の基本](quickstart.md)
-    - [FBX SDK のオブジェクトの仕組み](object-model.md)（接続とプロパティ）
-
 ## シーン
 
 `FbxScene` はシーン グラフを表します。`FbxManager` を渡して作るとルートの `FbxNode` と既定値の `FbxGlobalSettings` が一緒にできます。

@@ -21,9 +21,6 @@ D3D12 ではそのコンパイラーに <strong>DXC</strong>（DirectX Shader Co
     - GPU が対応しているシェーダー モデルは、`CheckFeatureSupport` で確認する。
     - コンパイル結果は `D3D12_SHADER_BYTECODE` に入れて PSO に渡す（[PSO](pso.md)）。
 
-!!! info "このページを読む前に"
-    HLSL の基本（`cbuffer`、`Texture2D`、`SamplerState`）が分かると読みやすくなります。コンパイル結果は[ID3DBlob](api/id3dblob.md) に入って返ってきます。シェーダーを渡す先は [PSO](pso.md)、リソースの宣言と結びつくのは [Root Signature](root-signature.md) です。
-
 ## シェーダー モデル
 
 シェーダー モデル（SM）は HLSL の機能のバージョンです。SM 5.0 と 5.1 は `fxc` で、SM 6.0 以降は `dxc` でコンパイルします。

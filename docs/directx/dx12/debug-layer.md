@@ -22,9 +22,6 @@ D3D12 はアプリが自分で管理することが多く、間違える場所�
     - GPU のハング（`DEVICE_REMOVED`）の原因は、DRED（Device Removed Extended Data）で調べる。
     - 製品（Release）では外す。
 
-!!! info "このページを読む前に"
-    デバイスを作る順番は [Device and Factory](factory-device.md) で説明しています。メッセージによく出てくる「状態」と「バリア」は [Resource Barrier](resource-barrier.md) が基本です。`EnableDebugLayer` と `D3D12GetDebugInterface` の引数は [Device and Factory](factory-device.md#enabledebuglayer) にあります。
-
 ## 有効にする
 
 ```cpp

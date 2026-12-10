@@ -16,9 +16,6 @@ fastgltf は「頼んだことしかしない」ライブラリです。外部�
     - 必須の拡張は `Parser` に教える。教えないと `MissingExtensions` で読めない。
     - 不要なカテゴリは `Category` で読み飛ばせる。
 
-!!! info "このページを読む前に"
-    - [特徴と最小の読み込み](quickstart.md)（`Parser` と `loadGltf` の基本）
-
 ## Options {#options}
 
 `Options` は `std::uint64_t` のビットフラグで、`|` で組み合わせて `loadGltf` の第 3 引数に渡します。何も渡さなければ `Options::None` で JSON を解析するだけです。

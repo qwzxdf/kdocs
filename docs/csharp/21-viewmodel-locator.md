@@ -10,10 +10,6 @@ tags:
 
 この章では画面（View）とビューモデルが結びつくまでの流れを順に追いかけます。
 
-!!! info "このページを読む前に"
-    - [第 20 章 登録とライフタイム](20-registration-lifetime.md)（コンテナーに作らせるという言い方を使う）
-    - [第 19 章 Prism の起動で何が起きるか](19-prism-startup.md)（`ConfigureViewModelLocator` が最初に呼ばれる）
-
 !!! abstract "この章での Editor"
     この章では Editor に残るファイルは足しません。第 12 章で `AutoWireViewModel="True"` を付けた `MainWindow` で何が起きているかをコンストラクターに出力を足して確かめます（確かめたら消します）。
 

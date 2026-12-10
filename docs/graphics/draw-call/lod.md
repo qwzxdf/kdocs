@@ -17,11 +17,6 @@ tags:
     - 三角形が 1 ピクセルより小さくなると、クアッド単位の無駄が大きい。LOD はここにも効く。
     - LOD はメモリを増やす（複数のメッシュを持つ）。
 
-!!! info "このページを読む前に"
-    - [Draw Call](index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-    - [Bottlenecks](../optimization/bottlenecks.md)（CPU と GPU のどちらが遅いかの切り分け）
-
 ## なぜ LOD が必要か
 
 - **遠くのキャラが 3 万三角形**: 画面では 20 ピクセル程度。三角形が 1 ピクセル以下になる

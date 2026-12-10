@@ -14,10 +14,6 @@ tags:
     - 時間とともにゆっくり戻る。
     - 範囲はカメラの周りに限る。
 
-!!! info "このページを読む前に"
-    - [Vegetation](index.md)（このセクション全体の地図と読む順番）
-    - [GPU Pipeline Overview](../../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-
 ## 踏まれる草
 <strong>キャラクターが歩くと草が倒れる</strong>表現です。キャラクターの位置をシェーダーに渡し、近い草を押しのけます。
 

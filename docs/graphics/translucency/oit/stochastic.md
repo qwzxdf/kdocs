@@ -14,10 +14,6 @@ tags:
     - TAA や複数サンプルで、平均してなめらかに。
     - ノイズが出る。
 
-!!! info "このページを読む前に"
-    - [Order-Independent Transparency (OIT)](index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-
 ## 確率的透明
 <strong>アルファを「そのフラグメントが残る確率」</strong>と考え画素ごとのランダムな値と比べて、残すか捨てるかを決めます（[アルファ テストのハッシュド アルファ](../alpha-test/index.md)と同じ発想）。不透明として深度に書けるので、ソート不要で TAA（時間平均）で滑らかな半透明に収束します。
 

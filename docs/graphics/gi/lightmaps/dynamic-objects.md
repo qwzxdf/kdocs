@@ -15,10 +15,6 @@ tags:
     - プローブの間隔は粗くてよい（Valve は 4 × 4 × 8 フィート）。ただし、最寄りの 1 点を使うと光が飛ぶので、補間するか時間で平均する。
     - 静的な背景と動く物の明るさが合うようにライトマップと同じベイクの結果からプローブを作る。
 
-!!! info "このページを読む前に"
-    - [Lightmaps](index.md)（このセクション全体の地図と読む順番）
-    - [Probe GI](../probes/index.md)（ライト プローブの考え方）
-
 ## 読んだ資料 {#sources}
 
 - Jason Mitchell, Gary McTaggart, Chris Green, "Shading in Valve's Source Engine", SIGGRAPH 2006 Advanced Real-Time Rendering in 3D Graphics and Games Course, 第 8 章。8.1〜8.5 の冒頭（モデルの照明まで）を読みました。8.5 の HDR とカラー補正、その後の節は読んでいません。

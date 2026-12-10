@@ -17,11 +17,6 @@ tags:
     - 見た目への影響が小さい効果は、やめる。
     - 効果の順序にも意味がある（HDR のうちに行うものトーンマップ後に行うもの）。
 
-!!! info "このページを読む前に"
-    - [Optimization](../optimization/index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-    - [Bottlenecks](../optimization/bottlenecks.md)（CPU と GPU のどちらが遅いかの切り分け）
-
 ## 何が重いのか
 
 - **画面サイズの読み書き**: 1 パスごとに入力を読んで出力を書く

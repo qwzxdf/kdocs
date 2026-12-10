@@ -21,9 +21,6 @@ D3D11 ではこの表をドライバーが裏で管理してくれました。D3
     - コマンド リストに同時に設定できるシェーダー可視ヒープは、CBV_SRV_UAV と SAMPLER の 1 つずつ。
     - ヒープの大きさは作るときに決める。足りなくなったら作り直すので、最初に大きめに取る。
 
-!!! info "このページを読む前に"
-    ディスクリプタが何を書いたものかは [Descriptor](descriptor.md) で説明しています。このページはそれを並べる「ヒープ」の話です。ヒープを作る `CreateDescriptorHeap` は [ID3D12Device](api/id3d12device.md#createdescriptorheap)、先頭のハンドルを取るメソッドは [ID3D12DescriptorHeap](api/id3d12descriptorheap.md) にあります。
-
 ## 4 種類のヒープ
 
 ヒープは入れるディスクリプタの種類ごとに別々です。種類を混ぜることはできません。

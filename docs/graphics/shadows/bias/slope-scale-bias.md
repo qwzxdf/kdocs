@@ -17,10 +17,6 @@ tags:
     - シェーダー側でも `tan(acos(N·L))` から求められます。`N·L` が 0 に近いと発散するので、上限を設けます。
     - 傾きが極端な面では上限があっても、ピーター パンニングが出ます。
 
-!!! info "このページを読む前に"
-    - [Shadow Bias](index.md)（このセクション全体の地図と読む順番）
-    - [GPU Pipeline Overview](../../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-
 <!-- fig:slope-bias:begin -->
 
 <svg class="fig illust motion" data-fig="slope-bias" viewBox="0 0 780 420" role="img"><rect x="0" y="0" width="780" height="420" rx="14" fill="#ffffff"/>

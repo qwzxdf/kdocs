@@ -14,10 +14,6 @@ ImGui の標準の部品にはゲームのデバッグ画面で欲しいもの�
 !!! tip "ポイント"
     描く先は 3 つあります。ウィンドウの中なら `GetWindowDrawList()`、全ウィンドウの背面なら `GetBackgroundDrawList()`、最前面なら `GetForegroundDrawList()` です。描いただけでは場所は確保されないので、レイアウトの中に置くときは `Dummy` か `InvisibleButton` で大きさを教えます。1.93 で線の位置の決め方が変わったので、古い記事のコードは見た目がずれることがあります。
 
-!!! info "このページを読む前に"
-    - [仕組みと最小のコード](basics.md)（1 フレームの流れ。`Render()` が描画データを作ります）
-    - [レイアウトとウィンドウ](layout.md)（`GetCursorScreenPos` と `Dummy`）
-
 基準は **Dear ImGui 1.93 以降**です。読んだのは `imgui.h`（版の表記は `1.93.2 WIP`）の `ImDrawList`・`ImDrawFlags_`・`ImDrawCmd`・`ImDrawVert`・`ImDrawData`・`ImDrawListSplitter` の宣言とコメント、`imgui_draw.cpp` の `AddText` と `PushClipRect` と `AddCallback`、公式 Wiki の「ImDrawList Vector Rendering Reference」と「Pixel Perfect Anti-aliased Rendering」です。Wiki の説明は 1.93.0 向けと書かれています。ここのコードはコンパイルして確かめていません。短い図形の見た目（ピクセル単位の違い）は、実際に動かしていないので公式の説明に従って書いています。Wiki にある別ページ「How Anti-aliased Polyline Rendering is Implemented」は読んでいません。
 
 ## 3 つの描画リストと座標 {#lists}

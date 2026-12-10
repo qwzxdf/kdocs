@@ -18,9 +18,6 @@ tags:
     - コンポーネント同士は `GetComponent<T>()` で探して連携する。
     - オブジェクトが何万個にもなるならデータの並びを最適化した [ECS](../design/patterns/ecs.md) を検討する。
 
-!!! info "このページを読む前に"
-    [継承と仮想関数](../basics/virtual.md)、[テンプレート](../basics/template.md)、[`std::unique_ptr`](../stl/utilities/unique_ptr.md) を使います。
-
 ## 基本
 
 ### 継承だけで作ると困ること

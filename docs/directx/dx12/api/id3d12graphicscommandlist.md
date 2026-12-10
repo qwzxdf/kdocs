@@ -28,9 +28,6 @@ D3D12 では `Draw` を呼んだ瞬間に GPU が絵を描くわけではあり�
     - 記録中のエラーは `Close` の戻り値に出る。`Close` の戻り値を無視しない。
     - 1 つのリストを複数のスレッドから同時に記録してはいけない。
 
-!!! info "このページを読む前に"
-    コマンド リストの作り方は [Command List](../command-list.md)、記録したものを渡す窓口は [Command Queue](../command-queue.md)、アロケーターは [Command Allocator](../command-allocator.md) で説明しています。ルート シグネチャとディスクリプタは [Root Signature](../root-signature.md) と [Descriptor Heap](../descriptor-heap.md) を先に読むと、後半が分かりやすくなります。
-
 ## メソッド一覧
 
 | メソッド | 役割 |

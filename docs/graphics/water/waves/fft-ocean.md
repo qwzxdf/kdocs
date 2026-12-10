@@ -15,10 +15,6 @@ tags:
     - 複数のスケールを重ねて、繰り返しを隠す。
     - 重いので近景だけ FFT、遠景はサイン波など使い分ける。
 
-!!! info "このページを読む前に"
-    - [Water Waves](index.md)（このセクション全体の地図と読む順番）
-    - [GPU Pipeline Overview](../../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-
 <!-- fig:fft-spectrum:begin -->
 
 <svg class="fig illust motion" data-fig="fft-spectrum" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

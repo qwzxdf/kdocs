@@ -14,9 +14,6 @@ tags:
     - 階層ごとに結果をマージして、全体の光を求める。
     - ノイズが少なく安定している。
 
-!!! info "このページを読む前に"
-    - [Ray-Traced GI](index.md)（このセクション全体の地図と読む順番）
-
 ## Radiance Cascades
 <strong>Radiance Cascades</strong>（Alexander Sannikov、2023〜）は ノイズのない、全画素の放射照度を階層的な構造で効率よく計算する方式です。
 

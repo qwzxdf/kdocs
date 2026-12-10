@@ -28,9 +28,6 @@ api:
     - `ResizeBuffers` の前にバック バッファへの参照を全部手放す。
     - 戻り値が `DXGI_ERROR_DEVICE_REMOVED` ならデバイスが失われている。
 
-!!! info "このページを読む前に"
-    スワップ チェーンの作り方とバック バッファの RTV は [Swap Chain (D3D12)](../swap-chain.md) にあります。バリアで `PRESENT` と `RENDER_TARGET` を切り替える話は [Resource Barrier](../resource-barrier.md) です。
-
 ## メソッド一覧
 
 | メソッド | 役割 | 持っているインターフェース |

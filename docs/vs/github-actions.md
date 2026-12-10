@@ -16,11 +16,6 @@ GitHub Actions は push や PR のたびに <strong>まっさらな Windows の�
     - 失敗したら PR に赤いバツが付く。ブランチ保護と組み合わせると、壊れたものを `main` に入れられなくなる
     - ライブラリは vcpkg で入れる。キャッシュを使うと 2 回目以降が速い
 
-!!! info "このページを読む前に"
-    - [GitHub を使う](../git/github.md)（push、プルリクエスト）
-    - [外部ライブラリの入れ方](libraries.md)（vcpkg）
-    - [チーム開発の進め方](../git/team.md)
-
 ## 最小のワークフロー {#minimal}
 
 次の内容を `.github/workflows/build.yml` として置き push します。

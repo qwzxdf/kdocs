@@ -15,10 +15,6 @@ tags:
     - 論文のテーブルは 32 × 128 × 32 × 8 で、RGBA16F なら 8 MiB。5 次までの散乱を GPU で約 5 秒で計算した。
     - 大気の組成（エアロゾル）は高度だけの関数で、場所では変わらない。動的な天候には向かない。
 
-!!! info "このページを読む前に"
-    - [Atmospheric Scattering](index.md)（このセクション全体の地図と、読む順番）
-    - [Transmittance](transmittance.md)・[Single Scattering](single-scattering.md)（透過率と単散乱の式）
-
 ## 読んだ資料 {#sources}
 
 - Eric Bruneton, Fabrice Neyret, "Precomputed Atmospheric Scattering", Computer Graphics Forum 27(4)（Eurographics Symposium on Rendering 2008）, pp. 1079–1086。HAL の著者版を本文・参考文献・図の説明まで全部読みました。図そのもの（グラフと写真）は見ていません。

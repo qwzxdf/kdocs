@@ -24,9 +24,6 @@ api:
     - `ppErrorBlob` が要らなければ `nullptr` でよいが、開発中は受け取るほうが早く直せる。
     - バージョン 1.1 の構造体（`D3D12_ROOT_SIGNATURE_DESC1`）は、この関数では扱えない。
 
-!!! info "このページを読む前に"
-    渡す構造体は [Root Signature Structs](root-signature-structs.md#d3d12_root_signature_desc)、結果の入れ物は [ID3DBlob](id3dblob.md)、変換後の使い道は [ID3D12RootSignature](id3d12rootsignature.md) で説明しています。
-
 ## D3D12SerializeRootSignature {#d3d12serializerootsignature}
 
 ```cpp

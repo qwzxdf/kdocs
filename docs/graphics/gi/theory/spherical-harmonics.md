@@ -15,9 +15,6 @@ tags:
     - 係数どうしの足し算・補間がそのままできる（便利）。
     - 鋭い光（鏡面）は SH では表せない。
 
-!!! info "このページを読む前に"
-    - [GI Theory](index.md)（このセクション全体の地図と読む順番）
-
 <!-- fig:sh-bands:begin -->
 
 <svg class="fig illust motion" data-fig="sh-bands" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

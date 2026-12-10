@@ -24,9 +24,6 @@ api:
     - GPU ハンドルを取れるのは、`SHADER_VISIBLE` のヒープだけ。
     - 先頭から数えて n 番目のハンドルは、先頭に `n × 増分` を足して求める。
 
-!!! info "このページを読む前に"
-    ヒープの作り方と種類は [ID3D12Device::CreateDescriptorHeap](id3d12device.md#createdescriptorheap)、ディスクリプタの考え方は [Descriptor Heap](../descriptor-heap.md) と [Descriptor](../descriptor.md) で説明しています。
-
 ## メソッド一覧
 
 | メソッド | 役割 |

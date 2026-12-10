@@ -8,11 +8,6 @@ tags:
 
 この教材ではビューモデルの書き方に CommunityToolkit.Mvvm（`ObservableObject`、`[ObservableProperty]`、`[RelayCommand]`）を使いアプリの構造には Prism を使っています（第 14 章）。ただ、WPF の解説記事を探すと Prism の `BindableBase`、ReactiveProperty、Livet など別のライブラリを使った記事のほうがたくさん見つかります。「自分はどれを使えばいいのか」「他の記事のコードを CommunityToolkit.Mvvm に読み替えるにはどうするのか」がすぐ分かるように、この章で並べて比べます。
 
-!!! info "このページを読む前に"
-    - [第 25 章 Prism を掘り下げる](25-prism-deep.md)（前の章。ここまでの内容が前提になる）
-    - [C# 連携](index.md)（このセクション全体の地図と読む順番）
-
-
 !!! abstract "この章での Editor"
     この章では Editor にファイルを足しません。Editor の `SceneObjectViewModel`（名前と位置 X、リセット ボタン）を題材にして、3 つのライブラリでの書き方を比べます。
 

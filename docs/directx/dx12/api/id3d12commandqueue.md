@@ -24,9 +24,6 @@ api:
     - 同じキューに渡したものは、渡した順に実行される。別のキューどうしは並列に動ける。
     - `Signal` は「ここまで終わったら、この数字を書く」という GPU への予約。
 
-!!! info "このページを読む前に"
-    キューの作り方と種類は [Command Queue](../command-queue.md)、記録は [ID3D12GraphicsCommandList](id3d12graphicscommandlist.md)、フェンスの使い方は [Fence](../fence.md) で説明しています。
-
 ## メソッド一覧
 
 | メソッド | 役割 |

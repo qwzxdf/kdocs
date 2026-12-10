@@ -15,10 +15,6 @@ tinygltf は読むだけでなく、`Model` から glTF のファイルを書く
     - GLB は 1 つのファイルに埋め込む形だけが書ける。外部の `.bin` を持つ GLB は書けない。
     - スパース アクセサーの書き出しは v2.6.0 から。Draco 圧縮の書き出しと 16 ビット PNG の書き出しは未対応。
 
-!!! info "このページを読む前に"
-    - [tinygltf（glTF の読み込み）](index.md)（このセクション全体の地図）
-    - [glTF の構造](structure.md)（組み立てる `Model` の構造）
-
 ## 書き出しの関数 {#functions}
 
 ```cpp

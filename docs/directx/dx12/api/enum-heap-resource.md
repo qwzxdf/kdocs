@@ -29,9 +29,6 @@ api:
     - レンダー ターゲット、深度、UAV は使う前にリソース フラグで許可しておく。許可がないとビューを作る時点で失敗する。
     - `CUSTOM` ヒープは `CPU_PAGE_PROPERTY` と `MEMORY_POOL` を自分で組み合わせる上級者向け。
 
-!!! info "このページを読む前に"
-    リソースとヒープの関係は [Heaps and Resources](../heaps-resources.md)、作るメソッドは [ID3D12Device](id3d12device.md#createcommittedresource) を先に読んでください。
-
 ## D3D12_HEAP_TYPE {#d3d12_heap_type}
 
 ```cpp

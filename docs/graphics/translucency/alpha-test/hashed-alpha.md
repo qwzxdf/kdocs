@@ -17,9 +17,6 @@ tags:
     - ハッシュは一様であるだけでなく、近くの画素で偏りが出にくいものが望ましいです。IGN は 4×4 のまとまりのばらつきが、ランダムの半分以下でした。
     - 影のパスでも同じハッシュを使うと影も確率的に薄くなります。
 
-!!! info "このページを読む前に"
-    - [Alpha Testing](index.md)（このセクション全体の地図と読む順番）
-
 <!-- fig:hashed-alpha-sweep:begin -->
 
 <svg class="fig illust motion" data-fig="hashed-alpha-sweep" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

@@ -21,9 +21,6 @@ tags:
     - `Dispatch(x, y, z)` のグループ数は切り上げて求める。シェーダー側で範囲を確認する。
     - 連続する `Dispatch` で、前の書き込みを次が読むなら UAV バリアを入れる。
 
-!!! info "このページを読む前に"
-    計算の結果を置く UAV は [Descriptor](descriptor.md)、ルート シグネチャは [Root Signature](root-signature.md)、PSO は [PSO](pso.md)、UAV バリアは [Resource Barrier](resource-barrier.md) で説明しています。`Dispatch` の引数は [ID3D12GraphicsCommandList](api/id3d12graphicscommandlist.md#dispatch) にあります。
-
 ## HLSL
 
 画像をグレースケールにする最小のコンピュート シェーダーです。1 つのスレッドが 1 ピクセルを担当します。

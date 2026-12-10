@@ -11,11 +11,6 @@ tags:
 
 この章でも、まず動かすことを優先します。合言葉による守りや、エンジンが固まったときの見つけ方は、動くものができたあとの第 61 章で足します。
 
-!!! info "このページを読む前に"
-    - [第 59 章 TCP 編 1：最小のエンジンとエディタを繋ぐ](59-tcp-base.md)（前の章。`EngineClient`、`TcpTransport`、サーバー）
-    - [第 54 章 IEngineService を差し替える](54-remote-engine-service.md)（任意。差し替えの考え方）
-    - [C# 連携](index.md)（このセクション全体の地図と読む順番）
-
 !!! abstract "この章で足す・直すもの"
     - `Editor/Engine/EngineProcess.cs`（新規）：エンジンの exe を起動して、ポート番号を受け取る
     - `Editor/Engine/RemoteEngineService.cs`（新規）：`IEngineService` を、`EngineClient` 越しに実装する

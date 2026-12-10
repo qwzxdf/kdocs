@@ -24,9 +24,6 @@ api:
     - フレームごとにアロケーターを 1 つずつ用意する。
     - `Reset` してもメモリは解放されない。使った分が増えたまま再利用される。
 
-!!! info "このページを読む前に"
-    アロケーターを作る `CreateCommandAllocator` は [ID3D12Device](id3d12device.md#createcommandallocator)、リストとの関係は [Command Allocator](../command-allocator.md) と [ID3D12GraphicsCommandList](id3d12graphicscommandlist.md) で説明しています。待つための仕組みは [ID3D12Fence](id3d12fence.md) です。
-
 ## Reset {#reset}
 
 ```cpp

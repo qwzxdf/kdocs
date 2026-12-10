@@ -10,8 +10,6 @@ C++ のコードから Python のモジュールを `import` して関数を呼�
 
 このページは公式ドキュメントの「Python C++ interface」の Python types と Utilities を日本語で解説します（NumPy は[NumPy と Eigen](numpy-eigen.md)）。サンプルコードはコンパイルして確かめていません。
 
-!!! info "このページを読む前に"
-    - [型変換](type-conversion.md)
 - [GIL・スレッド・その他](gil-misc.md)
     - [例外](exceptions.md)（`error_already_set`）
 

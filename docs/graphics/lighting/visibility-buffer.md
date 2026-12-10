@@ -17,11 +17,6 @@ tags:
     - 代償：後のパスが複雑（頂点を自分で読み直す）。テクスチャのミップ選択（微分）を自分で計算。バインドレスがほぼ必須。
     - Nanite・Meshlet ベースのレンダラと相性が良い（[Mesh Shader](../draw-call/mesh-shaders.md)）。
 
-!!! info "このページを読む前に"
-    - [Lighting](index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-    - [Bottlenecks](../optimization/bottlenecks.md)（CPU と GPU のどちらが遅いかの切り分け）
-
 ## G-Buffer の何が重いのか
 
 - **書き込み**: 1080p・4 枚で約 33 MB / フレーム（60 FPS で約 2 GB/s）

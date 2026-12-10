@@ -27,9 +27,6 @@ D3D12 では GPU に置く物はほとんどすべて、`ID3D12Device` のメソ
     - 取り出すインターフェースは `IID_PPV_ARGS` で渡す。
     - 新しい機能は `ID3D12Device1` 以降にある（[Device and Factory](../factory-device.md#queryinterface-as)）。
 
-!!! info "このページを読む前に"
-    デバイスを作る流れと `IID_PPV_ARGS` は [Device and Factory](../factory-device.md)、記録と実行の関係は [DirectX 12 Guide](../index.md) で説明しています。GPU に置く物の種類は [Heaps and Resources](../heaps-resources.md) と [Descriptor Heap](../descriptor-heap.md) が詳しいです。
-
 ## メソッド一覧
 
 | メソッド | 作る物・役割 | 詳しいページ |

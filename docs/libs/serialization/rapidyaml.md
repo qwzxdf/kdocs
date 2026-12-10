@@ -24,9 +24,6 @@ tags:
     - 無いかもしれないキーは `has_child` で確認してから読む。 無いキーを読むとエラー。
     - デフォルトのエラー処理はプログラムを止める（abort）。例外にしたいなら設定を変える。
 
-!!! info "このページを読む前に"
-    [シリアライズの概要](../../engine/serialization/index.md) と [nlohmann/json](nlohmann-json.md) を先に読むと、「木の形のデータをキーで取り出す」という考え方がつかみやすいです。[string_view](../../stl/utilities/string_view.md) を知っていると `csubstr` が分かりやすくなります。
-
 ## YAML とは
 
 YAML（ヤムル）は、**字下げで構造を表す**テキスト形式です。同じデータを JSON と YAML で書き比べてみます。

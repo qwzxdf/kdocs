@@ -16,11 +16,6 @@ GPU は 1 つの処理の間もすべての部品が忙しいわけではあり�
     - DX12・Vulkanの機能。DX11 にはない。
     - 同期（フェンス）の設計が必要。効果は GPU と内容で変わるので測る。
 
-!!! info "このページを読む前に"
-    - [Optimization](index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-    - [Bottlenecks](bottlenecks.md)（CPU と GPU のどちらが遅いかの切り分け）
-
 ## 何が改善するのか
 
 GPU の処理は段階ごとに使う部品が違います。1 つの処理だけでは特定の部品が空いてしまいます。

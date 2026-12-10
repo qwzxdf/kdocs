@@ -20,10 +20,6 @@ C++ のゲームを作るときはほとんどの時間を Visual Studio の中�
 !!! note "このサイトの基本の道具は、SourceTree です"
     このサイトの他のページは、SourceTree の画面で説明しています。このページは、Visual Studioで同じことをしたい人のための、別の道具の説明です。用語は同じなので、他のページも読み替えられます。
 
-!!! info "このページを読む前に"
-    - [Visual Studio の準備](../vs/setup.md)（Git は、インストール時に選ぶ項目の 1 つ）
-    - [Git の考え方](concepts.md)、[記録する（status・add・commit）](commit.md)
-
 メニュー名や配置は Visual Studio のバージョンで少し変わります。このページは Visual Studio 2026 の日本語版を基準にしています。名前が違うときは同じ意味の項目を探してください。
 
 ## リポジトリを作る・開く {#create}

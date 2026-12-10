@@ -15,10 +15,6 @@ tags:
     - 1/4 レイ/画素の反射を近傍のヒットを BRDF で重み付けして全解像度に配ると、16 レイ/画素に近い分散の低下が得られる。
     - ぼかしを強くするほどノイズは減るが、段差が鈍る。分散で導く重みはその取引を画素ごとに調整する。
 
-!!! info "このページを読む前に"
-    - [Ray-Traced Reflections](index.md)（このセクション全体の地図と、読む順番）
-    - [Ray Generation](ray-generation.md)（反射レイの作り方）
-
 ## 読んだ資料 {#sources}
 
 - Schied ほか, "Spatiotemporal Variance-Guided Filtering: Real-Time Reconstruction for Path-Traced Global Illumination", HPG 2017。本文の 11 ページと結論までを全部読みました。図と補足のビデオは見ていません。

@@ -23,9 +23,6 @@ D3D12 の構造体はフィールドが多くて、ほとんどの値は決ま�
     - 関数は構造体を返すだけ。副作用も隠れた設定もない。
     - 名前は `Make...`。`Make` で始まる関数は構造体を作って返す。
 
-!!! info "このページを読む前に"
-    構造体のフィールドの意味は使うページ（[ID3D12Device](api/id3d12device.md)、[ID3D12GraphicsCommandList](api/id3d12graphicscommandlist.md)、[Heaps and Resources](heaps-resources.md)、[PSO](pso.md)）で説明しています。このページはそれらを短く書くための道具です。
-
 ## 関数一覧
 
 | 関数 | 作る物 | 使う場面 |

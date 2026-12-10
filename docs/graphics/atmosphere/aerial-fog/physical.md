@@ -14,10 +14,6 @@ tags:
     - 時刻・天候が変わっても、自動で追従。
     - Hillaire 2020 の空気遠近法 LUT。
 
-!!! info "このページを読む前に"
-    - [Aerial Perspective and Fog](index.md)（このセクション全体の地図と、読む順番）
-    - [GPU Pipeline Overview](../../../directx/concepts/gpu-pipeline.md)（GPU のパイプラインの流れ）
-
 ## 物理に基づく空気遠近法
 <strong>大気散乱</strong>（[Atmospheric Scattering](../scattering/index.md)）のLUT を使うと、距離フォグを物理的に決められます。Hillaire 2020 の「空気遠近法 LUT」 は、カメラ前方の froxel ごとの「散乱光」と「透過率」を保持します。
 
