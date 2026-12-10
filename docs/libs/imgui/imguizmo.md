@@ -23,30 +23,28 @@ tags:
     - 描く場所は `SetRect` と `SetDrawlist` で指定する。シーン ビューのウィンドウの中に出すのが定番。
     - 操作の種類（移動・回転・拡大）と空間（ローカル・ワールド）は、`OPERATION` と `MODE` で切り替える。
 
-## 導入（Visual Studio）
+## 導入 {#install}
 
-ImGuizmo は**ソースを数ファイル、プロジェクトに追加する**だけで使えます。先に [Dear ImGui の導入](install.md) を済ませておきます。
+=== "Visual Studio"
 
-### 方法 1：ソースを入れる
+    ImGuizmo は**ソースを数ファイル、プロジェクトに追加する**だけで使えます。先に [Dear ImGui の導入](install.md) を済ませておきます。
 
-1. [GitHub の ImGuizmo](https://github.com/CedricGuillemet/ImGuizmo) を取得して、`third_party/ImGuizmo/` に置く
-2. 次のファイルをプロジェクトに追加（追加 → 既存の項目）
+    1. [GitHub の ImGuizmo](https://github.com/CedricGuillemet/ImGuizmo) を取得して、`third_party/ImGuizmo/` に置く
+    2. 次のファイルをプロジェクトに追加（追加 → 既存の項目）
+        - `ImGuizmo.h` / `ImGuizmo.cpp`: ギズモ本体
+        - `ImSequencer.h` / `ImSequencer.cpp`: タイムライン（[ImSequencer](imsequencer.md) でも使う）
+        - `ImCurveEdit.h` / `ImCurveEdit.cpp`: カーブ エディタ（使わなければ入れなくてよい）
+        - `GraphEditor.h` / `GraphEditor.cpp`: 簡易ノード エディタ（使わなければ入れなくてよい）（`ImGradient`・`GraphEditor`・`ImLightRig`・`ImVectorEditor` の使い方は [ImGuizmo 付属の部品](imguizmo-parts.md)）
+    3. 追加のインクルード ディレクトリ に `$(SolutionDir)third_party\ImGuizmo` を追加する
+    4. ImGuizmo は ImGui の内部ヘッダ（`imgui_internal.h`）を使うので、ImGui のインクルード パスも通しておく
 
-- `ImGuizmo.h` / `ImGuizmo.cpp`: ギズモ本体
-- `ImSequencer.h` / `ImSequencer.cpp`: タイムライン（[ImSequencer](imsequencer.md) でも使う）
-- `ImCurveEdit.h` / `ImCurveEdit.cpp`: カーブ エディタ（使わなければ入れなくてよい）
-- `GraphEditor.h` / `GraphEditor.cpp`: 簡易ノード エディタ（使わなければ入れなくてよい）（`ImGradient`・`GraphEditor`・`ImLightRig`・`ImVectorEditor` の使い方は [ImGuizmo 付属の部品](imguizmo-parts.md)）
+=== "vcpkg"
 
-3. 追加のインクルード ディレクトリ に `$(SolutionDir)third_party\ImGuizmo` を追加する
-4. ImGuizmo は ImGui の内部ヘッダ（`imgui_internal.h`）を使うので、ImGui のインクルード パスも通しておく
+    ```powershell
+    vcpkg install imguizmo:x64-windows
+    ```
 
-### 方法 2：vcpkg
-
-```powershell
-vcpkg install imguizmo:x64-windows
-```
-
-ポートの名前やバージョンは変わることがあるので、`vcpkg search imguizmo` で確認します。vcpkg の ImGui（`imgui`）と一緒に入れます。
+    ポートの名前やバージョンは変わることがあるので、`vcpkg search imguizmo` で確認します。vcpkg の ImGui（`imgui`）と一緒に入れます。
 
 !!! note "数学ライブラリ"
     ギズモに渡す行列は `float[16]` です。ゲーム側で glm（`vcpkg install glm`）や DirectXMath を使っていれば、そこから取り出して渡します。ImGuizmo 自身は行列の計算に使う関数（`DecomposeMatrixToComponents` など）を持っています。
