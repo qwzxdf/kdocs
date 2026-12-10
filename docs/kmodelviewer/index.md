@@ -1,16 +1,16 @@
 ---
-title: KModelViewer
+title: K-ModelViewer
 ---
 
-# KModelViewer
+# K-ModelViewer
 
 授業で配られる `.mdl` は、専用のツールがないと中身を確かめられません。モデルが暗いのはテクスチャが読めていないからなのか、法線がおかしいのか。アニメーションの名前は何だったか。そのたびにゲームを起動してモデルを読み込ませるのは遠回りです。
 
-KModelViewer は、`.mdl` をダブルクリックだけで見られる DirectX 12 のモデル ビューアです。`.glb` `.gltf` `.fbx` `.obj` も開けます。`.mdl` は**読み込みも書き出しもできる**ので、Blender で作った `.glb` を授業の `.mdl` にしたり、逆に配布された `.mdl` を `.glb` にして Blender で開いたりもできます。
+K-ModelViewer は、`.mdl` をダブルクリックだけで見られる DirectX 12 のモデル ビューアです。`.glb` `.gltf` `.fbx` `.obj` も開けます。`.mdl` は**読み込みも書き出しもできる**ので、Blender で作った `.glb` を授業の `.mdl` にしたり、逆に配布された `.mdl` を `.glb` にして Blender で開いたりもできます。
 
 ## ダウンロード
 
-<p><a class="md-button md-button--primary" href="KModelViewer-Setup-0.4.14.exe" download>KModelViewer 0.4.14 をダウンロード（インストーラー、約 47 MB）</a></p>
+<p><a class="md-button md-button--primary" href="KModelViewer-Setup-0.4.14.exe" download>K-ModelViewer 0.4.14 をダウンロード（インストーラー、約 47 MB）</a></p>
 
 Windows 10 以降の x64 が対象です。Shader Model 6.6 に対応した GPU とドライバーが必要です。ダウンロードした `KModelViewer-Setup-0.4.14.exe` を実行して、画面の指示に進みます。管理者権限は要りません（ユーザーごとのインストールです）。初回の起動で、`.glb` `.gltf` `.fbx` `.obj` `.mdl` の既定のアプリにするかを聞かれます。インストーラーの「ファイルの関連付け」にチェックを入れても同じです。
 
@@ -47,7 +47,7 @@ kmv_convert Jammo.mdl --format glb -o Jammo.glb
 
 ## アニメーションを足して、1 つの .glb にする
 
-Unreal から書き出した FBX のように、メッシュとアニメーションが別のファイルに分かれていることがあります。Blender で 1 つずつ割り当てるのは、数が多いと大変です。KModelViewer は、アニメーションだけのファイルを、開いているモデルに足せます。
+Unreal から書き出した FBX のように、メッシュとアニメーションが別のファイルに分かれていることがあります。Blender で 1 つずつ割り当てるのは、数が多いと大変です。K-ModelViewer は、アニメーションだけのファイルを、開いているモデルに足せます。
 
 アニメーションのカードの「ファイルを追加…」か「フォルダから追加…」を押します。フォルダを選ぶと、その下の FBX と glTF を全部足します。足したアニメーションは、モデルの骨に**ノードの名前**で割り当てます。名前が合わないチャンネルは無視して、警告のカードに数を出します。アニメーションの名前は、元のファイル名です。1 つのファイルに複数入っているときは「ファイル名/アニメーション名」になります。
 
@@ -61,7 +61,7 @@ kmv_convert dragon.fbx -o dragon.glb --anim .\anims
 
 ## テクスチャが見つからないとき
 
-FBX には、テクスチャの場所が書かれています。別の PC で書き出したものは、D:\Export\... のような絶対パスで、この PC には無いことがあります。KModelViewer は、次の順に探します。
+FBX には、テクスチャの場所が書かれています。別の PC で書き出したものは、D:\Export\... のような絶対パスで、この PC には無いことがあります。K-ModelViewer は、次の順に探します。
 
 1. 書かれた絶対パス
 2. FBX のあるフォルダーからの相対パス

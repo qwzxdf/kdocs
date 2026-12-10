@@ -19,8 +19,8 @@ nav:
   - K-HLSL: khlsl
   - K-CppUltimateAssist: kcppassist
   - K-ChildAttach: kchildattach
-  - KModelViewer: kmodelviewer
-  - KGit: kgit
+  - K-ModelViewer: kmodelviewer
+  - K-Git: kgit
   - K-SoundEditor: ksoundeditor
   - 用語集: glossary.md
   - ...

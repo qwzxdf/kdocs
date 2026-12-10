@@ -123,11 +123,11 @@ C++ の入門書や cppreference のようなリファレンスは、「何が�
 
     Visual Studio 拡張機能。子プロセスに自動でアタッチ
 
-- [**KModelViewer**](kmodelviewer/index.md)
+- [**K-ModelViewer**](kmodelviewer/index.md)
 
     モデル ビューア。.mdl の入出力に対応
 
-- [**KGit**](kgit/index.md)
+- [**K-Git**](kgit/index.md)
 
     日本語の Git クライアント。GitHub にサインインして clone もできる
 
