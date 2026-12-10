@@ -9,7 +9,9 @@ tags:
 
 ufbx は<strong>`ufbx.c` と `ufbx.h` の 2 ファイルだけ</strong>です。ファイルを置いてプロジェクトに追加するのが最も簡単です（導入の基本は [外部ライブラリの入れ方](../../vs/libraries.md)）。
 
-=== "ファイルを置く"
+## 導入 {#install}
+
+=== "Visual Studio"
 
     1. [GitHub の ufbx](https://github.com/ufbx/ufbx) から `ufbx.c` と `ufbx.h` を取得し `third_party/ufbx/` に置く
     2. ソリューション エクスプローラーで `ufbx.c` をプロジェクトに追加（追加 → 既存の項目）
@@ -31,7 +33,7 @@ ufbx は<strong>`ufbx.c` と `ufbx.h` の 2 ファイルだけ</strong>です。
     #include <ufbx.h>
     ```
 
-=== "CMake（FetchContent）"
+=== "CMake"
 
     ```cmake
     include(FetchContent)
