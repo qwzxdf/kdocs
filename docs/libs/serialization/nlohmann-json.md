@@ -24,18 +24,16 @@ tags:
     - エラーは例外で来る。ファイルを読む処理は `try` / `catch (const json::exception&)` で囲む。
     - 大量の JSON を速く読みたいときだけ [simdjson](simdjson.md) を検討する。
 
-## 導入
+## 導入 {#install}
 
-### Visual Studio で導入する（最初に読む）
-
-Visual Studio を使っているなら、ここから読みます。ライブラリを入れる基本の手順は [Visual Studio：外部ライブラリの入れ方](../../vs/libraries.md) にまとめています。ここでは nlohmann/json だけの部分を書きます。
-
-=== "ファイルを置く"
+=== "Visual Studio"
 
     1. [リリースページ](https://github.com/nlohmann/json/releases) から **`json.hpp`**（1 ファイル）をダウンロードして、`third_party/nlohmann/json.hpp` に置く
     2. プロジェクトのプロパティを開き（[画面つきの手順](../../vs/include-dirs.md#additional)）、構成を すべての構成、プラットフォームを x64 にする
     3. C/C++ → 全般 → 追加のインクルード ディレクトリ に、`$(SolutionDir)third_party` を追加する
     4. `#include <nlohmann/json.hpp>` と書いてビルドする
+
+    ライブラリを入れる基本の手順は [Visual Studio：外部ライブラリの入れ方](../../vs/libraries.md) にまとめています。
 
 === "vcpkg"
 
@@ -49,25 +47,14 @@ Visual Studio を使っているなら、ここから読みます。ライブラ
         （マニフェスト モードなら、`vcpkg.json` の `dependencies` に `"nlohmann-json"` を足す）
     3. プロジェクトには何も設定せずに、`#include <nlohmann/json.hpp>` と書けば使える
 
-!!! note "C++ の設定"
-    C++11 以上で動きます（このサイトの設定の C++23 で問題ありません）。
-
-### そのほかの方法（CMake など）
-
-ヘッダオンリー（`.hpp` を include するだけ）なので、ビルドの設定はとても簡単です。どれか 1 つの方法で入れます。
-
-=== "vcpkg"
-
-    ```text
-    vcpkg install nlohmann-json
-    ```
+    CMake から使うときは、次のように書きます。
 
     ```cmake
     find_package(nlohmann_json CONFIG REQUIRED)
     target_link_libraries(my_game PRIVATE nlohmann_json::nlohmann_json)
     ```
 
-=== "CMake FetchContent"
+=== "CMake"
 
     ```cmake
     include(FetchContent)
@@ -78,9 +65,8 @@ Visual Studio を使っているなら、ここから読みます。ライブラ
     target_link_libraries(my_game PRIVATE nlohmann_json::nlohmann_json)
     ```
 
-=== "ヘッダを直接置く"
-
-    [リリースページ](https://github.com/nlohmann/json/releases) から `json.hpp` を 1 つダウンロードして、プロジェクトの `include/nlohmann/json.hpp` に置きます。Visual Studio のプロジェクトでも、インクルードディレクトリを追加するだけで使えます。
+!!! note "C++ の設定"
+    C++11 以上で動きます（このサイトの設定の C++23 で問題ありません）。
 
 !!! note "コンパイル時間に注意"
     `json.hpp` はとても大きい（約 2 万 5 千行）ので、たくさんの `.cpp` で include するとビルドが遅くなります。ヘッダ（`.h`）では `#include <nlohmann/json_fwd.hpp>`（前方宣言だけの軽いヘッダ）を使い、`.cpp` でだけ本体を include すると速くなります。
