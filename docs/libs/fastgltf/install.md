@@ -16,7 +16,7 @@ fastgltf はヘッダーだけでは使えずビルドが必要なライブラ�
 
 導入のしかたは、次の 4 つから選びます。Visual Studio だけで済ませるなら手動で追加するか vcpkg、CMake でプロジェクトを作っているなら CMake、Conan を使っているなら Conan のタブを見てください。
 
-=== "Visual Studio（手動で追加）"
+=== "Visual Studio"
 
     1. [GitHub の fastgltf](https://github.com/spnda/fastgltf) を取得し、`third_party/fastgltf/` に置く
     2. `src/` の `.cpp`（`fastgltf.cpp`・`base64_decode.cpp` など）と simdjson（`simdjson.cpp`）をプロジェクトに追加する
@@ -36,7 +36,7 @@ fastgltf はヘッダーだけでは使えずビルドが必要なライブラ�
         （マニフェスト モードなら `vcpkg.json` の `dependencies` に `"fastgltf"` を足す）
     3. `#include <fastgltf/core.hpp>` と書けば使える（simdjson も自動で入る）
 
-=== "CMake（FetchContent）"
+=== "CMake"
 
     ```cmake
     include(FetchContent)
