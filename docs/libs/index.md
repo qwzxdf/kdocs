@@ -9,6 +9,7 @@
 | ライブラリ | 用途 | 一言で |
 | --- | --- | --- |
 | [nlohmann/json](serialization/nlohmann-json.md) | JSON（定番） | 一番書きやすい。読み書き両方 |
+| [Glaze](serialization/glaze.md) | JSON・バイナリ（リフレクション） | 構造体をそのまま読み書き。とても速い。形式が多い |
 | [simdjson](serialization/simdjson.md) | JSON（速さ重視） | とても速く読む。読み込み専用 |
 | [rapidyaml](serialization/rapidyaml.md) | YAML | 速い YAML。人が書くデータ向け |
 | [cereal](serialization/cereal.md) | バイナリ（定番） | STL・スマートポインタに対応。バージョン管理あり |

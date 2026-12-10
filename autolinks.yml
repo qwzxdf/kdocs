@@ -115,6 +115,7 @@ engine/handle.md: {terms: [ハンドル, 世代 ID], scope: [engine, design, opt
 engine/serialization/index.md: [シリアライズ, デシリアライズ]
 libs/serialization/nlohmann-json.md: [nlohmann/json, nlohmann]
 libs/serialization/simdjson.md: [simdjson]
+libs/serialization/glaze.md: [Glaze, glaze]
 libs/serialization/rapidyaml.md: [rapidyaml, ryml]
 libs/serialization/cereal.md: [cereal]
 libs/serialization/zpp-bits.md: [zpp_bits]

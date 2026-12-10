@@ -14,3 +14,8 @@ nav:
   - struct-pack-advanced.md
   - cista.md
   - cista-advanced.md
+  - glaze.md
+  - glaze-json.md
+  - glaze-reflection.md
+  - glaze-formats.md
+  - glaze-network.md
