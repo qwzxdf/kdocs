@@ -24,18 +24,16 @@ tags:
     - 値は JSON に書かれた順番に読む のが一番速く、安全。1 つの値は 1 回しか読めない。
     - エラー処理は「例外」と「エラーコード（`.get(x)`）」の 2 通りから選べる。
 
-## 導入
+## 導入 {#install}
 
-### Visual Studio で導入する（最初に読む）
-
-Visual Studio を使っているなら、ここから読みます。ライブラリを入れる基本の手順は [Visual Studio：外部ライブラリの入れ方](../../vs/libraries.md) にまとめています。ここでは simdjson だけの部分を書きます。
-
-=== "ファイルを置く"
+=== "Visual Studio"
 
     1. [リリースページ](https://github.com/simdjson/simdjson/releases) の **`simdjson.h` と `simdjson.cpp`**（`singleheader` フォルダー）を `third_party/simdjson/` に置き、2 つともプロジェクトに追加（追加 → 既存の項目）する
     2. プロジェクトのプロパティを開き（[画面つきの手順](../../vs/include-dirs.md#additional)）、構成を すべての構成、プラットフォームを x64 にする
     3. C/C++ → 全般 → 追加のインクルード ディレクトリ に、`$(SolutionDir)third_party\simdjson` を追加する
     4. `#include <simdjson.h>` と書いてビルドする
+
+    ライブラリを入れる基本の手順は [Visual Studio：外部ライブラリの入れ方](../../vs/libraries.md) にまとめています。
 
 === "vcpkg"
 
@@ -49,25 +47,14 @@ Visual Studio を使っているなら、ここから読みます。ライブラ
         （マニフェスト モードなら、`vcpkg.json` の `dependencies` に `"simdjson"` を足す）
     3. プロジェクトには何も設定せずに、`#include <simdjson.h>` と書けば使える
 
-!!! note "C++ の設定"
-    C++17 以上が必要です。速さを測るときは必ず Release で測ります（Debug では何倍も遅くなります）。
-
-### そのほかの方法（CMake など）
-
-`simdjson.h` と `simdjson.cpp` の 2 ファイルだけで動きます（ヘッダオンリーではなく、`.cpp` もビルドする必要があります）。
-
-=== "vcpkg"
-
-    ```text
-    vcpkg install simdjson
-    ```
+    CMake から使うときは、次のように書きます。
 
     ```cmake
     find_package(simdjson CONFIG REQUIRED)
     target_link_libraries(my_game PRIVATE simdjson::simdjson)
     ```
 
-=== "CMake FetchContent"
+=== "CMake"
 
     ```cmake
     include(FetchContent)
@@ -80,9 +67,10 @@ Visual Studio を使っているなら、ここから読みます。ライブラ
     target_link_libraries(my_game PRIVATE simdjson::simdjson)
     ```
 
-=== "2 ファイルを直接置く"
+`simdjson.h` と `simdjson.cpp` の 2 ファイルだけで動きます（ヘッダオンリーではなく、`.cpp` もビルドする必要があります）。
 
-    リポジトリの `singleheader/` フォルダにある `simdjson.h` と `simdjson.cpp` をプロジェクトにコピーし、`simdjson.cpp` をビルド対象に加えます。
+!!! note "C++ の設定"
+    C++17 以上が必要です。速さを測るときは必ず Release で測ります（Debug では何倍も遅くなります）。
 
 !!! note "最適化を有効にしてビルドする"
     simdjson はデバッグビルド（`-O0`、Visual Studio の Debug）だと何倍も遅くなります。速さを測るときは必ずリリースビルドで測ります。また、どの SIMD 命令（AVX2、AVX-512、ARM の NEON など）を使うかは実行時に CPU を見て自動で選ぶので、特別なコンパイラオプションは要りません。
