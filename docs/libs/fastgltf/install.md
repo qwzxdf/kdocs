@@ -11,6 +11,8 @@ fastgltf はヘッダーだけでは使えずビルドが必要なライブラ�
 
 導入のしかたは、次の 4 つから選びます。Visual Studio だけで済ませるなら手動で追加するか vcpkg、CMake でプロジェクトを作っているなら CMake、Conan を使っているなら Conan のタブを見てください。
 
+<p class="install-tabs-label">▼ 導入のしかた（タブで切り替え）</p>
+
 === "Visual Studio"
 
     1. [GitHub の fastgltf](https://github.com/spnda/fastgltf) を取得し、`third_party/fastgltf/` に置く
