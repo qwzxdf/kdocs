@@ -19,6 +19,13 @@ nav:
   - glaze-reflection.md
   - glaze-formats.md
   - glaze-network.md
+  - glaze-rpc.md
+  - glaze-http.md
+  - glaze-http-client.md
+  - glaze-websocket.md
+  - glaze-perf.md
+  - glaze-interfaces.md
+  - glaze-patch.md
   - flatbuffers.md
   - flatbuffers-schema.md
   - flatbuffers-flatc.md
