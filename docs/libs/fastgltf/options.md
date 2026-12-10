@@ -128,6 +128,20 @@ std::visit(fastgltf::visitor{
 
 `Parser::setBufferAllocationCallback(mapCallback, unmapCallback)` は大きなバッファのメモリを fastgltf ではなく自分で確保するための仕組みです。たとえば、GPU に直接マップしたメモリに `.bin` を読み込めば、いったん CPU のメモリに読んでから GPU へコピーする手間を省けます。`mapCallback` は必須で `unmapCallback` は省略できます。両方に `nullptr` を渡すと設定を解除できます。結果のデータは `sources::CustomBuffer` になります。公式のヘッダーはこれを上級者向けの機能と説明しています。
 
+コールバックの型は `parser.hpp` に次のとおり宣言されています。
+
+```cpp
+// 確保したメモリの先頭と、そのバッファを区別する番号（CustomBufferId）を返す。
+struct BufferInfo { void* mappedMemory; CustomBufferId customId; };
+
+// bufferSize バイトのメモリを用意して返す。読み込みの直前に呼ばれる。
+using BufferMapCallback = BufferInfo(std::uint64_t bufferSize, void* userPointer);
+// 読み込みが終わったら呼ばれる。GPU バッファなら、ここで Unmap する。
+using BufferUnmapCallback = void(BufferInfo* bufferInfo, void* userPointer);
+```
+
+`userPointer` は `setUserPointer` で渡した値です。`customId` は、あとで `sources::CustomBuffer` から、どのバッファかを引くための番号です。
+
 コールバックの引数の詳しい型（バッファの情報を表す構造体など）は、読めていません。使うときは使っている版の `parser.hpp` を確認してください。
 
 ## CMake のオプション {#cmake-options}

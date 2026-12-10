@@ -36,9 +36,9 @@ std::vector<std::string> node_names;
 
 fastgltf::Parser parser;
 
-// 引数は、(extras の JSON 文字列, オブジェクトの番号, カテゴリ, user pointer)
-// 型の細部は版で変わりうるので、使う版の ExtrasParseCallback の宣言に合わせる。
-parser.setExtrasParseCallback([](simdjson::dom::object* extras, std::size_t objectIndex,
+// 型は fastgltf/parser.hpp の宣言どおり:
+//   void(std::string_view extras, std::size_t objectIndex, Category objectType, void* userPointer)
+parser.setExtrasParseCallback([](std::string_view extras, std::size_t objectIndex,
                                  fastgltf::Category category, void* userPointer) {
   if (category != fastgltf::Category::Nodes) {
     return;  // ノード以外の extras は読まない
@@ -47,15 +47,19 @@ parser.setExtrasParseCallback([](simdjson::dom::object* extras, std::size_t obje
   if (names->size() <= objectIndex) {
     names->resize(objectIndex + 1);  // 番号に合わせて入れ物を広げる
   }
+  // extras は string_view（コールバックの中でだけ有効）。simdjson は末尾に余白が要るのでコピーする。
+  simdjson::padded_string json(extras);
+  simdjson::ondemand::parser json_parser;
+  auto doc = json_parser.iterate(json);
   std::string_view name;
-  if ((*extras)["name"].get(name) == simdjson::SUCCESS) {
+  if (doc["name"].get(name) == simdjson::SUCCESS) {
     (*names)[objectIndex] = std::string(name);
   }
 });
 parser.setUserPointer(&node_names);
 ```
 
-コールバックの引数の型は公式のガイドでは「生の JSON テキスト」と説明され、サンプルのコードは省略されているので、上の宣言は私の推測を含みます（simdjson の DOM オブジェクトを受け取る版を想定しています）。コンパイルしていません。使う前に自分の版の `ExtrasParseCallback` の宣言を確かめてください。
+コールバックの型は `fastgltf/parser.hpp` の `ExtrasParseCallback` で、第 1 引数は `std::string_view`（extras の生の JSON）です。上のコードは、この宣言に合わせて書き直したものですが、コンパイルはしていません。
 
 ## glTF を書き出す {#export}
 
@@ -143,5 +147,5 @@ if (data.has_error()) {
 ## 参考資料
 
 - fastgltf 公式ドキュメントの Usage Guide と API ページ: <https://fastgltf.readthedocs.io/latest/guides.html>
-- 読んでいない範囲: `ExtrasParseCallback` の正確な型。`ExportOptions`、`ExportResult`、`Exporter`、`FileExporter` は `include/fastgltf/exporter.hpp` を読んで確かめた（`ExtrasWriteCallback` は `std::optional<std::string>(std::size_t objectIndex, Category objectType, void* userPointer)`）
+- 読んでいない範囲: `ExportOptions`、`ExportResult`、`Exporter`、`FileExporter` は `include/fastgltf/exporter.hpp` と `parser.hpp`（`ExtrasParseCallback`、`BufferMapCallback`、`BufferUnmapCallback`）を読んで確かめた（`ExtrasWriteCallback` は `std::optional<std::string>(std::size_t objectIndex, Category objectType, void* userPointer)`）
 - コードはコンパイルしていない
