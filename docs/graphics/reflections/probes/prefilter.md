@@ -19,7 +19,25 @@ tags:
 
 ### 式を 2 つに分ける
 
-<div class="formula">∫ L_i · f_spec · cosθ dω　≈　( ∫ L_i · D · cosθ dω ) × ( ∫ f_spec · cosθ dω )</div>
+$$
+\int_{\Omega} L_i\, f_{\text{spec}} \cos\theta\, d\omega
+\;\approx\;
+\left( \int_{\Omega} L_i\, D \cos\theta\, d\omega \right)
+\times
+\left( \int_{\Omega} f_{\text{spec}} \cos\theta\, d\omega \right)
+$$
+
+記号は次のとおりです。
+
+- $L_i$: 方向 $\omega$ から入ってくる光（周りの景色）です。
+- $f_{\text{spec}}$: 鏡面の BRDF です。反射方向の近くだけが大きい山の形をしています。
+- $D$: BRDF の山の形のうち、法線の分布の部分です（GGX の $D$）。粗さが決まれば、形が決まります。
+- $\cos\theta$: 法線と入射方向の余弦です。斜めの光ほど暗くします。
+- $\int_{\Omega}\cdots d\omega$: 面の上の半球の全方向について足し合わせる積分です。
+
+読み方は、「景色と BRDF を一度に積分する代わりに、景色だけの積分と、BRDF だけの積分に分けて、掛け算にする」です。左辺は、景色 $L_i$ と BRDF が絡み合っているので、視線・法線・粗さの組み合わせごとに積分し直す必要があります。右辺の第 1 項は景色と粗さだけ、第 2 項は視線・法線・粗さだけで決まります。第 1 項は粗さごとにぼかしたキューブマップ（ミップ）に、第 2 項は 2D の表（LUT）に、それぞれ事前に計算できます。
+
+数値で追います。実行時の計算は、事前フィルタの値に $F_0 A + B$ を掛けるだけです。非金属（$F_0 = 0.04$）で、LUT から引いた値が $A = 0.95$、$B = 0.02$ だったとします（仮の値です）。係数は $0.04\times 0.95 + 0.02 = 0.058$ で、事前フィルタが $(2.0, 2.0, 2.0)$ なら反射は約 0.116 です。金属で $F_0=0.9$ なら、$0.9\times 0.95 + 0.02 = 0.875$ で、反射は約 1.75 になります。同じ景色でも、$F_0$ だけで 15 倍ほど明るさが変わります。
 
 2 つの項を順に説明します。第 1 項は事前フィルタした環境マップです。粗さごとに環境をぼかしたキューブマップ（のミップ）で、プローブごとに事前計算します。第 2 項は BRDF の積分（スケールとバイアス）で、`F0 · A + B` の形をしています。A と B は `n·v` と粗さから引く値で、BRDF LUT（2D テクスチャ）を1 つだけ事前計算しておけば、すべてのプローブで共有できます。
 
@@ -195,10 +213,15 @@ float3 PrefilterEnvMap(float3 R, float roughness) {
 
 <strong>鏡面反射の間接光</strong>は 環境の光 `L_i` と BRDF の積を半球で、積分したものです。この積分を 2 つに分けて近似する、split-sum（Karis、2013）が標準です。
 
-```text
-∫ L_i(l) × f(l, v) × cosθ dl  ≈  ( 1/N Σ L_i(l_k) × cosθ_k / Σ cosθ_k )  ×  ( 1/N Σ f(l_k, v) × cosθ_k / pdf )
-                                    └── ① 事前フィルタした環境マップ ──┘      └── ② BRDF の積分（LUT） ──┘
-```
+$$
+\int_{\Omega} L_i(l)\, f(l, v) \cos\theta\, dl
+\;\approx\;
+\underbrace{\frac{\sum_k L_i(l_k)\cos\theta_k}{\sum_k \cos\theta_k}}_{\text{① 事前フィルタした環境マップ}}
+\times
+\underbrace{\frac{1}{N}\sum_k \frac{f(l_k, v)\cos\theta_k}{\mathrm{pdf}(l_k)}}_{\text{② BRDF の積分（LUT）}}
+$$
+
+$l$ は入射方向、$v$ は視線方向（どちらも長さ 1 のベクトル）、$l_k$ は $k$ 番目のサンプル方向、$N$ はサンプル数、$\mathrm{pdf}(l_k)$ はそのサンプルを選ぶ確率密度です。① は、余弦で重みづけした景色の平均で、上の `PrefilterEnvMap` の `sum / weight` に当たります。② は、モンテカルロ法で BRDF を積分した値で、重要度サンプリングの割り算（$\cdot/\mathrm{pdf}$）で偏りを補正します。①は、重みの合計で割るので、全方向が同じ明るさ 1 の景色なら 1 になります。このとき、② だけが残り、全体は BRDF の積分（反射の強さ）になります。
 
 | 項 | 内容 | 事前計算 |
 | --- | --- | --- |
@@ -234,7 +257,7 @@ float2 IntegrateBRDF(float n_dot_v, float roughness) {
 }
 ```
 
-フレネルの Schlick 近似（`F = F0 + (1 − F0) × Fc`）を `F0` に掛かる項とそうでない項に分けて `A`、`B` に積分します。実行時、`F0 × A + B` で BRDF の積分が得られます（[Water Fresnel](../../water/shading/fresnel.md) の、Schlick 近似と同じ）。
+フレネルの Schlick 近似（$F = F_0 + (1 - F_0)\, F_c$、$F_c = (1 - \mathbf{v}\cdot\mathbf{h})^5$）を $F_0$ に掛かる項とそうでない項に分けて $A$、$B$ に積分します。$F = F_0(1-F_c) + F_c$ と書き直せるので、$F_0$ に掛かるのが $(1-F_c)$ の積分（$A$）、掛からないのが $F_c$ の積分（$B$）です。たとえば $\mathbf{v}\cdot\mathbf{h} = 0.5$ なら $F_c = 0.5^5 = 0.03125$ で、$F_0 = 0.04$ の $F$ は $0.04 + 0.96\times 0.03125 = 0.07$ です。実行時、$F_0 A + B$ で BRDF の積分が得られます（[Water Fresnel](../../water/shading/fresnel.md) の、Schlick 近似と同じ）。
 
 ## 実行時の使い方
 

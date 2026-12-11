@@ -95,9 +95,21 @@ tags:
 
 <strong>平面 `n·x + d = 0`</strong>（n は単位法線）に関する、鏡映行列（行ベクトル規約）は、次のとおりです。
 
-<div class="formula">M_reflect = I − 2 · [n; d] [n; 0]ᵀ　（4×4 の行列。具体的な成分は下）</div>
+$$
+M_{\text{reflect}} = I - 2\begin{pmatrix}\mathbf{n}\\ d\end{pmatrix}\begin{pmatrix}\mathbf{n}^{\mathsf{T}} & 0\end{pmatrix}
+$$
 
-行列の成分は、次のとおりです。左上の 3×3 部分は `I − 2 n nᵀ`（成分で書くと `δ_ij − 2 n_i n_j`）です。4 行目（平行移動の部分）は `(−2 d n_x, −2 d n_y, −2 d n_z, 1)` です。
+記号は次のとおりです。
+
+- $M_{\text{reflect}}$: 4×4 の鏡映行列です。同次座標の行ベクトル $(x,y,z,1)$ に右から掛けると、平面の反対側の位置になります。
+- $I$: 4×4 の単位行列です。何もしない変換です。
+- $\mathbf{n}$: 平面の単位法線（長さ 1 の 3 成分の列ベクトル）です。
+- $d$: 平面を $\mathbf{n}\cdot\mathbf{x} + d = 0$ と書いたときの定数です。平面が原点を通れば 0、法線方向に動かすと、$d$ はその分だけ変わります。
+- $\begin{pmatrix}\mathbf{n}\\ d\end{pmatrix}\begin{pmatrix}\mathbf{n}^{\mathsf{T}} & 0\end{pmatrix}$: 4 成分の列と行の積（外積）で、4×4 の行列になります。
+
+読み方は、「点を平面から法線方向に 2 倍の距離だけ引き戻す」です。点 $\mathbf{p}$ の平面からの符号つき距離は $\mathbf{n}\cdot\mathbf{p} + d$ なので、鏡映した点は $\mathbf{p}' = \mathbf{p} - 2(\mathbf{n}\cdot\mathbf{p} + d)\,\mathbf{n}$ です。この式を行列にしたのが上の式で、$2$ は、平面に着く距離（1 倍）と反対側へ同じだけ出る距離（もう 1 倍）の合計です。
+
+行列の成分は、次のとおりです。左上の 3×3 部分は $I - 2\mathbf{n}\mathbf{n}^{\mathsf{T}}$（成分で書くと $\delta_{ij} - 2 n_i n_j$）です。4 行目（平行移動の部分）は $(-2 d\, n_x,\ -2 d\, n_y,\ -2 d\, n_z,\ 1)$ です。
 
 ```cpp
 Matrix MakeReflectionMatrix(const Vector3& n, float d) {
@@ -109,7 +121,7 @@ Matrix MakeReflectionMatrix(const Vector3& n, float d) {
 }
 ```
 
-水面が `y = 高さ`の水平な平面（`n = (0, 1, 0)`、`d = −高さ`）の場合はほぼ「y を水面に対して反転する」だけです。
+水面が $y = \text{高さ}$ の水平な平面（$\mathbf{n} = (0, 1, 0)$、$d = -\text{高さ}$）の場合はほぼ「y を水面に対して反転する」だけです。数値で追います。水面の高さが 2 なら $d=-2$ で、点 $(1,\ 5,\ 3)$ は、平面からの距離が $\mathbf{n}\cdot\mathbf{p}+d = 5-2 = 3$ です。鏡映した点は $\mathbf{p}' = (1,5,3) - 2\times 3\times(0,1,0) = (1,\ -1,\ 3)$ です。行列で計算しても、$y' = -5 + 4 = -1$（4 行目の y 成分が $-2d\,n_y = 4$）で同じ結果になります。水面（$y=2$）から上に 3 の点が、下に 3（$y=-1$）の点に写ります。
 
 ```cpp
 Matrix reflect_view = MakeReflectionMatrix(plane_normal, plane_d) * camera_view;

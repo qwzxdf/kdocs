@@ -259,7 +259,23 @@ tags:
 <text x="40" y="250" style="font-size:12px">ステップごとに、円の大きさ（円錐の太さ）に合うミップ レベルを読む。不透明度が 1 に達したら終了</text>
 </svg>
 
-<div class="formula">color ← color + (1 − α) · c_i　、　α ← α + (1 − α) · a_i　（前から後ろへ）</div>
+$$
+\mathrm{color} \leftarrow \mathrm{color} + (1-\alpha)\, c_i
+\qquad
+\alpha \leftarrow \alpha + (1-\alpha)\, a_i
+$$
+
+円錐を、手前のステップから奥のステップへ（前から後ろへ）順に足していく式です。記号は次のとおりです。
+
+- $i$: ステップの番号です。手前が 0 で、奥へ進むほど大きくなります。
+- $c_i$、$a_i$: $i$ 番目のステップで読んだ、ボクセルの色と不透明度です。色は不透明度を掛けた形（プリマルチプライ）で持ちます。下のコードの `s.rgb`、`s.a` に当たります。
+- $\alpha$: ここまでに溜まった不透明度です。0 から始まり、1 に達すると、奥は見えません。
+- $1-\alpha$: まだ光が通り抜けられる割合です。奥のボクセルは、この割合だけ効きます。
+- $\mathrm{color}$: ここまでに溜まった色です。円錐が集めた間接光になります。
+
+読み方は、「手前から順に、まだ隠れていない割合だけ、奥の色を足す」です。手前の不透明なボクセルが、奥のボクセルを隠す様子を表します。$\alpha$ が 1 に近づけば追加分が 0 に近づくので、ループを打ち切ってよい理由にもなります（コードの `acc.a < 1.0`）。
+
+数値で追います。ステップ 0 が $(c,a) = (0.4, 0.4)$、ステップ 1 が $(0.3, 0.5)$、ステップ 2 が $(0.5, 0.5)$ とします。ステップ 0 の後は color $= 0.4$、$\alpha = 0.4$ です。ステップ 1 の後は color $= 0.4 + 0.6\times 0.3 = 0.58$、$\alpha = 0.4 + 0.6 \times 0.5 = 0.7$ です。ステップ 2 の後は color $= 0.58 + 0.3\times 0.5 = 0.73$、$\alpha = 0.7 + 0.3\times 0.5 = 0.85$ です。ステップ 2 の色は 0.5 ですが、手前に隠されて、実際に足されたのは 0.15 だけです。
 
 ```hlsl
 float4 ConeTrace(float3 origin, float3 dir, float aperture) {
@@ -277,9 +293,9 @@ float4 ConeTrace(float3 origin, float3 dir, float aperture) {
 }
 ```
 
-- `aperture`: 円錐の開き（`tan(半角)`）。広いほどぼやけた結果
-- `diameter`: その距離での円錐の太さ（`2 · aperture · dist`）。ミップ選択に使う
-- `mip = log2(diameter / voxel_size)`: 太さがボクセル何個分かをミップ レベルに変換
+- `aperture`: 円錐の開き（$\tan(\text{半角})$）。広いほどぼやけた結果
+- `diameter`: その距離での円錐の太さ（$2\times\text{aperture}\times\text{dist}$）。ミップ選択に使う
+- `mip`: $\log_2(\text{diameter}/\text{voxel\_size})$。太さがボクセル何個分かをミップ レベルに変換する。ボクセル 1 辺 0.25 m、半角 $30^\circ$（$\tan 30^\circ \approx 0.577$）、距離 2 m なら、太さは約 2.31 m、ボクセル約 9.2 個分で、ミップは約 3.2 になる
 - 前から後ろ: 不透明度が 1 に達すると、以降は見えないので打ち切る
 
 ### 拡散と鏡面
@@ -425,7 +441,7 @@ float4 TraceCone(float3 origin, float3 dir, float aperture, float max_distance) 
 }
 ```
 
-コーンの直径は `2 × aperture × distance`（開き角 × 距離）で距離に比例して広がります。直径に合うミップ（`log2(直径 / ボクセル)`）を読むので遠くは粗い、ミップ（広い範囲の平均）を読み、コストが抑えられます。手前から奥へ光と不透明度を合成し、不透明度がほぼ 1（ふさがれた）なら、打ち切ります。
+コーンの直径は $2 \times \text{aperture} \times \text{distance}$（開き角 × 距離）で距離に比例して広がります。直径に合うミップ（$\log_2(\text{直径}/\text{ボクセル})$）を読むので遠くは粗い、ミップ（広い範囲の平均）を読み、コストが抑えられます。手前から奥へ光と不透明度を合成し、不透明度がほぼ 1（ふさがれた）なら、打ち切ります。
 
 ### 拡散の間接光
 
@@ -448,7 +464,7 @@ float3 VoxelDiffuseGI(float3 position, float3 normal, float3 albedo) {
 }
 ```
 
-開き角（`aperture`）が 約 60° の、コーン（`tan(30°) ≈ 0.577`）を 6 本で半球をほぼ、覆います。少ないコーンで半球全体をサンプルできるのが、コーン トレーシングの効率の、良さです。
+開き角（`aperture`）が 約 60° の、コーン（$\tan 30^\circ \approx 0.577$）を 6 本で半球をほぼ、覆います。少ないコーンで半球全体をサンプルできるのが、コーン トレーシングの効率の、良さです。
 
 ## 鏡面反射
 
@@ -479,7 +495,7 @@ float3 VoxelDiffuseGI(float3 position, float3 normal, float3 albedo) {
     保守的ラスタライズを使います。
 
 ??? failure "円錐のミップ選択が合わず、ぼやけすぎ・ブロック状になる"
-    `mip = log2(diameter / voxel_size)` で 太さに合わせて選びます。
+    $\text{mip} = \log_2(\text{diameter}/\text{voxel\_size})$ で 太さに合わせて選びます。
 
 ??? failure "薄い壁の向こうの光が漏れる"
     異方性ボクセル・壁を厚く・サンプル位置のオフセット。

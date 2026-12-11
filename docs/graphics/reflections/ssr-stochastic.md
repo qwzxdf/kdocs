@@ -20,9 +20,13 @@ tags:
 
 鏡面の出射光は次の積分でした（[Reflections](index.md)）。
 
-<div class="formula">L_o = ∫ f_spec(ω_i, ω_o) · L_i(ω_i) · (n·ω_i) dω_i</div>
+$$
+L_o = \int_{\Omega} f_{\text{spec}}(\omega_i,\omega_o)\, L_i(\omega_i)\, (\mathbf{n}\cdot\omega_i)\, d\omega_i
+$$
 
-<strong>ω_i を BRDF の山の形に従ってランダムに選ぶ</strong>（重要度サンプリング）と、サンプルの平均が積分の近似になります。1 画素あたり 1 本のレイを画素ごとに異なる方向に飛ばして、近くの画素と平均すればぼけた反射が出ます。
+記号は [Reflections](index.md) の式と同じです。$\omega_i$ が入射方向、$\omega_o$ が出射方向（カメラへ向かう向き）、$L_i$ が周りの景色、$f_{\text{spec}}$ が鏡面の BRDF、$\mathbf{n}\cdot\omega_i$ が余弦です。この積分を、乱数で選んだ方向の平均で近似します。
+
+<strong>$\omega_i$ を BRDF の山の形に従ってランダムに選ぶ</strong>（重要度サンプリング）と、サンプルの平均が積分の近似になります。1 画素あたり 1 本のレイを画素ごとに異なる方向に飛ばして、近くの画素と平均すればぼけた反射が出ます。
 
 <svg class="fig illust" viewBox="0 0 780 280" role="img" aria-label="粗さと確率的レイ">
 <text x="20" y="24" class="fig-title">粗さに応じて、反射方向の周りの「山」から、ランダムな方向を選ぶ</text>
@@ -328,9 +332,22 @@ tags:
 
 <strong>GGX</strong>（Trowbridge-Reitz）は、微小な面の向き（ハーフベクトル h）の分布 D(h) を表す標準的な式です。
 
-<div class="formula">D(h) = α² / ( π · ( (n·h)² (α² − 1) + 1 )² )　、　α = roughness²</div>
+$$
+D(\mathbf{h}) = \frac{\alpha^2}{\pi\,\bigl((\mathbf{n}\cdot\mathbf{h})^2(\alpha^2 - 1) + 1\bigr)^2}
+\qquad
+\alpha = \mathrm{roughness}^2
+$$
 
-記号の意味です。α は粗さのパラメータ（`roughness²` が一般的）です。n·h は法線とハーフベクトルのコサインで、1 に近いほど D が大きくなります（山の頂上）。
+記号の意味です。
+
+- $\mathbf{h}$: ハーフベクトルです。長さ 1 で、視線 $\mathbf{V}$ と光の方向 $\mathbf{L}$ のちょうど真ん中を向きます。この向きを持つ微小な面だけが、$\mathbf{V}$ から $\mathbf{L}$ へ光を反射します。
+- $\mathbf{n}\cdot\mathbf{h}$: 法線とハーフベクトルの余弦です。0〜1 で、1 のとき $\mathbf{h}$ が法線と一致します（山の頂上）。
+- $\alpha$: 粗さのパラメータです。0〜1 で、$\mathrm{roughness}$ を 2 乗して、粗さの小さい側の変化を細かく見せます。
+- $D(\mathbf{h})$: 向き $\mathbf{h}$ を持つ微小な面の割合（密度）です。山の高さを表します。分母の $\pi$ は、半球全体で積分したときに、$\int D(\mathbf{h})(\mathbf{n}\cdot\mathbf{h})\,d\omega_h = 1$ となるように決まっています。
+
+読み方は、「ハーフベクトルが法線に近いほど大きく、離れるほど急に小さくなる山」です。頂上（$\mathbf{n}\cdot\mathbf{h}=1$）では、分母の括弧の中が $\alpha^2$ になり、$D = 1/(\pi\alpha^2)$ です。
+
+数値で追います。$\mathrm{roughness}=0.5$ なら $\alpha=0.25$、$\alpha^2=0.0625$ で、頂上は $D \approx 5.09$、$\mathbf{n}\cdot\mathbf{h}=0.9$（約 $26^\circ$ ずれ）で $D \approx 0.34$、$0.5$ で $D \approx 0.034$ です。$\mathrm{roughness}=0.1$ なら $\alpha^2=0.0001$ で、頂上は $D \approx 3183$、$\mathbf{n}\cdot\mathbf{h}=0.99$（約 $8^\circ$ ずれ）でもう $D \approx 0.08$ まで下がります。粗さが小さいほど、山が極端に細くて高くなるので、乱数でランダムに選んでも、頂上の近くを狙わないと、サンプルの大半が無駄になります。これが重要度サンプリングの動機です。
 
 ### サンプルの方向を作る
 
@@ -369,9 +386,22 @@ float3 SampleGGXVNDF(float3 view_ts, float alpha, float2 u) {
 
 確率密度（レイの方向 L に対する）は、次のとおりです（重み付けに使う）。
 
-<div class="formula">pdf(L) = D_V(h) / (4 · (V·h))　、　D_V(h) = G1(V) · max(0, V·h) · D(h) / (n·V)</div>
+$$
+\mathrm{pdf}(\mathbf{L}) = \frac{D_V(\mathbf{h})}{4\,(\mathbf{V}\cdot\mathbf{h})}
+\qquad
+D_V(\mathbf{h}) = \frac{G_1(\mathbf{V})\,\max(0,\ \mathbf{V}\cdot\mathbf{h})\,D(\mathbf{h})}{\mathbf{n}\cdot\mathbf{V}}
+$$
 
-式の項は次のとおりです。G1(V) は視線方向の遮蔽関数（Smith の G1）で、見える割合を表します。`4 (V·h)` は h の分布から反射方向 L の分布へ変換する係数（ヤコビアン）です。
+式の項は次のとおりです。
+
+- $\mathrm{pdf}(\mathbf{L})$: 反射方向 $\mathbf{L}$ をサンプルとして選ぶ確率密度です。0 以上の値で、立体角あたりの確率です。後ろの重み付けで割り算に使います。
+- $D_V(\mathbf{h})$: 視線 $\mathbf{V}$ から見える微小面だけの分布（VNDF）です。
+- $G_1(\mathbf{V})$: 視線方向の遮蔽関数（Smith の $G_1$）で、見える割合を表します。0〜1 です。
+- $\mathbf{V}\cdot\mathbf{h}$: 視線とハーフベクトルの余弦です。0 以下の（裏向きの）微小面は、$\max(0,\cdot)$ で除きます。
+- $\mathbf{n}\cdot\mathbf{V}$: 法線と視線の余弦です。割ることで、視線から見た面積の違いを補正します。
+- $4(\mathbf{V}\cdot\mathbf{h})$: $\mathbf{h}$ の分布から反射方向 $\mathbf{L}$ の分布へ変換する係数（ヤコビアン）です。$\mathbf{L}$ は $\mathbf{h}$ を中心に $\mathbf{V}$ を反射させたもので、向きの変化が 2 倍に広がります。立体角では、その 2 乗にあたる 4 倍になります。
+
+数値で追います。視線を法線に一致させます（$\mathbf{V}=\mathbf{n}$）。このとき $G_1=1$、$\mathbf{n}\cdot\mathbf{V}=1$、$\mathbf{V}\cdot\mathbf{h}=\mathbf{n}\cdot\mathbf{h}$ で、$\mathrm{pdf}=D/4$ に簡単になります。$\mathrm{roughness}=0.5$ なら、$\mathbf{n}\cdot\mathbf{h}=1$ で $\mathrm{pdf} \approx 1.27$、$\mathbf{n}\cdot\mathbf{h}=0.9$ で $\mathrm{pdf}\approx 0.086$ です。頂上の近くの方向ほど、選ばれやすくなります。
 
 ## 全体の流れ
 
@@ -387,11 +417,28 @@ float3 SampleGGXVNDF(float3 view_ts, float alpha, float2 u) {
 
 <strong>1 画素 1 本</strong>のレイではノイズが大きすぎます。近隣の画素（たとえば 4〜9 個）がそれぞれ飛ばしたレイの当たり点を自分のサンプルとして再利用します。
 
-近隣の画素 j のレイが当たり点 H_j を持つとします。自分（画素 i）から見た H_j への方向 Lは、`L = normalize(H_j − P_i)` です。この L は自分の BRDF から見て、どれくらいありえる方向かでサンプルを重み付けします。
+近隣の画素 j のレイが当たり点 H_j を持つとします。自分（画素 i）から見た H_j への方向 Lは、$\mathbf{L} = \mathrm{normalize}(\mathbf{H}_j - \mathbf{P}_i)$ です。この L は自分の BRDF から見て、どれくらいありえる方向かでサンプルを重み付けします。
 
-<div class="formula">L_o(i) ≈ Σ_j w_j · Color(H_j) / Σ_j w_j　、　w_j = f_spec,i(L_j) · (n_i·L_j) / pdf_j(L_j)</div>
+$$
+L_o(i) \approx \frac{\sum_j w_j\, \mathrm{Color}(\mathbf{H}_j)}{\sum_j w_j}
+\qquad
+w_j = \frac{f_{\text{spec},i}(\mathbf{L}_j)\,(\mathbf{n}_i\cdot\mathbf{L}_j)}{\mathrm{pdf}_j(\mathbf{L}_j)}
+$$
 
-式の項です。f_spec,i(L_j) は自分の BRDF で方向 L_j を評価した値です。pdf_j(L_j) はそのレイを生成した画素 j の確率密度、つまり画素 j の法線・粗さ・視線から求めたその方向に飛ぶ確率です。重み w_j は「自分にとっての価値」を「j がその方向を選ぶ確率」で割った値で、重要度の補正になります。
+式の項です。
+
+- $i$: 反射を求めたい自分の画素です。$j$ は、自分も含む近隣の画素で、$\sum_j$ はその全部について足します。
+- $\mathbf{H}_j$: 画素 $j$ のレイが当たった点（ワールド座標）です。$\mathrm{Color}(\mathbf{H}_j)$ は、その点の色（前フレームの画面から取った値）です。
+- $\mathbf{L}_j$: 自分の位置から $\mathbf{H}_j$ へ向かう単位ベクトルです。
+- $f_{\text{spec},i}(\mathbf{L}_j)$: 自分の BRDF で方向 $\mathbf{L}_j$ を評価した値です。自分の反射の山の頂上に近い方向ほど大きくなります。
+- $\mathbf{n}_i\cdot\mathbf{L}_j$: 自分の法線と $\mathbf{L}_j$ の余弦です。
+- $\mathrm{pdf}_j(\mathbf{L}_j)$: そのレイを生成した画素 $j$ の確率密度、つまり画素 $j$ の法線・粗さ・視線から求めたその方向に飛ぶ確率です。
+- $w_j$: 重みです。「自分にとっての価値」を「$j$ がその方向を選ぶ確率」で割った値で、重要度の補正になります。確率の低い方向を選んだレイは、まれにしか来ないので、大きな重みで補います。
+- 分母の $\sum_j w_j$: 重みの合計で割って、平均にします。0 になると割れないので、実装では小さな値で下限を付けます。
+
+読み方は、「近隣のレイの色を、自分の BRDF にとってのもっともらしさで重みづけして平均する」です。
+
+数値で追います。3 本のレイについて、$w = (2.0,\ 1.0,\ 0.5)$、色が $(0.9,\ 0.5,\ 0.1)$ とします。分子は $1.8 + 0.5 + 0.05 = 2.35$、分母は $3.5$ なので、$L_o \approx 0.671$ です。単純平均なら $(0.9+0.5+0.1)/3 = 0.5$ で、重みづけで、自分の BRDF に合う（重みの大きい）レイの色に寄ります。
 
 つまり、他の画素が選んだレイを自分にとって妥当な方向として、「借りて」きて確率の違いを重みで補正しています。1 画素 1 本のレイが実質 4〜9 本分になりノイズが大きく減ります。
 

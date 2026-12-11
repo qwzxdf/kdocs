@@ -120,7 +120,13 @@ float Confidence(float2 hit_uv, float ray_length, float roughness,
 
 <strong>SSR の出力</strong>を RGB（反射の色）＋ A（信頼度）とします。ライティングのパスでフォールバック（プローブ・空）と混ぜます。
 
-<div class="formula">反射 = SSR.rgb × SSR.a ＋ フォールバック × (1 − SSR.a)</div>
+$$
+\text{反射} = \text{SSR}_{rgb} \times \text{SSR}_a + \text{フォールバック} \times (1 - \text{SSR}_a)
+$$
+
+$\text{SSR}_{rgb}$ は SSR が求めた反射の色、$\text{SSR}_a$ はその信頼度（0〜1）です。0 は画面内に当たりなし（画面外、または当たらない）、1 は確実に当たった状態です。フォールバックは、プローブや空の反射の色です。読み方は、「信頼度の割合だけ SSR を使い、残りをフォールバックで埋める」です。2 つの重みの合計が常に 1 なので、混ぜても明るさが増えも減りもしません。
+
+数値で追います。SSR の色が 0.8、プローブの色が 0.2 とします。信頼度が 1 なら 0.8、0.75 なら $0.6 + 0.05 = 0.65$、0.25 なら $0.2 + 0.15 = 0.35$、0 なら 0.2 です。信頼度を画面の端で 1 から 0 へなだらかに下げておけば、反射の色が 0.8 から 0.2 へ連続して変わり、境目がちらつきません。
 
 ```hlsl
 float4 ssr = ssr_tex.Sample(linear_sampler, uv);
