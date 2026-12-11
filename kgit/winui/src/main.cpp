@@ -1073,8 +1073,9 @@ struct Susp {
   std::string why;      // 何の中間ファイルか
 };
 
+// （Debug / debug は 警告しない: 自作の出力や 置き場に使うことがあるため）
 // パスの途中のフォルダー名が これなら ビルドの生成物や エディターの作業用フォルダーとみなす
-static const char* kJunkDirs[] = {".vs", "obj", "ipch", "Debug", "Release", "x64", "x86", "node_modules", "__pycache__", ".gradle", "Intermediate", "DerivedDataCache", ".idea", ".cache"};
+static const char* kJunkDirs[] = {".vs", "obj", "ipch", "Release", "x64", "x86", "node_modules", "__pycache__", ".gradle", "Intermediate", "DerivedDataCache", ".idea", ".cache"};
 static const char* kJunkExts[] = {"obj", "o", "pdb", "ilk", "idb", "pch", "ipch", "tlog", "lastbuildstate", "exp", "pyc", "class", "suo", "user", "tmp", "temp", "log", "cache", "bak", "swp", "sdf", "opensdf", "aps"};
 static const char* kJunkNames[] = {".DS_Store", "Thumbs.db", "desktop.ini", ".VC.db", ".VC.opendb"};
 
