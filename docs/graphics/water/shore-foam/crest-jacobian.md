@@ -479,9 +479,11 @@ FFT では水平変位マップの差分からヤコビアンを求め、別の�
 
 各頂点を動く前の位置 `P₀ = (x₀, z₀)` から、動いた後の位置 `P = P₀ + D(P₀)` へ移すとします（`D` は、水平の変位）。この写像が <strong>面積をどれだけ変えるか</strong>を表すのが、ヤコビアン `J` です。
 
-```text
-J = ( 1 + ∂Dx/∂x )( 1 + ∂Dz/∂z ) − ( ∂Dx/∂z )( ∂Dz/∂x )
-```
+$$
+J = \left(1 + \frac{\partial D_x}{\partial x}\right)\left(1 + \frac{\partial D_z}{\partial z}\right) - \frac{\partial D_x}{\partial z}\,\frac{\partial D_z}{\partial x}
+$$
+
+記号は、この章の冒頭の式と同じです。
 
 - 1: 面積が変わらない（頂点の間隔がそのまま）
 - 1 より大きい: 面積が広がる（谷。頂点が散る）
@@ -504,10 +506,15 @@ float foam = saturate((foam_threshold - jacobian) / foam_softness);
 
 Gerstner 波では水平変位の偏微分が <strong>解析的</strong>に求まります（[Gerstner Waves](../waves/gerstner.md)）。
 
-```text
-∂Dx/∂x = −Σ Q A ω Dx² sinθ         ∂Dz/∂z = −Σ Q A ω Dz² sinθ
-∂Dx/∂z = −Σ Q A ω Dx Dz sinθ      ∂Dz/∂x = ∂Dx/∂z（対称）
-```
+$$
+\frac{\partial D_x}{\partial x} = -\sum Q A \omega D_x^2 \sin\theta \qquad \frac{\partial D_z}{\partial z} = -\sum Q A \omega D_z^2 \sin\theta
+$$
+
+$$
+\frac{\partial D_x}{\partial z} = \frac{\partial D_z}{\partial x} = -\sum Q A \omega D_x D_z \sin\theta
+$$
+
+$\theta$ は波の位相、$D_x$、$D_z$ は波の向きの成分です。$D_x$ の水平変位 $Q A D_x \cos\theta$ を $x$ で微分すると、$\theta$ の $x$ 微分が $\omega D_x$ なので、この形になります。$z$ 微分と交差項も同様で、$\partial D_x/\partial z$ と $\partial D_z/\partial x$ は等しくなります。単一の波、向き $(1, 0)$、$Q A \omega = 0.47$、$\sin\theta = 1$ なら、$\partial D_x/\partial x = -0.47$、ほかは 0 で、$J = 0.53$ です。
 
 ```hlsl
 // 各波について、足し込む。

@@ -92,13 +92,11 @@ float WaveHeight(float2 position, Wave wave, float time) {
 
 進行波を 1 本ぶん書き下します。位置を `p = (x, z)`、進行方向を単位ベクトル `D`、振幅を `A`、波長を `λ`、位相速度を `c` とします。
 
-```text
-h(p, t) = A × sin( ω × (D · p) + φ × t )
+$$
+h(\mathbf{p}, t) = A \sin\bigl(\omega\,(\mathbf{D}\cdot\mathbf{p}) + \varphi\, t\bigr) \qquad \omega = \frac{2\pi}{\lambda},\quad \varphi = c\,\omega
+$$
 
-ω = 2π / λ          波数（1 m あたりの位相の進み）
-φ = c × ω           時間方向の角周波数（1 秒あたりの位相の進み）
-D · p               波の進む向きに、測った距離
-```
+$\omega$ は波数（1 m あたりの位相の進み）、$\varphi$ は時間方向の角周波数（1 秒あたりの位相の進み）、$\mathbf{D}\cdot\mathbf{p}$ は波の進む向きに測った距離です。冒頭の式と同じもので、値を入れた例もそこにあります。
 
 `D · p` は波の進行方向に沿った距離です。これが 0 のとき `x = 0` から見た、波頭の位置は変わりません。<strong>位相が `ω (D·p) + φ t`</strong> なので時間が進むと、同じ位相の場所が `D` の向きに、`c` の速さで進みます。確かめます。位相が一定なら `ω (D·p) + φ t = const` です。時間 `t` が `Δt` 進んだとき `D·p` は、`−φ Δt / ω = −c Δt` だけ変わらなければなりません。符号を整理すると波頭は `c` の速さで、`D` の逆向きつまり符号を `−φt` と書けば、`D` の向きに進みます。コードでは `sin(ω D·p − φ t)` と書く実装もあります。符号のどちらを使うかを CPU 側と GPU 側で、そろえます。
 
@@ -106,9 +104,9 @@ D · p               波の進む向きに、測った距離
 
 複数の波を足すだけです。
 
-```text
-h(p, t) = Σ_i A_i × sin( ω_i (D_i · p) + φ_i t + θ_i )
-```
+$$
+h(\mathbf{p}, t) = \sum_i A_i \sin\bigl(\omega_i\,(\mathbf{D}_i\cdot\mathbf{p}) + \varphi_i t + \theta_i\bigr)
+$$
 
 `θ_i` は波ごとの初期の位相のずれです。
 
@@ -116,9 +114,11 @@ h(p, t) = Σ_i A_i × sin( ω_i (D_i · p) + φ_i t + θ_i )
 
 波の形（尖り方）は <strong>振幅と波長の比</strong>で、決まります。この比を 急峻さ（steepness）と呼びます。
 
-```text
-急峻さ = A / λ  （または 2πA / λ = ω A、波の、最大の傾き）
-```
+$$
+\text{急峻さ} = \frac{A}{\lambda} \quad\text{（または}\ \frac{2\pi A}{\lambda} = \omega A\text{、波の最大の傾き）}
+$$
+
+$\omega A$ が最大の傾きなのは、$h$ を距離で微分すると $A\omega\cos(\cdots)$ になるからです。$A = 0.5$ m、$\lambda = 10$ m なら、$A/\lambda = 0.05$、$\omega A = 0.314$（約 17°）です。
 
 実際の海の波は 波長が長いほど、振幅も大きく、急峻さはほぼ一定です。
 
@@ -157,9 +157,11 @@ std::vector<Wave> MakeWaves(int count, float base_wavelength, float steepness, u
 
 波の速さ `c` は勝手に決められません。<strong>深い水（波長に比べて水深が十分深い）</strong>の波は、波長が決まれば速さが決まります。
 
-```text
-c = sqrt( g λ / (2π) )         g = 9.81 m/s²
-```
+$$
+c = \sqrt{\frac{g\,\lambda}{2\pi}}
+$$
+
+$g = 9.81$ m/s² です。$\omega^2 = g k$（$k = 2\pi/\lambda$）と $c = \omega/k$ から出る式で、波長が 4 倍になると速さは 2 倍になります。
 
 | 波長 λ | 速さ c |
 | --- | --- |

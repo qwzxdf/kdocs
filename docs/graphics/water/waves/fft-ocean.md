@@ -123,14 +123,16 @@ FFT 海面の利点はリアルなこと（自然で、無限に近い多様性�
 
 海の波は波数ベクトル `k = (kx, kz)`（向きと波長を表す）ごとに <strong>強さ（スペクトル）</strong>を持ちます。Phillips スペクトル（1958）は風が十分に吹き続けた海の統計を表します。
 
-```text
-P(k) = A × exp( −1 / (|k| L)² ) / |k|⁴ × | k̂ · ŵ |²
+$$
+P(\mathbf{k}) = A\, \frac{\exp\!\bigl(-1/(\lVert\mathbf{k}\rVert L)^2\bigr)}{\lVert\mathbf{k}\rVert^4}\, \lvert \hat{\mathbf{k}}\cdot\hat{\mathbf{w}} \rvert^2 \qquad L = \frac{V^2}{g}
+$$
 
-L = V² / g          風速 V の風が、作る最大の波の、大きさ
-ŵ                    風向き（単位ベクトル）
-k̂ = k / |k|         波の向き
-A                    全体の強さ（調整用）
-```
+- $\mathbf{k}$: 波数ベクトルです。$\hat{\mathbf{k}} = \mathbf{k}/\lVert\mathbf{k}\rVert$ が波の向きです。
+- $L$: 風速 $V$ の風が作る最大の波の大きさです。
+- $\hat{\mathbf{w}}$: 風向き（単位ベクトル）です。
+- $A$: 全体の強さ（調整用）です。
+
+値を入れます。$V = 10$ m/s なら $L = 10.2$ m です。$A = 1$、風向きに平行な波で、波長 100 m は $0.087/\lVert\mathbf{k}\rVert^4 \approx 5600$、30 m は 417、10 m は 6.3、3 m は 0.052 です。長い波ほどエネルギーが大きく、風に直角な波（内積 0）は 0 になります。
 
 | 項 | 意味 |
 | --- | --- |
@@ -144,9 +146,11 @@ A                    全体の強さ（調整用）
 
 各 `k` について ガウス分布の乱数 2 つ（`ξr`、`ξi`）を使って複素数の `h0(k)` を作ります。
 
-```text
-h0(k) = (1/√2) × (ξr + i ξi) × √P(k)
-```
+$$
+\tilde{h}_0(\mathbf{k}) = \frac{1}{\sqrt{2}}\,(\xi_r + i\,\xi_i)\,\sqrt{P(\mathbf{k})}
+$$
+
+$\xi_r$、$\xi_i$ は平均 0、分散 1 のガウス乱数で、$i$ は虚数単位です。$\sqrt{P}$ が振幅を決め、乱数が位相と向きのばらつきを作ります。$1/\sqrt{2}$ は、実部と虚部に分けた分、全体の分散を $P$ にそろえる係数です。$\xi_r = 0.5$、$\xi_i = -1$、$P = 4$ なら、$0.707 \times 2 \times (0.5 - i) = 0.707 - 1.414\,i$ です。
 
 ```cpp
 // CPU で、起動時に 1 回、h0(k) を作る（GPU の乱数も、ガウス分布を作るのが面倒なため）。
@@ -171,11 +175,11 @@ for (int m = 0; m < N; ++m) {
 
 各周波数成分を <strong>時間とともに位相を回し</strong>ます。回る速さは 分散関係で波長ごとに決まります（深い水）。
 
-```text
-ω(k) = sqrt( g × |k| )
+$$
+\omega(\mathbf{k}) = \sqrt{g\,\lVert\mathbf{k}\rVert} \qquad \tilde{h}(\mathbf{k}, t) = \tilde{h}_0(\mathbf{k})\, e^{i\omega t} + \overline{\tilde{h}_0(-\mathbf{k})}\, e^{-i\omega t}
+$$
 
-h(k, t) = h0(k) × e^{ i ω t }  +  conj( h0(−k) ) × e^{ −i ω t }
-```
+$\omega$ は深い水の分散関係による角周波数、$\overline{\,\cdot\,}$ は複素共役です。値を入れます。波長 100 m（$\lVert\mathbf{k}\rVert = 0.0628$）なら $\omega = 0.785$ rad/s で周期 8.0 s、波長 10 m なら $\omega = 2.48$ rad/s で周期 2.5 s です。
 
 2 つの項は 反対向きに進む同じ波長の波を表します。足し合わせると 逆 FFT の結果が実数になります（海面の高さは、実数であるため）。
 

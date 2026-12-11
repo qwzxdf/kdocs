@@ -189,9 +189,11 @@ g_slope_z_k[id.xy] = i_h * k.y;
 
 水平変位（Gerstner 波や FFT の尖った波頭）があるときは 法線に水平変位の影響を補正します。
 
-```text
-N = normalize( −slope_x / (1 + ∂Dx/∂x),  1,  −slope_z / (1 + ∂Dz/∂z) )
-```
+$$
+\mathbf{N} = \mathrm{normalize}\!\left(-\frac{s_x}{1 + \partial D_x/\partial x},\ 1,\ -\frac{s_z}{1 + \partial D_z/\partial z}\right)
+$$
+
+$s_x$、$s_z$ は変位前の格子で求めた高さの傾き（`slope_x`、`slope_z`）です。$1 + \partial D/\partial x$ は、水平変位による、頂点の間隔の伸び縮みの倍率で、頂点が詰まる波頭では 1 より小さくなります。割ると、傾きが大きくなり、法線が正しく倒れます。たとえば $s_x = 0.4$、$1 + \partial D_x/\partial x = 0.5$ なら、補正した傾きは 0.8 です。
 
 波頭で水平に頂点が集まっているところは、面積が小さく補正がないと法線がやや緩く出ます。
 
