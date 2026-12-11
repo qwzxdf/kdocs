@@ -49,7 +49,20 @@ CPU が GPU より先に進める量をフレームのキューと呼びます�
 
 ## 解像度で切り分ける {#resolution}
 
-GPU の時間は解像度に依存しない部分（頂点、シャドウ、計算）とピクセル数に比例する部分（ピクセルシェーダー、ROP）の和でモデル化できます。`GPU = 固定費 + 1 Mpx あたりの時間 × Mpx` です。3 つの場合を置いて縦横の解像度を 1.00、0.75、0.50 倍にしたときのフレーム時間を数えました（値は説明用の仮定です）。
+GPU の時間は解像度に依存しない部分（頂点、シャドウ、計算）とピクセル数に比例する部分（ピクセルシェーダー、ROP）の和でモデル化できます。次の式です。
+
+$$
+T_{\mathrm{GPU}} = T_0 + t_{\mathrm{px}} \cdot P
+$$
+
+- $T_{\mathrm{GPU}}$: GPU の 1 フレームの時間（ms）です。
+- $T_0$: 解像度に依存しない固定費（ms）です。頂点処理、シャドウ、計算などが入ります。
+- $t_{\mathrm{px}}$: 100 万ピクセル（Mpx）あたりの時間（ms/Mpx）です。ピクセルシェーダーと ROP の重さを表します。
+- $P$: 描くピクセル数（Mpx）です。1080p で 2.07、縦横を 0.5 倍にすると 0.52 です。
+
+読み方は、「GPU の時間 ＝ 解像度に関係なくかかる分 ＋ ピクセル数に比例する分」です。$P$ を減らしたときに縮むのは第 2 項だけで、$T_0$ は残ります。これが、解像度で切り分ける実験の根拠です。
+
+次の 3 つの場合を置いて、縦横の解像度を 1.00、0.75、0.50 倍にしたときのフレーム時間を数えました（値は説明用の仮定です）。
 
 <svg class="fig flow" viewBox="0 0 660 300" role="img" aria-label="解像度を下げたときの反応"><defs><marker id="f2" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker></defs><text x="14" y="22" class="fig-title">解像度を下げたときのフレーム時間</text><line x1="70" y1="250" x2="570" y2="250" stroke="currentColor" stroke-width="1.5"/><line x1="70" y1="250" x2="70" y2="60" stroke="currentColor" stroke-width="1.5"/><polyline fill="none" stroke="#e5484d" stroke-width="2.5" points="141.4,185.5 320.0,144.4 498.6,87.0"/><circle cx="141.4" cy="185.5" r="4" fill="#e5484d"/><circle cx="320.0" cy="144.4" r="4" fill="#e5484d"/><circle cx="498.6" cy="87.0" r="4" fill="#e5484d"/><rect x="370" y="30" width="14" height="4" fill="#e5484d"/><text x="390" y="36" text-anchor="start" style="font-size:11px;font-weight:400">ピクセル側が重い GPU</text><polyline fill="none" stroke="#4c8bf5" stroke-width="2.5" points="141.4,115.1 320.0,104.9 498.6,90.5"/><circle cx="141.4" cy="115.1" r="4" fill="#4c8bf5"/><circle cx="320.0" cy="104.9" r="4" fill="#4c8bf5"/><circle cx="498.6" cy="90.5" r="4" fill="#4c8bf5"/><rect x="370" y="48" width="14" height="4" fill="#4c8bf5"/><text x="390" y="54" text-anchor="start" style="font-size:11px;font-weight:400">頂点・固定費が重い GPU</text><polyline fill="none" stroke="#2e9e5b" stroke-width="2.5" points="141.4,91.7 320.0,91.7 498.6,91.7"/><circle cx="141.4" cy="91.7" r="4" fill="#2e9e5b"/><circle cx="320.0" cy="91.7" r="4" fill="#2e9e5b"/><circle cx="498.6" cy="91.7" r="4" fill="#2e9e5b"/><rect x="370" y="66" width="14" height="4" fill="#2e9e5b"/><text x="390" y="72" text-anchor="start" style="font-size:11px;font-weight:400">CPU が重い</text><text x="141.42857142857142" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">0.50</text><text x="320.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">0.75</text><text x="498.5714285714286" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">1.00</text><text x="62" y="254.0" text-anchor="end" style="font-size:11px;font-weight:400">0</text><text x="62" y="201.22222222222223" text-anchor="end" style="font-size:11px;font-weight:400">5</text><text x="62" y="148.44444444444446" text-anchor="end" style="font-size:11px;font-weight:400">10</text><text x="62" y="95.66666666666666" text-anchor="end" style="font-size:11px;font-weight:400">15</text><text x="320.0" y="288" text-anchor="middle" style="font-size:12px;font-weight:400">縦横の解像度の倍率(1.00 = 1080p、0.50 = 960×540)</text><text x="74" y="52" text-anchor="start" style="font-size:12px;font-weight:400">フレーム時間(ms)</text></svg>
 
