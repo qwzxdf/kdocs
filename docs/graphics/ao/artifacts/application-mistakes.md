@@ -40,7 +40,15 @@ AO（Frostbite の定義） = 1 − (1/π) ∫ V(l) · ⟨n·l⟩ dl
 
 ### 見通しと円錐の角度 {#cone}
 
-GTAO の論文（式 17、18）は見通しを円錐で近似しています。遮蔽が法線の周りで一様なら地平線の角度 `α` と見通し `A` の間に `A = 1 − cos²α`（`cos α = √(1 − A)`）が成り立ちます。C++ で数えると `A = 1` は 90°（半球が全部見える）、`A = 0.75` は 60°、`A = 0.5` は 45°、`A = 0.25` は 30°、`A = 0` は 0° です。見通し 0.5 は半球の半分が見えているので、はなく、法線から 45° の円錐が見えている状態です。この対応はスペキュラ遮蔽やバンプの話で、AO の数字を角度に読み替えるときに、役立ちます。
+GTAO の論文（式 17、18）は見通しを円錐で近似しています。遮蔽が法線の周りで一様なら、地平線の角度 $\alpha$ と見通し $A$ の間に、次の関係が成り立ちます。
+
+$$
+A = 1 - \cos^2\alpha \quad\Longleftrightarrow\quad \cos\alpha = \sqrt{1 - A}
+$$
+
+$\alpha$ は、法線から測った、見えている円錐の半角（ラジアンまたは度）です。$A$ は見通し（1 が遮蔽なし、0 が完全な遮蔽）です。$1 - \cos^2\alpha = \sin^2\alpha$ なので、円錐が開くほど、見通しが 1 に近づきます。これは、[理論](../theory/from-rendering-equation.md)で出した、穴の底の AO $= \sin^2\theta_0$ と同じ式です。
+
+C++ で数えると $A = 1$ は 90°（半球が全部見える）、$A = 0.75$ は 60°、$A = 0.5$ は 45°、$A = 0.25$ は 30°、$A = 0$ は 0° です。見通し 0.5 は半球の半分が見えているので、はなく、法線から 45° の円錐が見えている状態です。この対応はスペキュラ遮蔽やバンプの話で、AO の数字を角度に読み替えるときに、役立ちます。
 
 <svg class="fig flow" viewBox="0 0 660 300" role="img" aria-label="ライティングの項ごとの遮蔽"><defs><marker id="f1" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker></defs><text x="14" y="22" class="fig-title">どの項に何を掛けるか</text><text x="330" y="40" text-anchor="middle" style="font-size:13px;font-weight:700">ライティングの項ごとに、何を掛けるか</text><rect x="20" y="60" width="150" height="42" rx="9" fill="rgba(148,163,184,0.18)" stroke="#94a3b8" stroke-width="2"/><text x="95.0" y="81.0" text-anchor="middle" dominant-baseline="central" style="font-size:13px;font-weight:600">直接光</text><line x1="170" y1="81" x2="208" y2="81" stroke="currentColor" stroke-width="2" marker-end="url(#f1)"/><rect x="210" y="60" width="260" height="42" rx="9" fill="rgba(76,139,245,0.22)" stroke="#4c8bf5" stroke-width="2"/><text x="340.0" y="81.0" text-anchor="middle" dominant-baseline="central" style="font-size:13px;font-weight:600">影（シャドウ マップ）</text><line x1="470" y1="81" x2="508" y2="81" stroke="currentColor" stroke-width="2" marker-end="url(#f1)"/><rect x="510" y="60" width="130" height="42" rx="9" fill="rgba(148,163,184,0.18)" stroke="#94a3b8" stroke-width="2"/><text x="575.0" y="81.0" text-anchor="middle" dominant-baseline="central" style="font-size:12px;font-weight:600">AO は掛けない</text><rect x="20" y="118" width="150" height="42" rx="9" fill="rgba(148,163,184,0.18)" stroke="#94a3b8" stroke-width="2"/><text x="95.0" y="139.0" text-anchor="middle" dominant-baseline="central" style="font-size:13px;font-weight:600">間接拡散</text><line x1="170" y1="139" x2="208" y2="139" stroke="currentColor" stroke-width="2" marker-end="url(#f1)"/><rect x="210" y="118" width="260" height="42" rx="9" fill="rgba(229,170,40,0.28)" stroke="#e5aa28" stroke-width="2"/><text x="340.0" y="139.0" text-anchor="middle" dominant-baseline="central" style="font-size:13px;font-weight:600">多重反射つき AO（見通し）</text><line x1="470" y1="139" x2="508" y2="139" stroke="currentColor" stroke-width="2" marker-end="url(#f1)"/><rect x="510" y="118" width="130" height="42" rx="9" fill="rgba(229,170,40,0.28)" stroke="#e5aa28" stroke-width="2"/><text x="575.0" y="139.0" text-anchor="middle" dominant-baseline="central" style="font-size:12px;font-weight:600">掛ける</text><rect x="20" y="176" width="150" height="42" rx="9" fill="rgba(148,163,184,0.18)" stroke="#94a3b8" stroke-width="2"/><text x="95.0" y="197.0" text-anchor="middle" dominant-baseline="central" style="font-size:13px;font-weight:600">間接スペキュラ</text><line x1="170" y1="197" x2="208" y2="197" stroke="currentColor" stroke-width="2" marker-end="url(#f1)"/><rect x="210" y="176" width="260" height="42" rx="9" fill="rgba(229,170,40,0.28)" stroke="#e5aa28" stroke-width="2"/><text x="340.0" y="197.0" text-anchor="middle" dominant-baseline="central" style="font-size:13px;font-weight:600">スペキュラ遮蔽（粗さ・N·V・AO）</text><line x1="470" y1="197" x2="508" y2="197" stroke="currentColor" stroke-width="2" marker-end="url(#f1)"/><rect x="510" y="176" width="130" height="42" rx="9" fill="rgba(229,170,40,0.28)" stroke="#e5aa28" stroke-width="2"/><text x="575.0" y="197.0" text-anchor="middle" dominant-baseline="central" style="font-size:12px;font-weight:600">掛ける</text><rect x="20" y="234" width="150" height="42" rx="9" fill="rgba(148,163,184,0.18)" stroke="#94a3b8" stroke-width="2"/><text x="95.0" y="255.0" text-anchor="middle" dominant-baseline="central" style="font-size:13px;font-weight:600">自己発光</text><line x1="170" y1="255" x2="208" y2="255" stroke="currentColor" stroke-width="2" marker-end="url(#f1)"/><rect x="210" y="234" width="260" height="42" rx="9" fill="rgba(148,163,184,0.18)" stroke="#94a3b8" stroke-width="2"/><text x="340.0" y="255.0" text-anchor="middle" dominant-baseline="central" style="font-size:13px;font-weight:600">なし</text><line x1="470" y1="255" x2="508" y2="255" stroke="currentColor" stroke-width="2" marker-end="url(#f1)"/><rect x="510" y="234" width="130" height="42" rx="9" fill="rgba(148,163,184,0.18)" stroke="#94a3b8" stroke-width="2"/><text x="575.0" y="255.0" text-anchor="middle" dominant-baseline="central" style="font-size:12px;font-weight:600">掛けない</text></svg>
 
@@ -56,14 +64,23 @@ AO をライティングの結果の全体（直接光も含む）に掛ける�
 
 実際の隅は、壁どうしが光を反射し合うので、AO の値ほどは暗くなりません。AO は一様な環境光が 1 回で届く量だけを数え近くの面で反射して戻ってくる光を落としています。GTAO の論文（5 章）はこの落とした光で隅や角が暗くなりすぎると指摘しています。
 
-対策として論文は近くの面のアルベドが等しいと仮定して、見通し `A` とアルベド `ρ` から、3 回反射までの間接光 `G` を 3 次式で近似しました。式 10 の係数はアルベド `ρ = 0.1、0.2、0.3、0.4、0.5、0.7、0.9` の 7 通りで、いくつかのシーンのシミュレーションを行い 3 次式でフィットした係数をさらにアルベドの 1 次式で表したもので、す。
+対策として論文は近くの面のアルベドが等しいと仮定して、見通し $A$ とアルベド $\rho$ から、3 回反射までの間接光 $G$ を 3 次式で近似しました。式 10 の係数はアルベド $\rho = 0.1, 0.2, 0.3, 0.4, 0.5, 0.7, 0.9$ の 7 通りで、いくつかのシーンのシミュレーションを行い 3 次式でフィットした係数をさらにアルベドの 1 次式で表したもので、す。
 
-```text
-G(A, ρ) = a(ρ)·A³ − b(ρ)·A² + c(ρ)·A
-a(ρ) = 2.0404·ρ − 0.3324
-b(ρ) = 4.7951·ρ − 0.6417
-c(ρ) = 2.7552·ρ + 0.6903
-```
+$$
+G(A,\rho) = a(\rho)\,A^3 - b(\rho)\,A^2 + c(\rho)\,A,\qquad
+\begin{aligned}
+a(\rho) &= 2.0404\,\rho - 0.3324\\
+b(\rho) &= 4.7951\,\rho - 0.6417\\
+c(\rho) &= 2.7552\,\rho + 0.6903
+\end{aligned}
+$$
+
+- $A$: 見通しです（0〜1）。補正の入力で、$G$ が補正後の値です。
+- $\rho$: 近くの面のアルベドです（0〜1）。近くの面はどれも同じアルベドだと仮定します。
+- $G$: 3 回反射までの間接光を入れた、補正後の見通しです。
+- $a$, $b$, $c$: 3 次式の係数です。符号を式の側に出しているので、$b$ は $4.7951\rho - 0.6417$ と書きます。
+
+読み方は、「見通し $A$ を 3 次式でアルベドに応じて持ち上げる」です。$A = 1$ なら $a - b + c = (2.0404 - 4.7951 + 2.7552)\rho + (-0.3324 + 0.6417 + 0.6903) = 0.0005\rho + 0.9996 \approx 1$ で、遮蔽のない面は補正の前後で変わりません。$A = 0$ なら $G = 0$ で、完全に遮られた所は 0 のままです。
 
 `A = 1` のときは `G ≈ 1` で遮蔽のない面は補正の前後で変わりません。`A` が小さい隅でアルベドが高いほど明るく戻ります。C++ で数えた値は次のとおりです。
 
@@ -85,7 +102,17 @@ AO を拡散にだけ掛けると隅の鏡面反射（環境マップの映り�
 
 AO をそのままスペキュラにも掛けるのは、よい解決ではありません。AO は余弦の山（半球に広がる）の見通しですが、光沢のある面の BRDF の山は粗さが小さいほど細くなります。極端な例が完全な鏡です。見通しは 1 方向だけが問題になり結果は 0 か 1 の二択です。遮蔽されると真っ黒になります。
 
-Frostbite は Gotanda の考えに近い経験的な式を使っています。物理に基づく式ではないと、資料自身が断っています。
+Frostbite は Gotanda の考えに近い経験的な式を使っています。物理に基づく式ではないと、資料自身が断っています。数式で書くと、次のとおりです（下のコードと同じ意味です）。
+
+$$
+S = \mathrm{saturate}\Bigl( (\mathbf{N}\cdot\mathbf{V} + \mathrm{AO})^{\,2^{-16r-1}} - 1 + \mathrm{AO} \Bigr)
+$$
+
+- $S$: スペキュラの環境光に掛ける遮蔽の係数です（0〜1）。
+- $\mathbf{N}\cdot\mathbf{V}$: 法線と視線の内積です。正面から見るほど 1 に近くなります。
+- $\mathrm{AO}$: 見通しです（1 が遮蔽なし）。
+- $r$: 粗さです（0 が鏡、1 が最も粗い）。指数 $2^{-16r-1}$ は、$r = 0$ で $0.5$、$r = 1$ で $2^{-17}$ とほぼ 0 になります。
+- $\mathrm{saturate}$: 0〜1 に収めます。
 
 ```hlsl
 float ComputeSpecOcclusion(float NdotV, float AO, float roughness) {
@@ -100,7 +127,7 @@ float ComputeSpecOcclusion(float NdotV, float AO, float roughness) {
 - 粗さ 0.5：0.501、0.500、0.499
 - 粗さ 1：0.500、0.500、0.500
 
-粗さ 1 では `exp2(-17)` が 0 に近く、`pow(…, 0)` が 1 になって式が `AO` に戻ります。粗さ 0 の正面では `√1.5 − 1 + 0.5 = 0.725` で AO（0.5）より明るくなります。
+粗さ 1 では $2^{-17}$ が 0 に近く、$x^0 = 1$ になって式が $\mathrm{AO}$ に戻ります。粗さ 0 の正面では $\sqrt{1.5} - 1 + 0.5 \approx 0.725$ で AO（0.5）より明るくなります。
 
 <svg class="fig flow" viewBox="0 0 660 300" role="img" aria-label="スペキュラ遮蔽"><defs><marker id="f3" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker></defs><text x="14" y="22" class="fig-title">粗さごとのスペキュラ遮蔽</text><line x1="70" y1="250" x2="570" y2="250" stroke="currentColor" stroke-width="1.5"/><line x1="70" y1="250" x2="70" y2="60" stroke="currentColor" stroke-width="1.5"/><line x1="70" y1="155.0" x2="570" y2="155.0" stroke="#94a3b8" stroke-dasharray="5 4"/><text x="564" y="171.0" text-anchor="end" style="font-size:12px;font-weight:400">AO のまま（0.5）</text><polyline fill="none" stroke="#e5484d" stroke-width="2.5" points="75.0,209.3 80.0,208.0 85.0,206.7 90.0,205.4 95.0,204.1 100.0,202.8 105.0,201.6 110.0,200.3 115.0,199.1 120.0,197.8 125.0,196.6 130.0,195.4 135.0,194.2 140.0,193.0 145.0,191.8 150.0,190.6 155.0,189.5 160.0,188.3 165.0,187.2 170.0,186.0 175.0,184.9 180.0,183.8 185.0,182.7 190.0,181.6 195.0,180.5 200.0,179.4 205.0,178.3 210.0,177.2 215.0,176.1 220.0,175.1 225.0,174.0 230.0,172.9 235.0,171.9 240.0,170.9 245.0,169.8 250.0,168.8 255.0,167.8 260.0,166.8 265.0,165.8 270.0,164.8 275.0,163.8 280.0,162.8 285.0,161.8 290.0,160.8 295.0,159.8 300.0,158.8 305.0,157.9 310.0,156.9 315.0,156.0 320.0,155.0 325.0,154.1 330.0,153.1 335.0,152.2 340.0,151.2 345.0,150.3 350.0,149.4 355.0,148.5 360.0,147.5 365.0,146.6 370.0,145.7 375.0,144.8 380.0,143.9 385.0,143.0 390.0,142.1 395.0,141.2 400.0,140.4 405.0,139.5 410.0,138.6 415.0,137.7 420.0,136.9 425.0,136.0 430.0,135.1 435.0,134.3 440.0,133.4 445.0,132.6 450.0,131.7 455.0,130.9 460.0,130.0 465.0,129.2 470.0,128.4 475.0,127.5 480.0,126.7 485.0,125.9 490.0,125.1 495.0,124.2 500.0,123.4 505.0,122.6 510.0,121.8 515.0,121.0 520.0,120.2 525.0,119.4 530.0,118.6 535.0,117.8 540.0,117.0 545.0,116.2 550.0,115.4 555.0,114.6 560.0,113.9 565.0,113.1 570.0,112.3"/><text x="480.0" y="108.20970300294638" text-anchor="start" style="font-size:12px;font-weight:700">粗さ 0.0</text><polyline fill="none" stroke="#e5aa28" stroke-width="2.5" points="75.0,175.0 80.0,174.4 85.0,173.9 90.0,173.4 95.0,172.8 100.0,172.3 105.0,171.8 110.0,171.3 115.0,170.8 120.0,170.4 125.0,169.9 130.0,169.4 135.0,168.9 140.0,168.5 145.0,168.0 150.0,167.6 155.0,167.1 160.0,166.7 165.0,166.3 170.0,165.9 175.0,165.4 180.0,165.0 185.0,164.6 190.0,164.2 195.0,163.8 200.0,163.4 205.0,163.0 210.0,162.6 215.0,162.2 220.0,161.9 225.0,161.5 230.0,161.1 235.0,160.8 240.0,160.4 245.0,160.0 250.0,159.7 255.0,159.3 260.0,159.0 265.0,158.6 270.0,158.3 275.0,157.9 280.0,157.6 285.0,157.3 290.0,156.9 295.0,156.6 300.0,156.3 305.0,156.0 310.0,155.6 315.0,155.3 320.0,155.0 325.0,154.7 330.0,154.4 335.0,154.1 340.0,153.8 345.0,153.5 350.0,153.2 355.0,152.9 360.0,152.6 365.0,152.3 370.0,152.0 375.0,151.7 380.0,151.4 385.0,151.1 390.0,150.8 395.0,150.6 400.0,150.3 405.0,150.0 410.0,149.7 415.0,149.5 420.0,149.2 425.0,148.9 430.0,148.7 435.0,148.4 440.0,148.1 445.0,147.9 450.0,147.6 455.0,147.4 460.0,147.1 465.0,146.8 470.0,146.6 475.0,146.3 480.0,146.1 485.0,145.8 490.0,145.6 495.0,145.4 500.0,145.1 505.0,144.9 510.0,144.6 515.0,144.4 520.0,144.2 525.0,143.9 530.0,143.7 535.0,143.5 540.0,143.2 545.0,143.0 550.0,142.8 555.0,142.5 560.0,142.3 565.0,142.1 570.0,141.9"/><text x="480.0" y="134.9916155599168" text-anchor="start" style="font-size:12px;font-weight:700">粗さ 0.1</text><polyline fill="none" stroke="#4c8bf5" stroke-width="2.5" points="75.0,155.2 80.0,155.2 85.0,155.2 90.0,155.2 95.0,155.2 100.0,155.2 105.0,155.2 110.0,155.2 115.0,155.2 120.0,155.2 125.0,155.2 130.0,155.2 135.0,155.2 140.0,155.2 145.0,155.2 150.0,155.2 155.0,155.1 160.0,155.1 165.0,155.1 170.0,155.1 175.0,155.1 180.0,155.1 185.0,155.1 190.0,155.1 195.0,155.1 200.0,155.1 205.0,155.1 210.0,155.1 215.0,155.1 220.0,155.1 225.0,155.1 230.0,155.1 235.0,155.1 240.0,155.1 245.0,155.1 250.0,155.1 255.0,155.1 260.0,155.0 265.0,155.0 270.0,155.0 275.0,155.0 280.0,155.0 285.0,155.0 290.0,155.0 295.0,155.0 300.0,155.0 305.0,155.0 310.0,155.0 315.0,155.0 320.0,155.0 325.0,155.0 330.0,155.0 335.0,155.0 340.0,155.0 345.0,155.0 350.0,155.0 355.0,155.0 360.0,155.0 365.0,155.0 370.0,155.0 375.0,155.0 380.0,155.0 385.0,155.0 390.0,155.0 395.0,154.9 400.0,154.9 405.0,154.9 410.0,154.9 415.0,154.9 420.0,154.9 425.0,154.9 430.0,154.9 435.0,154.9 440.0,154.9 445.0,154.9 450.0,154.9 455.0,154.9 460.0,154.9 465.0,154.9 470.0,154.9 475.0,154.9 480.0,154.9 485.0,154.9 490.0,154.9 495.0,154.9 500.0,154.9 505.0,154.9 510.0,154.9 515.0,154.9 520.0,154.9 525.0,154.9 530.0,154.9 535.0,154.9 540.0,154.9 545.0,154.9 550.0,154.9 555.0,154.9 560.0,154.9 565.0,154.9 570.0,154.8"/><text x="480.0" y="146.86206504213976" text-anchor="start" style="font-size:12px;font-weight:700">粗さ 0.5</text><text x="70" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">0</text><text x="62" y="254" text-anchor="end" style="font-size:11px;font-weight:400">0</text><text x="195.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">0.25</text><text x="62" y="206.5" text-anchor="end" style="font-size:11px;font-weight:400">0.25</text><text x="320.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">0.5</text><text x="62" y="159.0" text-anchor="end" style="font-size:11px;font-weight:400">0.5</text><text x="445.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">0.75</text><text x="62" y="111.5" text-anchor="end" style="font-size:11px;font-weight:400">0.75</text><text x="570" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">1</text><text x="62" y="64" text-anchor="end" style="font-size:11px;font-weight:400">1</text><text x="320.0" y="288" text-anchor="middle" style="font-size:12px;font-weight:400">N·V（1 = 正面、0 = 縁）</text><text x="74" y="52" text-anchor="start" style="font-size:12px;font-weight:400">スペキュラ遮蔽（AO = 0.5 のとき）</text></svg>
 

@@ -289,7 +289,7 @@ float MipDown(float2 uv_in_src) {
 
 SAO は <strong>G-Buffer の法線を使いません</strong>。深度だけから位置と法線を復元します。
 
-位置は線形深度 z と画面上の位置から計算します。画面の座標 (ndc_x, ndc_y) を −1〜1 で表すと `x = ndc_x · z · tanX`、`y = ndc_y · z · tanY` です（tanX・tanY は視野角の半分の tan。[Crytek SSAO](ssao-crytek.md)）。
+位置は線形深度 z と画面上の位置から計算します。画面の座標 (ndc_x, ndc_y) を −1〜1 で表すと $x = \mathrm{ndc}_x\, z \tan_X$、$y = \mathrm{ndc}_y\, z \tan_Y$ です（tanX・tanY は視野角の半分の tan。[Crytek SSAO](ssao-crytek.md)）。
 
 法線は隣の画素の位置との差を 2 本とって外積を取れば求まります。ここでの工夫は左右・上下のうち深度の差が小さい側を選ぶことです。物体の輪郭では片側が別の面になっていて、そちらを使うと法線が大きくずれます。差が小さいほうは同じ面の側である可能性が高いからです。
 
