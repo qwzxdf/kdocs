@@ -61,7 +61,30 @@ float3 VolumetricGodRays(float3 camera_pos, float3 pixel_world_pos, float2 pixel
 
 この方式は単散乱の積分をステップで離散化したものです。視線上の位置 s における太陽光の寄与は、「その位置が日向か（シャドウ）」「その位置の霧の密度」「太陽と視線のなす角による散乱の強さ（位相関数）」の積です。これを視線に沿って足し合わせます（さらに厳密には、各サンプルからカメラまでの透過率も掛けますが、薄い霧では省略されることも多いです）。
 
-<div class="formula">L = ∫ shadow(s) · density(s) · phase(θ) · T(s) ds　≈　Σ shadow_i · density_i · phase · Δs</div>
+$$
+L = \int \mathrm{shadow}(s)\,\mathrm{density}(s)\,\mathrm{phase}(\theta)\,T(s)\, ds \;\approx\; \sum_i \mathrm{shadow}_i\,\mathrm{density}_i\,\mathrm{phase}\,\Delta s
+$$
+
+記号を説明します。
+
+- $L$: カメラに届く、太陽の散乱光の量です。太陽の色を掛ける前の値です（コードでは最後に `sun_color` を掛けます）。
+- $s$: カメラから視線に沿って進んだ距離（m）です。
+- $\mathrm{shadow}(s)$: 位置 $s$ が日向なら 1、影なら 0 です（PCF では 0〜1）。影の中の霧は、太陽に照らされないので光りません。
+- $\mathrm{density}(s)$: 位置 $s$ の霧の密度です。濃いほど光を散らす粒子が多く、明るく見えます。
+- $\mathrm{phase}(\theta)$: 位相関数です。太陽と視線のなす角 $\theta$ で決まり、前方（太陽の方向）で大きくなります。サンプルごとに変わらないので、和の外に出せます。
+- $T(s)$: 位置 $s$ からカメラまでの透過率です。薄い霧では 1 とみなして省略することがあります。
+- $\Delta s$: 1 ステップの長さ（m）です。コードの `step_length` で、積分の $ds$ を有限の幅にしたものです。
+
+読み方は「視線上の各点で、日向かどうか × 霧の濃さ × 散らす向きの強さを掛けて、全部足したもの」です。
+
+積分を和にするのは、シャドウ マップを引く点が、離散的なサンプルだけだからです。ステップを細かくすれば、和は積分に近づきます。
+
+数値で追います。視線を 10 m 刻みで 8 点（80 m）サンプルし、密度を一様に 0.01、位相関数に $g=0.76$ の Henyey-Greenstein を使います。8 点のうち 5 点が日向で、$T$ は省略します。
+
+- $\theta = 30^\circ$（太陽から少し外れた方向）: $\mathrm{phase} = 0.252$ で、$L = 5 \times 0.01 \times 0.252 \times 10 = 0.126$
+- $\theta = 0^\circ$（太陽の方向）: $\mathrm{phase} = 2.43$ で、$L = 5 \times 0.01 \times 2.43 \times 10 = 1.216$
+
+同じ霧と影でも、太陽の方向を見ると約 10 倍明るくなります。8 点とも日向（影なし）なら、$\theta = 30^\circ$ で 0.202 になり、影のぶんだけ光の筋が弱まる様子が分かります。
 
 コードの `accumulated += shadow * height_density * phase * step_length` がこの和の 1 項です。`shadow` は 0 か 1（PCF を使えば 0〜1）の値で、シャドウ マップから得ます。
 

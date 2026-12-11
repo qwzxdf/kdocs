@@ -36,10 +36,16 @@ tags:
 
 球の上の高さ `h` の点から地平線を見ます。地平線の方向は視線が球にちょうど接する方向です。接点、視点、球の中心を結ぶと接点で直角の三角形ができます。斜辺は `R + h`、接点から中心への辺は `R` なので、視線が水平から下へ下がる角度 `θ` は、次のとおりです。
 
-```text
-cos θ = R / (R + h)
-接点までの距離 d = sqrt((R + h)² − R²)
-```
+$$
+\cos\theta = \frac{R}{R + h}, \qquad d = \sqrt{(R + h)^2 - R^2}
+$$
+
+- $R$: 惑星の半径（km）です。ここでは 6360 km です。
+- $h$: 視点の、地表からの高さ（km）です。0 なら $\theta = 0$ で、地平線は水平に見えます。
+- $\theta$: 地平線の方向が、水平から下へ下がる角度です。高く登るほど大きくなります。
+- $d$: 視点から接点までの距離（km）です。直角三角形のピタゴラスの定理から出ます。
+
+読み方は「高さ $h$ が大きいほど、地平線が下がって見える」です。数値で追います。$h = 1$ km なら $\cos\theta = 6360/6361 = 0.99984$ で $\theta = 1.016^\circ$、$d = 112.8$ km です。$h = 10$ km では $\theta = 3.211^\circ$、$d = 356.8$ km、$h = 100$ km では $\theta = 10.094^\circ$、$d = 1132$ km です。高さが 100 倍になっても、角度は 10 倍にしか増えません（$\theta \approx \sqrt{2h/R}$ のように、高さの平方根に近い増え方です）。
 
 <svg class="fig flow" viewBox="0 0 660 380" role="img" aria-label="高さによる地平線の落ち込み"><defs><marker id="f1" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker></defs><text x="14" y="22" class="fig-title">地平線の落ち込み</text><text x="330" y="22" text-anchor="middle" style="font-size:13px;font-weight:700">高さによる地平線の落ち込み（縮尺は誇張）</text><circle cx="330" cy="330" r="192" fill="rgba(76,139,245,0.18)" stroke="#4c8bf5" stroke-width="2"/><circle cx="330" cy="330" r="170" fill="rgba(148,163,184,0.25)" stroke="#94a3b8" stroke-width="2"/><circle cx="330" cy="150" r="5" fill="#2e9e5b"/><line x1="330" y1="150" x2="385.9" y2="169.4" stroke="#2e9e5b" stroke-width="2"/><line x1="330" y1="150" x2="480" y2="150" stroke="#2e9e5b" stroke-dasharray="4 3"/><text x="318" y="144" text-anchor="end" style="font-size:12px;font-weight:700">地上 1 km</text><circle cx="330" cy="90" r="5" fill="#e5aa28"/><line x1="330" y1="90" x2="450.0" y2="209.6" stroke="#e5aa28" stroke-width="2"/><line x1="330" y1="90" x2="480" y2="90" stroke="#e5aa28" stroke-dasharray="4 3"/><text x="318" y="84" text-anchor="end" style="font-size:12px;font-weight:700">高さ 400 km 相当</text><text x="330" y="338" text-anchor="middle" style="font-size:13px;font-weight:400">惑星</text><text x="180" y="144" text-anchor="start" style="font-size:12px;font-weight:400">大気</text><text x="530" y="110" text-anchor="start" style="font-size:11px;font-weight:400">破線: 水平</text><text x="530" y="126" text-anchor="start" style="font-size:11px;font-weight:400">実線: 地平線の方向</text><text x="530" y="142" text-anchor="start" style="font-size:11px;font-weight:400">落ち込み = acos(R / (R + h))</text></svg>
 
@@ -53,13 +59,25 @@ C++ で数えると高さ 2 m で 0.045°（接点まで 5 km）、1 km で 1.01
 
 ### 縁で光が積もる理由 {#rim}
 
-縁の青い帯は視線が大気を通る距離から説明できます。大気の殻の内側の半径を `Rb`、外側を `Rt` とします。球の中心から最短距離 `b` を通る直線が、殻の内側（半径 `Rt` の球の中）を通る長さは `2 × sqrt(Rt² − b²)` です。
+縁の青い帯は視線が大気を通る距離から説明できます。大気の殻の内側の半径を `Rb`、外側を `Rt` とします。球の中心から最短距離 $b$ を通る直線が、半径 $R_t$ の球の中を通る長さは、次のとおりです。
+
+$$
+l = 2\sqrt{R_t^2 - b^2}
+$$
+
+$R_t$ は大気の外側の半径（km）、$b$ は直線が地球の中心に最も近づく距離（km）で、$b$ が小さいほど深い所を通ります。直角三角形（中心、直線の中点、球との交点）にピタゴラスの定理を使い、片側が $\sqrt{R_t^2 - b^2}$、両側で 2 倍です。$R_b = 6360$ km、$R_t = 6460$ km なら、$b = R_b$（地表に接する）で片側 1132 km、$b = R_b + 50$ km（高さ 50 km に接する）で両側 $2\sqrt{6460^2 - 6410^2} = 1604$ km です。
 
 - 地表から真上: 100 km
 - 地表から水平（`b = Rb`）: 1132 km（片側）
 - 宇宙から見た地表に接する視線: 2265 km（両側）
 
-宇宙から縁を見ると真上の 22.6 倍の距離を通ります。ただし、大気は上へ行くほど薄くなるので、距離だけでは足りません。密度を指数 `exp(−高さ / 8 km)` として視線に沿って積分した「柱密度」を数えます。
+宇宙から縁を見ると真上の 22.6 倍の距離を通ります。ただし、大気は上へ行くほど薄くなるので、距離だけでは足りません。密度を、高さ $h$ の指数 $e^{-h/8\,\text{km}}$ として、視線に沿って積分した「柱密度」を数えます。
+
+$$
+N = \int e^{-h(s)/H}\, ds
+$$
+
+$s$ は視線に沿った距離（km）、$h(s)$ はその位置の地表からの高さ（km）、$H = 8$ km はレイリーのスケール ハイトです。$N$ は、地表の密度で何 km 進んだのと同じか、を表す等価な長さ（km）です。真上なら $N \approx H = 8$ km で、接線の視線は、その 70.7 倍の約 566 km になります。
 
 <svg class="fig flow" viewBox="0 0 660 300" role="img" aria-label="縁の柱密度"><defs><marker id="f2" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker></defs><text x="14" y="22" class="fig-title">接点の高度ごとの柱密度</text><line x1="70" y1="250" x2="570" y2="250" stroke="currentColor" stroke-width="1.5"/><line x1="70" y1="250" x2="70" y2="60" stroke="currentColor" stroke-width="1.5"/><polyline fill="none" stroke="#4c8bf5" stroke-width="2.5" points="70.0,82.1 111.7,160.1 153.3,201.9 236.7,236.2 403.3,248.9"/><circle cx="70.0" cy="82.1" r="4" fill="#4c8bf5"/><text x="78.0" y="76.06375" text-anchor="start" style="font-size:11px;font-weight:700">70.7</text><circle cx="111.7" cy="160.1" r="4" fill="#4c8bf5"/><text x="119.66666666666666" y="154.0825" text-anchor="start" style="font-size:11px;font-weight:700">37.9</text><circle cx="153.3" cy="201.9" r="4" fill="#4c8bf5"/><text x="161.33333333333331" y="195.85875" text-anchor="start" style="font-size:11px;font-weight:700">20.3</text><circle cx="236.7" cy="236.2" r="4" fill="#4c8bf5"/><text x="244.66666666666666" y="230.20125000000002" text-anchor="start" style="font-size:11px;font-weight:700">5.8</text><circle cx="403.3" cy="248.9" r="4" fill="#4c8bf5"/><text x="411.3333333333333" y="242.86" text-anchor="start" style="font-size:11px;font-weight:700">0.48</text><line x1="70" y1="247.625" x2="570" y2="247.625" stroke="#e5484d" stroke-dasharray="5 4"/><text x="564" y="241.625" text-anchor="end" style="font-size:12px;font-weight:400">真上（地表から）= 1</text><text x="70.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">0</text><text x="153.33333333333331" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">10</text><text x="236.66666666666666" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">20</text><text x="320.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">30</text><text x="403.3333333333333" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">40</text><text x="486.6666666666667" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">50</text><text x="570.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">60</text><text x="62" y="254.0" text-anchor="end" style="font-size:11px;font-weight:400">0</text><text x="62" y="206.5" text-anchor="end" style="font-size:11px;font-weight:400">20</text><text x="62" y="159.0" text-anchor="end" style="font-size:11px;font-weight:400">40</text><text x="62" y="111.5" text-anchor="end" style="font-size:11px;font-weight:400">60</text><text x="62" y="64.0" text-anchor="end" style="font-size:11px;font-weight:400">80</text><text x="320.0" y="288" text-anchor="middle" style="font-size:12px;font-weight:400">接点の高度（km）</text><text x="74" y="52" text-anchor="start" style="font-size:12px;font-weight:400">柱密度（真上を 1 とした倍率）</text></svg>
 

@@ -40,16 +40,17 @@ tags:
 
 カメラの高さを `y_c`、雲の層の高さを `y_l` とします。カメラから単位ベクトル `d` の向きに伸ばした視線が層に届くまでの長さ `t` は、`d.y × t = y_l − y_c` から次のように決まります。
 
-```text
-t = (y_l − y_c) / d.y
-当たる点 = カメラ位置.xz + d.xz × t
-```
+$$
+t = \frac{y_l - y_c}{d_y}, \qquad \mathbf{p}_{xz} = \mathbf{c}_{xz} + \mathbf{d}_{xz}\, t
+$$
+
+$t$ は視線が層に届くまでの長さ（m）、$y_l$ は層の高さ、$y_c$ はカメラの高さ、$d_y$ は単位ベクトル $\mathbf{d}$ の上向きの成分です。$\mathbf{c}$ はカメラの位置、$\mathbf{p}_{xz}$ は当たる点の水平位置です。$d_y$ が小さい（地平線）ほど $t$ が大きくなります。たとえば $y_l - y_c = 1000$ m なら、$d_y = 1$ で $t = 1000$ m、$d_y = 0.5$ で 2000 m、$d_y = 0.1$ で 10000 m、$d_y = 0.02$ で 50000 m です。
 
 `d.y` が 0 に近づく（地平線）と `t` は発散します。視線が真上（`d.y = 1`）なら `t` は層までの高さそのもので、当たる点はカメラの真上です。この `t` の発散が地平線付近で起きる問題の原因です。
 
 ### 仰角ごとの当たる位置 {#plane-distance}
 
-層の高さが 1500 m（カメラの上）のとき仰角 `e` の視線が当たる水平距離は `1500 / tan(e)` です。
+層の高さが 1500 m（カメラの上）のとき、仰角 $e$ の視線が当たる水平距離は $1500 / \tan e$ です。$\tan e = $ 高さ ÷ 水平距離なので、水平距離は 高さ ÷ $\tan e$ になります。
 
 <svg class="fig flow" viewBox="0 0 720 290" role="img" aria-label="雲の層に視線が当たる位置"><defs><marker id="f1" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker></defs><text x="14" y="22" class="fig-title">仰角ごとの当たる位置</text><text x="330" y="24" text-anchor="middle" style="font-size:13px;font-weight:700">横から見た図：視線が雲の層に当たる位置（層の高さ 1500 m）</text><line x1="60" y1="145.0" x2="700" y2="145.0" stroke="#4c8bf5" stroke-width="3"/><text x="690" y="137.0" text-anchor="end" style="font-size:12px;font-weight:700">雲の層</text><line x1="60" y1="250" x2="700" y2="250" stroke="#94a3b8" stroke-width="2"/><text x="690" y="268" text-anchor="end" style="font-size:12px;font-weight:400">カメラの高さ</text><line x1="60" y1="250" x2="120.6" y2="145.0" stroke="#2e9e5b" stroke-width="2"/><circle cx="120.6" cy="145.0" r="4" fill="#2e9e5b"/><text x="120.62177826491073" y="165.0" text-anchor="middle" style="font-size:12px;font-weight:700">60° → 0.9 km</text><line x1="60" y1="250" x2="165.0" y2="145.0" stroke="#2e9e5b" stroke-width="2"/><circle cx="165.0" cy="145.0" r="4" fill="#2e9e5b"/><text x="165.00000000000003" y="165.0" text-anchor="middle" style="font-size:12px;font-weight:700">45° → 1.5 km</text><line x1="60" y1="250" x2="348.5" y2="145.0" stroke="#e5aa28" stroke-width="2"/><circle cx="348.5" cy="145.0" r="4" fill="#e5aa28"/><text x="348.4851290427354" y="165.0" text-anchor="middle" style="font-size:12px;font-weight:700">20° → 4.1 km</text><line x1="60" y1="250" x2="655.5" y2="145.0" stroke="#e5484d" stroke-width="2"/><circle cx="655.5" cy="145.0" r="4" fill="#e5484d"/><text x="655.4845910598596" y="165.0" text-anchor="middle" style="font-size:12px;font-weight:700">10° → 8.5 km</text><text x="390" y="232" text-anchor="middle" style="font-size:12px;font-weight:400">5° では 17 km、1° では 86 km 先（図の外）</text><circle cx="60" cy="250" r="5" fill="currentColor"/><text x="60" y="270" text-anchor="middle" style="font-size:12px;font-weight:400">カメラ</text></svg>
 
