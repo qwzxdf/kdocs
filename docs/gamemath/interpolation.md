@@ -9,7 +9,7 @@ tags:
 **補間**は、2 つの値の間をなめらかにつなぐ計算です。ゲームでは移動・色の変化・UI のアニメーション・カメラの追従・音量の変化など、あらゆる場面に出てきます。その中心にあるのが線形補間（lerp）です。式は一行ですが使い方のバリエーション（逆補間・リマップ・時間に依存しない補間など）を知っているかどうかで、書けるコードが大きく変わります。
 
 !!! tip "ポイント"
-    - <strong>lerp(a, b, t) ＝ a + (b - a) × t</strong>。t が 0 なら a、1 なら b。
+    - <strong>$\mathrm{lerp}(a, b, t) = a + (b - a)\,t$</strong>。t が 0 なら a、1 なら b。
     - <strong>t は 0〜1 の割合</strong>。範囲外にしたくなければ clamp する。
     - 逆の操作は逆補間（inverse lerp）。範囲を別の範囲へ写すのがリマップ。
     - `lerp(current, target, 0.1f)` を毎フレーム書く方法は、フレームレートで挙動が変わる。指数減衰で直す。
@@ -20,9 +20,18 @@ tags:
 
 2 つの値 a と b の間を割合 t で混ぜます。
 
-```text
-lerp(a, b, t) = a + (b - a) × t
-```
+$$
+\mathrm{lerp}(a,\ b,\ t) = a + (b - a)\,t = (1 - t)\,a + t\,b
+$$
+
+- $a$: 始点の値です。$t=0$ のときの結果になります。
+- $b$: 終点の値です。$t=1$ のときの結果になります。
+- $t$: 混ぜる割合です。0 から 1 の間で、0.5 なら真ん中になります。
+- $b - a$: 始点から終点までの距離（差）です。これに $t$ を掛けた分だけ、$a$ から進みます。
+
+読み方は「$a$ から $b$ へ向かう道のうち、$t$ の割合だけ進んだ所」です。右側の形 $(1-t)\,a + t\,b$ は、$a$ と $b$ を $1-t$ と $t$ の重みで混ぜる、と読めます。重みの合計がいつも 1 なので、結果は $a$ と $b$ の間から出ません（$t$ が 0〜1 のとき）。
+
+数値で追います。$a=10,\ b=30$ のとき、$t=0$ は 10、$t=0.25$ は $10+20\times0.25=15$、$t=0.5$ は 20、$t=1$ は 30 です。$t=1.5$ なら 40 で、終点の先まで進みます（外挿）。
 
 <svg class="fig illust" viewBox="0 0 720 150" role="img" aria-label="線形補間の数直線">
 <text x="20" y="24" class="fig-title">a = 10、b = 50 の間を t で混ぜる</text>
@@ -80,9 +89,11 @@ Vector3 position = Vector3::Lerp(start, end, t);
 
 lerp の**逆**です。値 v が、a と b の間のどこにあるか（0〜1 の割合）を求めます。
 
-```text
-inverse_lerp(a, b, v) = (v - a) / (b - a)
-```
+$$
+\mathrm{inverse\_lerp}(a,\ b,\ v) = \frac{v - a}{b - a}
+$$
+
+$v$ は調べたい値、$a$ と $b$ は範囲の両端です。分子 $v-a$ は「始点からどれだけ進んだか」、分母 $b-a$ は「全体の長さ」なので、その割合が 0〜1 で出ます。$a=5,\ b=20,\ v=14$ なら $\frac{9}{15}=0.6$ です。$v=a$ で 0、$v=b$ で 1、範囲の外では 0 未満や 1 を超える値になります。$a=b$ のときは分母が 0 になり、割り算が破綻します。
 
 ```cpp
 float InverseLerp(float a, float b, float v) {
@@ -116,6 +127,14 @@ float Remap(float v, float in_min, float in_max, float out_min, float out_max) {
 | ワールド座標から UI 座標に | ミニマップ |
 | スコアからランクに | 値の範囲を段階に |
 
+式にすると、次のとおりです。
+
+$$
+\mathrm{remap}(v) = \mathrm{lerp}\Bigl(o_0,\ o_1,\ \frac{v - i_0}{i_1 - i_0}\Bigr)
+$$
+
+$[i_0, i_1]$ が入力の範囲、$[o_0, o_1]$ が出力の範囲です。内側の割り算が逆補間で、外側が lerp です。距離 2〜30 m を音量 1〜0 に写す場合（$i_0=2,\ i_1=30,\ o_0=1,\ o_1=0$）、距離 16 m は割合 $\frac{14}{28}=0.5$ で、音量は $1+(0-1)\times0.5=0.5$ です。
+
 範囲の外では、clamp する版（`ClampedRemap`）にするかどうかを場面で決めます。
 
 ## 補間の種類
@@ -125,7 +144,7 @@ float Remap(float v, float in_min, float in_max, float out_min, float out_max) {
 | <strong>線形補間（lerp）</strong> | 直線 | 一定の速さ |
 | バイリニア補間 | 2 方向の lerp | 画像・高さマップ・ノイズ |
 | 三線形補間 | 3 方向の lerp | 3D の格子・ミップマップ |
-| smoothstep | 3t² - 2t³ | 滑らかな切り替え |
+| smoothstep | $3t^2 - 2t^3$ | 滑らかな切り替え |
 | イージング | 任意の曲線 | 動きの「感触」（[イージング](easing.md)） |
 | ベジェ・スプライン | 曲線 | パス・カーブ（[曲線](curves.md)） |
 | slerp | 球面上 | 回転（[3D：回転](rotation.md)） |
@@ -133,6 +152,16 @@ float Remap(float v, float in_min, float in_max, float out_min, float out_max) {
 ### バイリニア補間
 
 格子の 4 つの角の値から、中間の値を求めます。まず横方向に 2 回 lerp、次に縦方向に 1 回 lerp します。
+
+$$
+\begin{aligned}
+\mathrm{top} &= \mathrm{lerp}(v_{00},\ v_{10},\ t_x) \\
+\mathrm{bottom} &= \mathrm{lerp}(v_{01},\ v_{11},\ t_x) \\
+\mathrm{result} &= \mathrm{lerp}(\mathrm{top},\ \mathrm{bottom},\ t_y)
+\end{aligned}
+$$
+
+$v_{00}, v_{10}, v_{01}, v_{11}$ は、四角の左上・右上・左下・右下の角の値です。$t_x, t_y$ は、四角の中での位置の割合（0〜1）で、左端が $t_x=0$、上端が $t_y=0$ です。たとえば $v_{00}=0,\ v_{10}=10,\ v_{01}=20,\ v_{11}=30$ で、$t_x=t_y=0.5$ なら、top は 5、bottom は 25、結果は 15 で、4 つの角の平均になります。縦に先に lerp しても、結果は同じです。
 
 ```cpp
 float Bilerp(float v00, float v10, float v01, float v11, float tx, float ty) {
@@ -150,11 +179,18 @@ float Bilerp(float v00, float v10, float v01, float v11, float tx, float ty) {
 
 始まりと終わりをなめらかにした、0 から 1 への切り替えです。
 
-```text
-smoothstep(edge0, edge1, x):
-  t = clamp((x - edge0) / (edge1 - edge0), 0, 1)
-  return t × t × (3 - 2t)
-```
+$$
+t = \mathrm{clamp}\Bigl(\frac{x - e_0}{e_1 - e_0},\ 0,\ 1\Bigr), \qquad \mathrm{smoothstep}(e_0,\ e_1,\ x) = t^2\,(3 - 2t)
+$$
+
+- $e_0, e_1$: 切り替えの始まりと終わりの値です（コードの `edge0`・`edge1`）。
+- $x$: 調べたい値です。$e_0$ 以下なら 0、$e_1$ 以上なら 1 を返します。
+- $t$: $x$ を 0〜1 に直した割合です（逆補間と clamp）。
+- $3t^2 - 2t^3$: 0 から 1 へ上がる 3 次の曲線です。
+
+この形になる理由は、両端で傾きを 0 にするためです。微分すると $6t - 6t^2 = 6t(1-t)$ で、$t=0$ と $t=1$ で 0 になります。3 次式 $at^3+bt^2$ に、$f(1)=1$ と $f'(1)=0$ を課すと、$a=-2,\ b=3$ が決まります。
+
+$t=0.25$ なら $3\times0.0625-2\times0.015625=0.156$、$t=0.5$ なら 0.5、$t=0.75$ なら 0.844 です。線形なら 0.25・0.5・0.75 なので、端の付近が緩やかになっています。
 
 ```cpp
 float SmoothStep(float edge0, float edge1, float x) {
@@ -165,7 +201,7 @@ float SmoothStep(float edge0, float edge1, float x) {
 
 - 端の傾きが 0: 動き出しと止まりが急にならない
 - HLSL・GLSL に標準で入っている: `smoothstep(e0, e1, x)`
-- smootherstep: `6t⁵ - 15t⁴ + 10t³`。端の曲がりがさらに滑らか
+- smootherstep: $6t^5 - 15t^4 + 10t^3$。端の曲がりがさらに滑らか（$t=0.25$ で約 0.104）
 - 使いどころ: フェード・距離による切り替え・ノイズ・マスク
 
 ## 時間に依存しない補間（指数減衰）
@@ -188,8 +224,24 @@ position = Lerp(position, target, t);
 ```
 
 - `rate`: 追従の速さ（大きいほど速い。10 なら約 0.1 秒で 63%、約 0.3 秒で 95% 近づく）
-- `1 - exp(-rate × dt)`: フレーム数が違っても同じ時間では同じだけ近づくことを保証する式
-- 別の書き方: `pow(残りの割合, dt)`。`残りの割合` は 1 秒後に残る割合（例 0.01）
+- $1 - e^{-k\,\Delta t}$: フレーム数が違っても同じ時間では同じだけ近づくことを保証する式
+- 別の書き方: $r^{\Delta t}$。$r$ は 1 秒後に残る割合（例 0.01）
+
+式で書くと、1 フレームで進む割合 $t$ は次のとおりです。
+
+$$
+t = 1 - e^{-k\,\Delta t}
+$$
+
+- $k$: 追従の速さ（`rate`、単位は 1/秒）です。大きいほど速く目標に近づきます。
+- $\Delta t$: 前のフレームからの経過時間（`delta_time`、秒）です。
+- $e$: ネイピア数（約 2.718）です。$e^{-k\Delta t}$ は、$\Delta t$ のあいだに「まだ残っている距離の割合」です。
+
+$e^{-k\Delta t}$ は、時間を足すと掛け算になる性質（$e^{-k(t_1+t_2)}=e^{-kt_1}e^{-kt_2}$）があります。1/60 秒を 2 回進んでも、1/30 秒を 1 回進んでも、残る割合は同じ $e^{-k/30}$ です。フレームレートによらない理由はこれです。
+
+数値で追います。$k=10$ のとき、1/60 秒のフレームでは $t=1-e^{-10/60}\approx0.154$、1/144 秒のフレームでは $t\approx0.067$ です。固定の 0.1 を毎フレーム使うと、1 秒後に残る距離は 60 FPS で $0.9^{60}\approx0.0018$、144 FPS で $0.9^{144}\approx2.6\times10^{-7}$ と、桁違いになります。
+
+$r^{\Delta t}$ の形は、$r=e^{-k}$ とおいた同じ式です。$r=0.01$ なら $k=-\ln0.01\approx4.6$ で、「1 秒で 99% 近づく」速さです。
 
 ```cpp
 float Damp(float current, float target, float rate, float delta_time) {
@@ -206,9 +258,11 @@ float Damp(float current, float target, float rate, float delta_time) {
 
 **三角形の中の点**の値を 3 つの頂点の値から補間する方法です。三角形の頂点 A, B, C の値が a, b, c のとき、点 P の重心座標 (u, v, w)（合計 1）を使って、次のように求めます。
 
-```text
-値(P) = u × a + v × b + w × c
-```
+$$
+f(P) = u\,a + v\,b + w\,c, \qquad u + v + w = 1
+$$
+
+$u, v, w$ は、点 P が頂点 A・B・C にどれだけ近いかを表す重みです。P が A に一致すれば $(1, 0, 0)$、辺 AB の中点なら $(0.5, 0.5, 0)$、三角形の中心なら $(\frac13, \frac13, \frac13)$ で、3 つの値の平均になります。三角形の内側では、3 つとも 0 以上です。1 つでも負なら、P は三角形の外にあります。lerp の 2 点の混ぜ方を、3 点に広げたものです。
 
 | 使いどころ | 説明 |
 | --- | --- |
@@ -248,10 +302,10 @@ float Damp(float current, float target, float rate, float delta_time) {
 ## これだけ覚える
 
 !!! abstract "まとめ"
-    - [x] <strong>lerp(a, b, t) ＝ a + (b - a) × t</strong>。t は 0〜1 を clamp
+    - [x] <strong>$\mathrm{lerp}(a, b, t) = a + (b - a)\,t$</strong>。t は 0〜1 を clamp
     - [x] 逆補間で割合を出し、リマップで範囲を変換
     - [x] smoothstep で、なめらかな切り替え
-    - [x] 追従は`1 - exp(-rate × dt)`。毎フレームの固定 t は避ける
+    - [x] 追従は $1 - e^{-k\,\Delta t}$。毎フレームの固定 t は避ける
     - [x] 角度は最短で、回転は slerp、色は線形空間で
 
 ## 関連ページ

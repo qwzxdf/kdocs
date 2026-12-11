@@ -147,7 +147,13 @@ DirectXMath は**左手系（`LH`）と右手系（`RH`）の両方の関数を�
 
 ## 行ベクトル規約
 
-DirectXMath は**行ベクトル**の規約です。ベクトルを行列の左から掛けます（`v' = v * M`）。
+DirectXMath は**行ベクトル**の規約です。ベクトルを行列の左から掛けます。
+
+$$
+\mathbf{v}' = \mathbf{v}\,\mathbf{M}
+$$
+
+$\mathbf{v}$ は変換前の位置を横に並べた行ベクトル $(x,\ y,\ z,\ 1)$、$\mathbf{M}$ は 4×4 の行列、$\mathbf{v}'$ は変換後の位置です。末尾の 1 は、平行移動を効かせるための成分です（方向なら 0）。複数の行列は、$\mathbf{v}\,\mathbf{M}_1\mathbf{M}_2$ のように、先に適用するものを左に書きます。
 
 ```cpp
 // ワールド行列：拡大 → 回転 → 平行移動 の順に左から掛ける
@@ -159,8 +165,8 @@ XMVECTOR clip = XMVector4Transform(local, world * view * proj);
 
 | 項目 | 行ベクトル（DirectXMath） | 列ベクトル（glm、OpenGL の数式） |
 | --- | --- | --- |
-| 変換の式 | `v' = v * M` | `v' = M * v` |
-| 合成の順番 | 左から右（`S * R * T`） | 右から左（`T * R * S`） |
+| 変換の式 | $\mathbf{v}' = \mathbf{v}\mathbf{M}$ | $\mathbf{v}' = \mathbf{M}\mathbf{v}$ |
+| 合成の順番 | 左から右（$\mathbf{S}\mathbf{R}\mathbf{T}$） | 右から左（$\mathbf{T}\mathbf{R}\mathbf{S}$） |
 | 平行移動の位置 | 行列の4 行目 | 行列の4 列目 |
 
 詳しくは [行列](matrices.md) を見てください。

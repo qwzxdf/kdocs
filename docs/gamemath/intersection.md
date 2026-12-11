@@ -12,7 +12,7 @@ tags:
     - 判定は<strong>「安い判定を先、高い判定を後」</strong>の順に行う（円・AABB → 詳細な形）。
     - 距離の比較は<strong>2 乗のまま</strong>。平方根を避ける。
     - 点と円・円と円・AABB と AABBは、最も基本で最も速い。
-    - 線分・光線の判定はパラメータ t（`始点 + 方向 × t`）で考える。
+    - 線分・光線の判定はパラメータ t（$\text{始点} + \text{方向} \times t$）で考える。
     - 速く動く物は、すり抜ける。光線（スイープ）で判定する。
     - 数が多いときは空間分割で、判定する組み合わせを減らす。
 
@@ -20,10 +20,12 @@ tags:
 
 | 判定 | 式 | コード |
 | --- | --- | --- |
-| **点と円** | `|P - C|² ≤ r²` | 距離の 2 乗と半径の 2 乗を比べる |
-| 点と矩形（AABB） | `min ≤ P ≤ max`（各軸） | 各軸で範囲内か |
-| 点と球 | 円と同じ（3D） | `|P - C|² ≤ r²` |
+| **点と円** | $\lVert P - C\rVert^2 \le r^2$ | 距離の 2 乗と半径の 2 乗を比べる |
+| 点と矩形（AABB） | $\mathrm{min} \le P \le \mathrm{max}$（各軸） | 各軸で範囲内か |
+| 点と球 | 円と同じ（3D） | $\lVert P - C\rVert^2 \le r^2$ |
 | 点と多角形 | 光線法・外積法 | 下記 |
+
+$P$ は調べる点、$C$ は円（球）の中心、$r$ は半径、$\lVert\cdot\rVert$ はベクトルの長さです。距離そのものは $\sqrt{dx^2+dy^2}$ ですが、両辺が 0 以上なので、2 乗のまま比べても大小は変わりません。平方根を避けるので速くなります。$P=(3,4),\ C=(0,0),\ r=5$ なら、$9+16=25\le25$ で、ちょうど円の上（内側として扱う）です。
 
 ```cpp
 bool PointInCircle(Vector2 p, Vector2 center, float radius) {
@@ -74,6 +76,12 @@ bool CircleVsCircle(Vector2 c1, float r1, Vector2 c2, float r2) {
 
 **中心間の距離 ≤ 半径の和**です。3D の球と球も同じ式です。
 
+$$
+\lVert C_1 - C_2\rVert^2 \le (r_1 + r_2)^2
+$$
+
+$C_1, C_2$ は 2 つの中心、$r_1, r_2$ は半径です。2 つの円が接する瞬間、中心間の距離がちょうど半径の和になります。それより近ければ重なっています。右辺も 2 乗にすれば、平方根を取らずに済みます。$C_1=(0,0),\ C_2=(5,0),\ r_1=2,\ r_2=3$ なら、$25\le25$ で接しています。
+
 ### AABB と AABB
 
 軸平行の矩形（箱）どうしは各軸で範囲が重なっているかで判定します。全ての軸で重なっていれば交差です。
@@ -104,27 +112,44 @@ bool CircleVsAabb(Vector2 center, float radius, Vector2 min, Vector2 max) {
 
 ### 球と平面
 
-平面の式（法線 n・平面上の点 Q）に対し、球の中心 C の符号付き距離は `d = (C - Q)・n` です。
+平面の式（法線 n・平面上の点 Q）に対し、球の中心 C の符号付き距離は次の式です。
+
+$$
+d = (C - Q)\cdot\mathbf{n}
+$$
+
+$\mathbf{n}$ は平面の法線（長さ 1）、$Q$ は平面の上の 1 点、$C$ は球の中心です。$C-Q$ を法線の向きへ射影した長さなので、$d$ は「平面から中心までの、法線方向の距離」です。表側なら正、裏側なら負、平面の上なら 0 です。
 
 | 条件 | 意味 |
 | --- | --- |
-| `|d| ≤ r` | 球が平面と交差 |
-| `d > r` | 平面の表側にある（交差しない） |
-| `d < -r` | 平面の裏側にある |
+| $\lvert d\rvert \le r$ | 球が平面と交差 |
+| $d > r$ | 平面の表側にある（交差しない） |
+| $d < -r$ | 平面の裏側にある |
+
+$\mathbf{n}=(0,1,0),\ Q=(0,0,0)$ の平面（床）に、中心 $(0,3,0)$・半径 1 の球なら、$d=3>1$ で、表側にあって交差しません。中心 $(0,0.5,0)$ なら $d=0.5\le1$ で、床に食い込んでいます。$\mathbf{n}$ が単位ベクトルでないと、$d$ が距離になりません。
 
 視錐台のカリングは、6 つの平面に対して、この判定を行うものです（[深度とカリング](../3d/depth-culling.md)）。
 
 ## 線分と線分（2D）
 
-2 本の線分 **P + t・r** と Q + u・s が交わるかを外積で調べます。
+2 本の線分 $P_0 + t\,\mathbf{r}$ と $Q_0 + u\,\mathbf{s}$ が交わるかを外積で調べます。
 
-```text
-r = P1 - P0,  s = Q1 - Q0
-t = cross(Q0 - P0, s) / cross(r, s)
-u = cross(Q0 - P0, r) / cross(r, s)
-```
+$$
+\mathbf{r} = P_1 - P_0, \quad \mathbf{s} = Q_1 - Q_0, \qquad
+t = \frac{(Q_0 - P_0) \times \mathbf{s}}{\mathbf{r} \times \mathbf{s}}, \quad
+u = \frac{(Q_0 - P_0) \times \mathbf{r}}{\mathbf{r} \times \mathbf{s}}
+$$
 
-`0 ≤ t ≤ 1` かつ `0 ≤ u ≤ 1` なら、交差しています。
+- $P_0, P_1$ と $Q_0, Q_1$: 2 本の線分の端点です。
+- $\mathbf{r}, \mathbf{s}$: それぞれの線分の方向と長さをもつベクトルです。
+- $t, u$: 交点が、各線分のどこにあるかの割合です。0 で始点、1 で終点です。
+- $\times$: 2D の外積 $a_x b_y - a_y b_x$ です（結果は数 1 つ。コードの `Cross2D`）。
+
+導き方は、交点で $P_0 + t\mathbf{r} = Q_0 + u\mathbf{s}$ が成り立つことから始めます。両辺と $\mathbf{s}$ の外積を取ると、$\mathbf{s}\times\mathbf{s}=0$ なので $u$ が消え、$t\,(\mathbf{r}\times\mathbf{s}) = (Q_0-P_0)\times\mathbf{s}$ になります。$\mathbf{r}$ との外積を取れば、同じように $u$ が求まります。分母 $\mathbf{r}\times\mathbf{s}$ は、2 本が平行のとき 0 になります。
+
+$0 \le t \le 1$ かつ $0 \le u \le 1$ なら、交差しています。
+
+数値で追います。$P_0=(0,0),\ P_1=(4,4)$ と $Q_0=(0,4),\ Q_1=(4,0)$ なら、$\mathbf{r}=(4,4),\ \mathbf{s}=(4,-4)$、$\mathbf{r}\times\mathbf{s}=4\cdot(-4)-4\cdot4=-32$ です。$Q_0-P_0=(0,4)$ との外積は、$\mathbf{s}$ で $-16$、$\mathbf{r}$ で $-16$ なので、$t=u=0.5$ となり、交点は $(2,2)$ です。
 
 ```cpp
 bool SegmentIntersect(Vector2 p0, Vector2 p1, Vector2 q0, Vector2 q1, Vector2* out) {
@@ -153,13 +178,21 @@ bool SegmentIntersect(Vector2 p0, Vector2 p1, Vector2 q0, Vector2 q1, Vector2* o
 
 ## 光線（レイ）の判定
 
-**光線**は始点 O と方向 Dを持ち、`O + D × t`（`t ≥ 0`）の点の集まりです。当たったかと当たるまでの距離 tを求めます。
+**光線**は始点 O と方向 Dを持ち、$O + D\,t$（$t \ge 0$）の点の集まりです。当たったかと当たるまでの距離 tを求めます。
 
 ### 光線と平面
 
-```text
-t = ((Q - O)・n) / (D・n)
-```
+$$
+t = \frac{(Q - O)\cdot\mathbf{n}}{D\cdot\mathbf{n}}
+$$
+
+- $O$, $D$: 光線の始点と方向です。
+- $\mathbf{n}$: 平面の法線、$Q$: 平面の上の 1 点です。
+- $t$: 当たるまでの、光線の上のパラメータです。$D$ が単位ベクトルなら距離になります。
+
+点 $P=O+tD$ が平面の上にある条件は、$(P-Q)\cdot\mathbf{n}=0$ です。これに代入して $t$ について解くと、上の式になります。分母 $D\cdot\mathbf{n}$ が 0 のときは、光線が平面と平行なので、当たりません。$t<0$ なら、平面は光線の後ろにあります。
+
+$O=(0,5,0)$ から、$D=(0.707,\ -0.707,\ 0)$ の向きに、床（$\mathbf{n}=(0,1,0),\ Q=\mathbf{0}$）へ撃つと、$t=\frac{-5}{-0.707}\approx7.07$、当たる点は $x=7.07\times0.707=5$ で、$(5,0,0)$ です。
 
 ```cpp
 bool RayVsPlane(Vector3 o, Vector3 d, Vector3 plane_point, Vector3 normal, float* t_out) {
@@ -180,7 +213,15 @@ bool RayVsPlane(Vector3 o, Vector3 d, Vector3 plane_point, Vector3 normal, float
 
 ### 光線と球
 
-光線の式を球の式 `|P - C|² = r²` に代入すると、t の 2 次方程式になります。
+光線の式を球の式 $\lVert P - C\rVert^2 = r^2$ に代入すると、t の 2 次方程式になります。
+
+$$
+t^2 + 2b\,t + c = 0, \qquad b = (O - C)\cdot D, \quad c = \lVert O - C\rVert^2 - r^2, \qquad t = -b \pm \sqrt{b^2 - c}
+$$
+
+$D$ は単位ベクトルとします（$D\cdot D=1$ なので、$t^2$ の係数が 1 になる）。$b$ は「始点から中心へ向かう方向と、光線の方向」の内積で、$c$ は「始点が球の外なら正、中なら負」の値です。ルートの中の $b^2-c$ が判別式で、$t$ の 2 つの解が、球に入る点と出る点です。小さいほうが手前です。
+
+$O=(0,0,-5),\ D=(0,0,1)$ で、中心が原点・半径 1 の球なら、$b=-5,\ c=25-1=24$、判別式 $=25-24=1$ で、$t=5\pm1$ です。手前の 4 が、球の表面 $(0,0,-1)$ に当たる点です。
 
 ```cpp
 bool RayVsSphere(Vector3 o, Vector3 d, Vector3 center, float radius, float* t_out) {
@@ -210,6 +251,15 @@ bool RayVsSphere(Vector3 o, Vector3 d, Vector3 center, float radius, float* t_ou
 ### 光線と AABB（スラブ法）
 
 各軸で「箱に入る t」と「出る t」を求め、全軸の入る t の最大と出る t の最小を比べます。
+
+$$
+t_{1} = \frac{\mathrm{min} - O}{D}, \quad t_{2} = \frac{\mathrm{max} - O}{D}, \qquad
+t_{\mathrm{enter}} = \max_{\text{軸}} \min(t_1, t_2), \quad t_{\mathrm{exit}} = \min_{\text{軸}} \max(t_1, t_2)
+$$
+
+$\mathrm{min}, \mathrm{max}$ は箱の、その軸での両端の座標、$O, D$ はその軸の成分です。軸ごとに、光線が 2 枚の板（スラブ）のあいだにいる区間 $[t_1, t_2]$ が決まります。3 つの区間がすべて重なる部分があれば、箱の中を通ります。$t_{\mathrm{enter}}\le t_{\mathrm{exit}}$ かつ $t_{\mathrm{exit}}\ge0$ なら、当たりです。
+
+箱が $[1,3]\times[1,3]$、$O=(0,0)$ のとき、$D=(1,1)$ なら、どちらの軸も $[1,3]$ なので、$t_{\mathrm{enter}}=1\le t_{\mathrm{exit}}=3$ で当たります。$D=(1,0.1)$ なら、X が $[1,3]$、Y が $[10,30]$ で、$t_{\mathrm{enter}}=10>t_{\mathrm{exit}}=3$ となり、外れます。
 
 ```cpp
 bool RayVsAabb(Vector3 o, Vector3 inv_d, Vector3 min, Vector3 max, float* t_out) {
@@ -242,7 +292,15 @@ bool RayVsAabb(Vector3 o, Vector3 inv_d, Vector3 min, Vector3 max, float* t_out)
 
 ### 光線と三角形（Möller–Trumbore 法）
 
-三角形との交差と当たった点の重心座標が 1 回の計算で求まります。
+三角形との交差と当たった点の重心座標が 1 回の計算で求まります。解く式は、次のとおりです。
+
+$$
+O + t\,D = (1 - u - v)\,V_0 + u\,V_1 + v\,V_2
+$$
+
+左辺が光線の上の点、右辺が三角形の上の点（重心座標 $(1-u-v,\ u,\ v)$）です。未知数 $t, u, v$ の 3 つに対して、3 成分の式が 3 本あるので、連立方程式として解けます。コードの $e_1=V_1-V_0,\ e_2=V_2-V_0$ と外積を使うと、1 回の行列式（`det`）の計算で解が出ます。当たりの条件は、$u\ge0,\ v\ge0,\ u+v\le1,\ t\ge0$ です。
+
+$V_0=(0,0,0),\ V_1=(1,0,0),\ V_2=(0,1,0)$ の三角形に、$O=(0.25,0.25,1),\ D=(0,0,-1)$ で撃つと、$\mathrm{det}=1$、$u=0.25,\ v=0.25,\ t=1$ です。重心座標は $(0.5,\ 0.25,\ 0.25)$ で、すべて 0 以上なので、当たっています。
 
 ```cpp
 bool RayVsTriangle(Vector3 o, Vector3 d, Vector3 v0, Vector3 v1, Vector3 v2, float* t_out, float* u_out, float* v_out) {
@@ -329,7 +387,7 @@ bool RayVsTriangle(Vector3 o, Vector3 d, Vector3 v0, Vector3 v1, Vector3 v2, flo
 !!! abstract "まとめ"
     - [x] 基本は<strong>点・円・AABB</strong>。距離は 2 乗のまま
     - [x] 円と AABB は`clamp` で最近接点。線分は外積で t・u
-    - [x] 光線は`O + D × t`。球・平面・AABB（スラブ）・三角形（Möller–Trumbore）
+    - [x] 光線は $O + D\,t$。球・平面・AABB（スラブ）・三角形（Möller–Trumbore）
     - [x] 速い物は光線・スイープ・サブステップですり抜けを防ぐ
     - [x] ブロード → ナローの 2 段階。総当たりを避ける
 
