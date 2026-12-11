@@ -97,6 +97,12 @@ inline JPH::Quat ToJolt(const Quaternion& q) { return JPH::Quat(q.x, -q.y, -q.z,
 
 **物理は固定の刻み（1/60 秒）で進み**、描画は画面のリフレッシュレート（144Hz など）で動きます。描画フレームが物理ステップの間に入ると、位置がカクつきます。前回と今回の物理の位置を補間して描きます。
 
+$$
+\alpha = \frac{a}{\Delta t}, \qquad \mathbf{x}_{\text{描画}} = (1 - \alpha) \, \mathbf{x}_{\text{前}} + \alpha \, \mathbf{x}_{\text{今}}
+$$
+
+$a$ は `accumulator`（まだ物理に使っていない時間、秒）、$\Delta t$ は物理の刻み（1/60 秒）、$\alpha$（アルファ）は「次の物理ステップまでどれだけ進んだか」の割合（0〜1）です。$\mathbf{x}_{\text{前}}$ は前回のステップの位置、$\mathbf{x}_{\text{今}}$ は今回のステップの位置です。$\alpha = 0$ なら前回の位置、$\alpha = 1$ なら今回の位置で、その間を直線でつなぎます。たとえば $a = 0.004$ 秒なら $\alpha = 0.004 \div (1/60) = 0.24$ で、位置が 10 から 11 に動いたなら描く位置は $0.76 \times 10 + 0.24 \times 11 = 10.24$ です。$a$ は $\Delta t$ 未満なので、$\alpha$ は 1 を超えません。
+
 ```cpp
 struct PhysicsTransform {
   Vector3 previous_position;

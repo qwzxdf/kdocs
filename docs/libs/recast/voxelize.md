@@ -69,7 +69,13 @@ void rcCalcGridSize(const float* minBounds, const float* maxBounds, float cellSi
                     int* sizeX, int* sizeZ);
 ```
 
-範囲と `cs` から格子の幅（x）と奥行き（z）をボクセルの個数で求めます。ソースでは `(int)((max - min) / cellSize + 0.5f)` で四捨五入です。たとえば、範囲が 10.0 で `cs = 0.3` なら 10.0 / 0.3 ≒ 33.3 に 0.5 を足して 33 です。33 × 0.3 = 9.9 なので、端の 0.1 は格子の外に出ます。`rcCreateHeightfield` には `bmax` も渡すので格子の端と `bmax` は、わずかにずれることがあります。
+範囲と `cs` から格子の幅（x）と奥行き（z）をボクセルの個数で求めます。ソースでは `(int)((max - min) / cellSize + 0.5f)` で四捨五入です。
+
+$$
+n = \left\lfloor \frac{x_{\max} - x_{\min}}{c_s} + 0.5 \right\rfloor
+$$
+
+$n$ は格子の個数（幅または奥行き）、$x_{\max}$ と $x_{\min}$ は範囲の両端（`bmax` と `bmin` のその軸の値、m）、$c_s$ は `cs`（ボクセルの水平の大きさ、m）です。範囲を 1 マスの大きさで割れば何マス分かが出て、0.5 を足してから切り捨てることで、四捨五入になります。たとえば、範囲が 10.0 で `cs = 0.3` なら 10.0 / 0.3 ≒ 33.3 に 0.5 を足して 33 です。33 × 0.3 = 9.9 なので、端の 0.1 は格子の外に出ます。`rcCreateHeightfield` には `bmax` も渡すので格子の端と `bmax` は、わずかにずれることがあります。
 
 ### rcAllocHeightfield と rcCreateHeightfield と rcFreeHeightField
 

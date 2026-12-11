@@ -136,7 +136,21 @@ void UpdateCharacter(float dt, const Vec3& move_direction, bool jump) {
 }
 ```
 
-まず、接地状態を調べます（`GetGroundState()`）。次に、入力から速度を決めます。接地して地面から離れる向きに動いていないとき速度は「床の速度 + 入力の水平速度 + ジャンプの垂直速度 + dt × 重力」です。それ以外では「今の垂直速度 + 入力の水平速度 + dt × 重力」です。`SetLinearVelocity` で速度を渡し `ExtendedUpdate` を呼びます。<strong>重力は `Update` が自動で掛けません。</strong>引数の `inGravity` はキャラクターが物体の上に立っているとき下の物体を押し下げる力にだけ使われます。
+まず、接地状態を調べます（`GetGroundState()`）。次に、入力から速度を決めます。速度は、接地して地面から離れる向きに動いていないとき、次の式です。
+
+$$
+\mathbf{v} = \mathbf{v}_{\text{床}} + \mathbf{v}_{\text{入力}} + \mathbf{v}_{\text{ジャンプ}} + \Delta t \, \mathbf{g}
+$$
+
+それ以外のとき（空中など）は、次の式です。
+
+$$
+\mathbf{v} = \mathbf{v}_{\text{垂直}} + \mathbf{v}_{\text{入力}} + \Delta t \, \mathbf{g}
+$$
+
+$\mathbf{v}$ は `SetLinearVelocity` に渡す速度（m/s）です。$\mathbf{v}_{\text{床}}$ は立っている床の速度（動く床に乗せて運ぶため）、$\mathbf{v}_{\text{入力}}$ は入力から決めた水平の速度、$\mathbf{v}_{\text{ジャンプ}}$ はジャンプの垂直の初速、$\mathbf{v}_{\text{垂直}}$ は今の垂直方向の速度、$\Delta t$ は 1 回の `Update` の時間、$\mathbf{g}$ は重力加速度ベクトルです。最後の項 $\Delta t \, \mathbf{g}$ が、1 ステップぶんの重力による速度の増え方になります。
+
+$\Delta t = 1/60$ 秒、$\mathbf{g} = (0, -9.81, 0)$ なら、1 ステップで垂直の速度が約 $0.16\ \mathrm{m/s}$ ずつ下向きに増え、60 ステップ（0.5 秒）で約 $4.9\ \mathrm{m/s}$ になります。接地していれば、この項を足さないので、床に押しつけられて速度が溜まり続けることはありません。`SetLinearVelocity` で速度を渡し `ExtendedUpdate` を呼びます。<strong>重力は `Update` が自動で掛けません。</strong>引数の `inGravity` はキャラクターが物体の上に立っているとき下の物体を押し下げる力にだけ使われます。
 
 最後の 4 つの引数は順に `BroadPhaseLayerFilter`、`ObjectLayerFilter`、`BodyFilter`、`ShapeFilter` です（[クエリ](queries.md)）。`{}` は何も除外しません。`TempAllocator` は一時的な確保に使われ関数が戻るまでにすべて解放されます。
 

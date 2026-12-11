@@ -56,7 +56,13 @@ if (did_hit) {
 
 `RRayCast` の第 2 引数は単位ベクトルではなく、「向きと長さを持つベクトル」で、長さを超えた先は当たりとして報告されません。終点は `origin + direction * max_distance` です。
 
-`RayCastResult` の `mFraction` はレイの何割の位置で当たったかです（0 が始点、1 が終点）。距離が欲しいときは `mFraction × max_distance` です。`mSubShapeID2` は複合形状やメッシュのどの部分に当たったかを表します。`RayCastResult` は前の結果より遠い当たりを無視するので、`mFraction` の初期値を持つ新しい `RayCastResult` で呼びます。当たらなければ `false` が返り `hit` は変更されません。
+`RayCastResult` の `mFraction` はレイの何割の位置で当たったかです（0 が始点、1 が終点）。距離が欲しいときは、次の式です。
+
+$$
+d = f \cdot L
+$$
+
+$d$ は始点から当たった点までの距離（m）、$f$ は `mFraction`（0〜1）、$L$ は `max_distance`（レイの長さ）です。当たった点そのものは $\mathbf{P} = \mathbf{O} + f \, \mathbf{D}$（$\mathbf{O}$ は始点、$\mathbf{D}$ は向きと長さを持つ第 2 引数）で、`GetPointOnRay` がこれを計算します。たとえば長さ 50 m のレイで `mFraction = 0.3` なら、$d = 0.3 \times 50 = 15\ \mathrm{m}$ です。`mFraction` が 1 のときは終点ぴったり、0 のときは始点です。`mSubShapeID2` は複合形状やメッシュのどの部分に当たったかを表します。`RayCastResult` は前の結果より遠い当たりを無視するので、`mFraction` の初期値を持つ新しい `RayCastResult` で呼びます。当たらなければ `false` が返り `hit` は変更されません。
 
 この軽い版には次の性質があります。凸な形は<strong>中身の詰まったもの</strong>として扱われレイが凸な物体の内側から始まると、`mFraction` が 0 の当たりになります。三角形の裏側から当たる後退面の当たりも返ります。
 
