@@ -222,7 +222,7 @@ device->CreateDepthStencilState(&ds, &planar_shadow_ds);
 
 !!! abstract "まとめ"
     - [x] ブロブは足元の丸い板です。高いほど薄く大きくします。
-    - [x] 平面投影は `x' = x − (n·x + d)/(n·l) · l` で頂点を地面へ運びます。`XMMatrixShadow` と同じ行列になります。
+    - [x] 平面投影は $\mathbf{x}' = \mathbf{x} - \frac{\mathbf{n}\cdot\mathbf{x}+d}{\mathbf{n}\cdot\mathbf{l}}\,\mathbf{l}$ で頂点を地面へ運びます。`XMMatrixShadow` と同じ行列になります。
     - [x] 平面投影の二重ブレンドは、ステンシルで防ぎます。
     - [x] どちらも平らな地面向きで、モバイルと遠景向きです。
 
