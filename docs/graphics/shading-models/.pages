@@ -1,0 +1,8 @@
+nav:
+  - index.md
+  - lambert.md
+  - half-lambert.md
+  - oren-nayar.md
+  - phong.md
+  - blinn-phong.md
+  - shading-interpolation.md

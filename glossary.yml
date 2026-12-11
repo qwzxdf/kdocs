@@ -1895,7 +1895,7 @@
   link: graphics/postprocess/stylized/cel-shading.md
 - terms: [ランバート, Lambert, ランバート反射]
   text: 面の明るさが、法線と光の向きの内積で決まる拡散反射。
-  link: 3d/pbr.md
+  link: graphics/shading-models/lambert.md
 - terms: [バンディング, Banding]
   text: 滑らかなグラデーションに、段差の縞が出る現象。
   link: graphics/ao/artifacts/index.md
@@ -1920,9 +1920,9 @@
 - terms: [ポスタライズ, Posterize]
   text: 色の階調数を減らす処理。
   link: graphics/postprocess/stylized/posterize-halftone.md
-- terms: [ブリン フォン, Blinn-Phong, フォン]
-  text: 鏡面反射を簡単な式で表す、古典的なライティング モデル。
-  link: libs/imgui/fonts.md
+- terms: [ブリン フォン, Blinn-Phong]
+  text: 鏡面反射を、ハーフベクトルを使った簡単な式で表す、古典的なライティング モデル。
+  link: graphics/shading-models/blinn-phong.md
 - terms: [ヒューリスティック, Heuristic]
   text: 厳密ではないが、経験則でうまくいく方法。
   link: graphics/ao/artifacts/index.md
@@ -2466,9 +2466,9 @@
 - terms: [LRU, Least Recently Used]
   text: 最も長く使われていない物から、追い出す方式。
   link: graphics/shadows/virtual-shadow-maps.md
-- terms: [Phong]
-  text: 滑らかな陰影と鏡面反射を表す、古典的なシェーディング。
-  link: libs/imgui/fonts.md
+- terms: [Phong, フォン]
+  text: 反射ベクトルで鏡面反射を表す、古典的な反射モデル。
+  link: graphics/shading-models/phong.md
 - terms: [Draco]
   text: Google の、メッシュ圧縮ライブラリ。
   link: libs/tinygltf/gltf-basics.md
@@ -4005,3 +4005,12 @@
 - terms: [マニフェスト モード]
   text: vcpkg.json にライブラリを書いて、プロジェクトごとにライブラリを管理する vcpkg の使い方のこと。
   link: vs/libraries.md
+- terms: [ハーフ ランバート, Half-Lambert, Half Lambert]
+  text: 内積を半分にして 0.5 を足し、暗い側を持ち上げる拡散の式。
+  link: graphics/shading-models/half-lambert.md
+- terms: [オーレン ネイヤー, Oren-Nayar]
+  text: ざらざらした面の拡散反射を表すモデル。
+  link: graphics/shading-models/oren-nayar.md
+- terms: [グーロー シェーディング, Gouraud, フラット シェーディング, フォン シェーディング]
+  text: 明るさを面・頂点・画素のどこで計算するかによる、陰影の方式。
+  link: graphics/shading-models/shading-interpolation.md

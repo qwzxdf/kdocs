@@ -48,6 +48,16 @@ tags:
     - [Tiled and Clustered](lighting/light-culling.md)
     - [Visibility Buffer](lighting/visibility-buffer.md)
 
+??? abstract map "Shading Models"
+    [Shading Models のトップ](shading-models/index.md)
+
+    - [Lambert Diffuse](shading-models/lambert.md)
+    - [Half-Lambert](shading-models/half-lambert.md)
+    - [Oren-Nayar](shading-models/oren-nayar.md)
+    - [Phong Reflection](shading-models/phong.md)
+    - [Blinn-Phong](shading-models/blinn-phong.md)
+    - [Flat, Gouraud, and Phong Shading](shading-models/shading-interpolation.md)
+
 ??? abstract map "Ambient Occlusion (AO)"
     [Ambient Occlusion (AO) のトップ](ao/index.md)
 

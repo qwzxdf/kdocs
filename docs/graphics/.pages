@@ -4,6 +4,7 @@ nav:
   - Draw Call: draw-call
   - Optimization: optimization
   - Lighting: lighting
+  - Shading Models: shading-models
   - Ambient Occlusion (AO): ao
   - Shadows: shadows
   - Reflections: reflections

@@ -365,3 +365,11 @@ graphics/postprocess/upscaling/xess.md: {perf: 2, quality: 4, diff: 3}
 # --- GI の追加 ---
 graphics/gi/restir.md: {perf: 4, quality: 5, diff: 5}
 graphics/gi/lumen.md: {perf: 4, quality: 4, diff: 5}
+
+# --- シェーディング モデル ---
+graphics/shading-models/lambert.md: {perf: 1, quality: 2, diff: 1}
+graphics/shading-models/half-lambert.md: {perf: 1, diff: 1}
+graphics/shading-models/oren-nayar.md: {perf: 2, quality: 3, diff: 3}
+graphics/shading-models/phong.md: {perf: 1, quality: 2, diff: 2}
+graphics/shading-models/blinn-phong.md: {perf: 1, quality: 2, diff: 2}
+graphics/shading-models/shading-interpolation.md: {perf: 1, diff: 2}

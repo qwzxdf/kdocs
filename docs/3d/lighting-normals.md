@@ -43,6 +43,8 @@ CW（時計回り）が表の三角形なら、`Cross(v1 - v0, v2 - v0)` の向�
 
 ## 拡散光（ランバート）
 
+詳しくは [Lambert Diffuse](../graphics/shading-models/lambert.md) と [Half-Lambert](../graphics/shading-models/half-lambert.md) のページで扱います。
+
 <svg class="fig" viewBox="0 0 609 240" role="img" aria-label="ランバート拡散光"><defs><marker id="m2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="currentColor"/></marker></defs><line x1="40" y1="200" x2="300" y2="200" stroke="currentColor" stroke-width="3"/><line x1="170" y1="200" x2="170" y2="70" stroke="currentColor" stroke-width="2" marker-end="url(#m2)" /><text x="178" y="80">N（法線）</text><line x1="170" y1="200" x2="270" y2="100" stroke="currentColor" stroke-width="2" marker-end="url(#m2)" /><text x="275" y="84">L（面→光源）</text><path d="M 170 150 A 50 50 0 0 1 205 165" fill="none" stroke="currentColor"/><text x="200" y="150">θ</text><text x="330" y="60" class="fig-title">明るさ ＝ max( dot(N, L), 0 ) ＝ cosθ</text><text x="330" y="100">θ = 0°（正面）　　→ 1（最大）</text><text x="330" y="125">θ = 60°　　　　　　→ 0.5</text><text x="330" y="150">θ = 90°（真横）　　→ 0</text><text x="330" y="175">θ &gt; 90°（裏側）　　→ 0（負は 0 に）</text></svg>
 
 面が**光に向いているほど明るく**、横を向くと暗くなります。法線と光への向きの内積で決まります。
@@ -56,6 +58,8 @@ N と L が同じ向き → 1（最大）　　直角 → 0　　逆向き → 0
 L は面から光源へ向かう向きです。光が上から下へ進む（`(0, -1, 0)`）なら、L は `(0, 1, 0)` です。逆にすると陰影が反転します。
 
 ## スペキュラ（ブリン・フォン）
+
+詳しくは [Phong Reflection](../graphics/shading-models/phong.md) と [Blinn-Phong](../graphics/shading-models/blinn-phong.md) のページで扱います。
 
 <svg class="fig" viewBox="0 0 680 240" role="img" aria-label="ブリン・フォンのハーフベクトル"><defs><marker id="m3" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="currentColor"/></marker></defs><line x1="40" y1="200" x2="360" y2="200" stroke="currentColor" stroke-width="3"/><line x1="200" y1="200" x2="200" y2="60" stroke="currentColor" stroke-width="2" marker-end="url(#m3)" /><text x="206" y="66">N</text><line x1="200" y1="200" x2="90" y2="90" stroke="currentColor" stroke-width="2" marker-end="url(#m3)" /><text x="60" y="84">L（光源へ）</text><line x1="200" y1="200" x2="310" y2="90" stroke="currentColor" stroke-width="2" marker-end="url(#m3)" /><text x="296" y="84">V（カメラへ）</text><line x1="200" y1="200" x2="200" y2="85" stroke="currentColor" stroke-width="2" marker-end="url(#m3)" stroke-dasharray="5 4"/><text x="380" y="60" class="fig-title">H ＝ normalize(L + V)</text><text x="380" y="90">L と V の、ちょうど真ん中の向き</text><text x="380" y="120">N と H が重なるほど、ハイライトが強い</text><text x="380" y="150">pow( max(dot(N, H), 0), 光沢 )</text><text x="380" y="180">鏡のように反射する向きに、カメラがあると光る</text></svg>
 
@@ -285,6 +289,7 @@ C++ と HLSL の構造体の並びをそろえます。`float3` の次に `float
 ## 関連ページ
 
 - [PBR（物理ベースレンダリング）](pbr.md)
+- [Shading Models](../graphics/shading-models/index.md)（Lambert・Phong・Blinn-Phong を 1 ページずつ）
 - [3D ゲーム（目次）](index.md)
 - [変換と MVP](transforms-mvp.md)
 - [メッシュとテクスチャ](mesh-textures.md)
