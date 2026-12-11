@@ -45,7 +45,7 @@ Matrix proj = XMMatrixPerspectiveFovLH(fov_y, aspect, near_plane, far_plane);
 - 中くらい（60°）: 自然な見え方。三人称ゲーム
 - 大きい（90〜110°）: 広角レンズ。広く見えるが画面の端が引き伸ばされる。FPS（速さの感覚が強い）
 
-縦の FOVを指定するのが普通です。横の FOV はアスペクト比で決まります（`横 = 2 × atan(tan(縦 / 2) × aspect)`）。FPS のゲームで「FOV 90」と言うとき横の FOV のことが多いので、縦に直して使います。
+縦の FOVを指定するのが普通です。横の FOV はアスペクト比で決まります（$\theta_x = 2\arctan\bigl(\tan(\theta_y/2)\cdot a\bigr)$）。FPS のゲームで「FOV 90」と言うとき横の FOV のことが多いので、縦に直して使います。
 
 ### アスペクト比
 
@@ -81,15 +81,32 @@ _ _ *C _ _ _ # 遠い（w が大きい）：1 マスぶん
 
 DirectXMath の `XMMatrixPerspectiveFovLH`（左手系）は、次の行列です。
 
-<div class="formula">f = 1 / tan(fovY / 2)</div>
-<div class="mat-row"><table class="matrix"><tr><td>f/aspect</td> 5<div class="mat-row">6  7<div class="mat-row">8  9<div class="mat-row">10 </tr><tr> 13<div class="mat-row">14 <td>f</td> 17<div class="mat-row">18  19<div class="mat-row">20 </tr><tr> 23<div class="mat-row">24  25<div class="mat-row">26 <td>far/(far−near)</td> 29<table class="matrix">30 </tr><tr> 33<div class="mat-row">34  35<div class="mat-row">36 <td>−near·far/(far−near)</td> 39<div class="mat-row">40 </tr></table><span class="mat-note">最後の列の 1 が、w に z を入れる（遠いほど w が大きくなる）</span></div>
+$$
+f = \frac{1}{\tan(\mathrm{fov}_Y / 2)}
+$$
 
-- `f = 1 / tan(fovY / 2)`: 視野角が小さいほど大きい（拡大率）。x, y をスケール
-- `f / aspect`: 横はアスペクト比で割って、縦横比を合わせる
-- 3 行目 4 列の `1`: `w' = z`（左手系で前が +Z なので、距離がそのまま w になる）
-- `far / (far - near)` と `-near * far / (far - near)`: z を 0〜1 の深度に変換する式（Direct3D の深度範囲）。非線形（後述）
+$\mathrm{fov}_Y$ は縦の視野角（ラジアン）です。$f$ は拡大率にあたる値で、視野角が小さいほど大きくなります。$\mathrm{fov}_Y=90^\circ$ なら $\tan45^\circ=1$ なので $f=1$、$60^\circ$ なら $f\approx1.732$、$30^\circ$ なら $f\approx3.73$ です。$\mathrm{fov}_Y$ が $0$ や $180^\circ$ では、$\tan$ が 0 や無限大になって行列が作れません。
+<div class="mat-row"><table class="matrix"><tr><td>f/aspect</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>f</td><td>0</td><td>0</td></tr><tr><td>0</td><td>0</td><td>far/(far−near)</td><td class="hl">1</td></tr><tr><td>0</td><td>0</td><td>−near·far/(far−near)</td><td>0</td></tr></table><span class="mat-note">最後の列の 1 が、w に z を入れる（遠いほど w が大きくなる）</span></div>
 
-暗記する必要はありません。`w' = z`（ビュー空間の奥行き）が遠近感の元で、z の式が深度の元だと知っていれば十分です。
+- $f$: 視野角が小さいほど大きい（拡大率）。x, y をスケール
+- $f / a$: 横はアスペクト比 $a$ で割って、縦横比を合わせる
+- 3 行目 4 列の $1$: $w' = z$（左手系で前が +Z なので、距離がそのまま $w$ になる）
+- $\dfrac{n_f}{n_f - n}$ と $\dfrac{-n\,n_f}{n_f - n}$（$n$ は near、$n_f$ は far）: z を 0〜1 の深度に変換する式（Direct3D の深度範囲）。非線形（後述）
+
+暗記する必要はありません。$w' = z$（ビュー空間の奥行き）が遠近感の元で、z の式が深度の元だと知っていれば十分です。
+
+行ベクトル $(x,\ y,\ z,\ 1)$ にこの行列を掛けた結果（クリップ空間の座標）を書くと、次のとおりです。
+
+$$
+(x_c,\ y_c,\ z_c,\ w_c) = \Bigl(\tfrac{f}{a}\,x,\ \ f\,y,\ \ \tfrac{n_f}{n_f - n}\,z - \tfrac{n\,n_f}{n_f - n},\ \ z\Bigr), \qquad \mathrm{NDC} = \frac{(x_c,\ y_c,\ z_c)}{w_c}
+$$
+
+- $(x, y, z)$: ビュー空間の位置です。カメラが原点で、$+z$ が前、$+x$ が右、$+y$ が上です。
+- $a$: アスペクト比（幅 ÷ 高さ）です。
+- $n, n_f$: near と far の距離です。
+- $w_c = z$: 手前の物体ほど小さく、遠いほど大きくなる値です。$w_c$ で割ると、遠い物体の $x, y$ が小さくなります。
+
+数値で追います。$\mathrm{fov}_Y=90^\circ$（$f=1$）、$a=16/9$、$n=0.1$、$n_f=1000$ とします。ビュー空間の点 $(2,\ 1,\ 10)$ は、$x_c=\frac{1}{1.778}\times2\approx1.125$、$y_c=1$、$w_c=10$ なので、NDC は $(0.1125,\ 0.1)$ です。同じ点が 2 倍の奥行き $(2,\ 1,\ 20)$ なら $w_c=20$ で、NDC は $(0.056,\ 0.05)$ と半分になります。距離が 2 倍で、画面の上の大きさが半分になるのが、遠近感です。$z$ の深度は、$z_c=1.0001\times10-0.10001\approx9.9$ を $w_c=10$ で割って、$0.990$ です。
 
 ### NDC（正規化デバイス座標）
 
@@ -111,10 +128,17 @@ DirectXMath の `XMMatrixPerspectiveFovLH`（左手系）は、次の行列で�
 
 NDC の深度 `z'`（0〜1）は**距離 `z` に対して、非線形**です。
 
-```text
-左手系・Direct3D：   z_ndc = far * (d - near) / (d * (far - near)) の形（d = カメラからの距離）
-                    ≒ （far / (far - near)） × (1 − near / d)
-```
+$$
+z_{\mathrm{ndc}} = \frac{n_f\,(d - n)}{d\,(n_f - n)} = \frac{n_f}{n_f - n}\left(1 - \frac{n}{d}\right)
+$$
+
+- $d$: カメラからの距離（ビュー空間の $z$）です。$n \le d \le n_f$ の範囲で使います。
+- $n, n_f$: near と far です。
+- $z_{\mathrm{ndc}}$: 深度バッファに入る値です。$d=n$ で 0、$d=n_f$ で 1 になります。
+
+前節の $z_c / w_c$ を整理した式です。深度が $d$ の 1 次式でなく、$1/d$ を含む（$n/d$ の項）ので、非線形になります。深度の変化の速さは $\frac{n\,n_f}{(n_f-n)\,d^2}$ で、$d$ の 2 乗に反比例して小さくなります。near の近くでは大きく変わり、遠くではほとんど変わりません。
+
+次の表は、この式に $n=0.1,\ n_f=1000$ を入れた値です。
 
 | 距離 | 深度（near = 0.1、far = 1000 の例） |
 | --- | --- |
@@ -125,11 +149,11 @@ NDC の深度 `z'`（0〜1）は**距離 `z` に対して、非線形**です。
 | 100 | 0.999 |
 | 1000（far） | 1.0 |
 
-near の近くで深度が急激に変わり遠くはほとんど変わりません。つまり、深度の精度（細かさ）が手前にたくさん割り当てられ遠くは粗いのです。そのため、遠くで 2 つの面が近いと深度の差を区別できず z-fighting（ちらつき）が起きます（[深度バッファとカリング](depth-culling.md)）。
+near の近くで深度が急激に変わり遠くはほとんど変わりません。$d=100$ と $d=1000$ の深度は $0.9991$ と $1.0$ で、距離が 900 も違うのに、差は 0.0009 しかありません。深度バッファの 1 刻み（24 ビット整数なら $1/2^{24}\approx6\times10^{-8}$）が、遠くでは何 cm もの距離にあたり、近い 2 つの面が同じ値になって z-fighting が起きます。つまり、深度の精度（細かさ）が手前にたくさん割り当てられ遠くは粗いのです。そのため、遠くで 2 つの面が近いと深度の差を区別できず z-fighting（ちらつき）が起きます（[深度バッファとカリング](depth-culling.md)）。
 
 ### 精度を保つ工夫
 
-- near をできるだけ大きく: 0.01 より 0.1、0.1 より 1。near を 10 倍にすると、精度が約 10 倍よくなる
+- near をできるだけ大きく: 0.01 より 0.1、0.1 より 1。near を 10 倍にすると、精度が約 10 倍よくなる（上の式の $n/d$ の係数が $n$ に比例するため）
 - far を必要最小限に: 1000 で足りるなら 100000 にしない
 - reverse-Z: near と far を入れ替える（深度を 1 → 0 にする）。浮動小数点の深度は 0 付近の精度が高いので、遠くの精度が大きく改善する（[深度バッファとカリング](depth-culling.md)）
 - 32 ビット浮動小数点の深度バッファ（`DXGI_FORMAT_D32_FLOAT`）: 24 ビット整数より reverse-Z と相性がよい
