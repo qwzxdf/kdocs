@@ -17,9 +17,9 @@ C++ の入門書や cppreference のようなリファレンスは、「何が�
 
 まず読むページです。
 
-<div class="grid cards" markdown>
+<div class="grid cards sec-start" markdown>
 
-- [**学習ロードマップ**](roadmap.md)
+- :material-map-marker-path:{ .kd-icon } [**学習ロードマップ**](roadmap.md)
 
     何から読むか、順番の案
 
@@ -29,25 +29,25 @@ C++ の入門書や cppreference のようなリファレンスは、「何が�
 
 言語、標準ライブラリ、開発環境の土台です。
 
-<div class="grid cards" markdown>
+<div class="grid cards sec-basic" markdown>
 
-- [**STL**](stl/index.md)
+- :material-code-braces:{ .kd-icon } [**STL**](stl/index.md)
 
     コンテナ、アルゴリズム、文字列。使う関数に絞った早見
 
-- [**基礎**](basics/index.md)
+- :material-school:{ .kd-icon } [**基礎**](basics/index.md)
 
     C++ の言語機能を、1 つずつ
 
-- [**Visual Studio**](vs/index.md)
+- :material-microsoft-visual-studio:{ .kd-icon } [**Visual Studio**](vs/index.md)
 
     C++23 の設定、ライブラリの入れ方、デバッグ
 
-- [**Git**](git/index.md)
+- :material-git:{ .kd-icon } [**Git**](git/index.md)
 
     バージョン管理の考え方と、日々の操作
 
-- [**文字コード**](encoding/index.md)
+- :material-format-text:{ .kd-icon } [**文字コード**](encoding/index.md)
 
     UTF-8 の統一、Windows API、文字化けの直し方
 
@@ -57,33 +57,33 @@ C++ の入門書や cppreference のようなリファレンスは、「何が�
 
 ゲームを作り込むための、数学・設計・実装・最適化です。
 
-<div class="grid cards" markdown>
+<div class="grid cards sec-adv" markdown>
 
-- [**ゲーム数学**](gamemath/index.md)
+- :material-calculator-variant:{ .kd-icon } [**ゲーム数学**](gamemath/index.md)
 
     ベクトル、行列、回転など、ゲームで使う数学
 
-- [**ゲームエンジン**](engine/index.md)
+- :material-engine:{ .kd-icon } [**ゲームエンジン**](engine/index.md)
 
     エンジンの設計と実装。シリアライズなど
 
-- [**設計**](design/index.md)
+- :material-sitemap:{ .kd-icon } [**設計**](design/index.md)
 
     設計の基礎、パターン、実践
 
-- [**最適化**](optimize/index.md)
+- :material-speedometer:{ .kd-icon } [**最適化**](optimize/index.md)
 
     計測して原因を見つけ、直す進め方
 
-- [**C# 連携**](csharp/index.md)
+- :material-language-csharp:{ .kd-icon } [**C# 連携**](csharp/index.md)
 
     C++ と C# をつなぐ
 
-- [**3D ゲーム**](3d/index.md)
+- :material-cube-outline:{ .kd-icon } [**3D ゲーム**](3d/index.md)
 
     DirectX 11 で、3D ゲームの画面を組む
 
-- [**外部ライブラリ**](libs/index.md)
+- :material-package-variant-closed:{ .kd-icon } [**外部ライブラリ**](libs/index.md)
 
     Dear ImGui、Jolt、Recast など、ライブラリごとの解説
 
@@ -93,13 +93,13 @@ C++ の入門書や cppreference のようなリファレンスは、「何が�
 
 画面に絵を出すための、API と原理です。
 
-<div class="grid cards" markdown>
+<div class="grid cards sec-draw" markdown>
 
-- [**DirectX**](directx/index.md)
+- :material-gamepad-variant:{ .kd-icon } [**DirectX**](directx/index.md)
 
     DirectX 11 と 12 の API
 
-- [**グラフィックス**](graphics/index.md)
+- :material-palette:{ .kd-icon } [**グラフィックス**](graphics/index.md)
 
     影、ポストプロセスなどの原理と、軽くする話
 
@@ -109,29 +109,29 @@ C++ の入門書や cppreference のようなリファレンスは、「何が�
 
 このサイトの作者が作った、開発の道具です。
 
-<div class="grid cards" markdown>
+<div class="grid cards sec-tool" markdown>
 
-- [**K-HLSL**](khlsl/index.md)
-
-    Visual Studio 拡張機能
-
-- [**K-CppUltimateAssist**](kcppassist/index.md)
+- :material-code-tags:{ .kd-icon } [**K-HLSL**](khlsl/index.md)
 
     Visual Studio 拡張機能
 
-- [**K-ChildAttach**](kchildattach/index.md)
+- :material-language-cpp:{ .kd-icon } [**K-CppUltimateAssist**](kcppassist/index.md)
+
+    Visual Studio 拡張機能
+
+- :material-link-variant:{ .kd-icon } [**K-ChildAttach**](kchildattach/index.md)
 
     Visual Studio 拡張機能。子プロセスに自動でアタッチ
 
-- [**K-ModelViewer**](kmodelviewer/index.md)
+- :material-cube-scan:{ .kd-icon } [**K-ModelViewer**](kmodelviewer/index.md)
 
     モデル ビューア。.mdl の入出力に対応
 
-- [**K-Git**](kgit/index.md)
+- :material-source-branch:{ .kd-icon } [**K-Git**](kgit/index.md)
 
     日本語の Git クライアント。GitHub にサインインして clone もできる
 
-- [**K-SoundEditor**](ksoundeditor/index.md)
+- :material-waveform:{ .kd-icon } [**K-SoundEditor**](ksoundeditor/index.md)
 
     ゲーム用の音素材を整える軽い音声ツール
 

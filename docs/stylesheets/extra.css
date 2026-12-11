@@ -1113,3 +1113,29 @@ html.kd-search-open {
 .md-typeset ul.page-list .pl-desc a { position: relative; z-index: 1; }
 
 .md-typeset tr:has(:target) { background: var(--md-typeset-mark-color); }
+
+/* ホームのカード: 列の数をそろえる。カード全体を押せるようにする。章ごとに色を変える */
+@media (min-width: 60em) {
+  .md-typeset .grid.cards > ul { grid-template-columns: repeat(3, 1fr); }
+  .md-typeset .grid.cards > ul:has(> li:nth-child(2):last-child) { grid-template-columns: repeat(2, 1fr); }
+  .md-typeset .grid.cards > ul:has(> li:nth-child(1):last-child) { grid-template-columns: repeat(1, 1fr); }
+  .md-typeset .grid.cards > ul:has(> li:nth-child(4):last-child) { grid-template-columns: repeat(2, 1fr); }
+  .md-typeset .grid.cards > ul:has(> li:nth-child(7):last-child) { grid-template-columns: repeat(4, 1fr); }
+}
+@media (min-width: 40em) and (max-width: 59.99em) {
+  .md-typeset .grid.cards > ul { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 39.99em) {
+  .md-typeset .grid.cards > ul { grid-template-columns: 1fr; }
+}
+.md-typeset .grid.cards { --kd-sec: #4c8bf5; }
+.md-typeset .grid.cards.sec-start { --kd-sec: #e5aa28; }
+.md-typeset .grid.cards.sec-basic { --kd-sec: #4c8bf5; }
+.md-typeset .grid.cards.sec-adv { --kd-sec: #3fb37f; }
+.md-typeset .grid.cards.sec-draw { --kd-sec: #c06bd6; }
+.md-typeset .grid.cards.sec-tool { --kd-sec: #2fb8c4; }
+.md-typeset .grid.cards > ul > li { position: relative; cursor: pointer; border-left: 3px solid var(--kd-sec); }
+.md-typeset .grid.cards > ul > li > p:first-child a::before { content: ""; position: absolute; inset: 0; }
+.md-typeset .grid.cards > ul > li:hover { box-shadow: 0 0 0 1px var(--kd-sec); }
+.md-typeset .grid.cards .kd-icon { color: var(--kd-sec); margin-right: 0.2em; }
+.md-typeset .grid.cards .kd-icon svg { width: 1.1em; height: 1.1em; vertical-align: -0.2em; fill: currentColor; }
