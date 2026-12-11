@@ -21,7 +21,13 @@ tags:
 
 水中では遠くの物ほど水の色に近づきます。地上のフォグと同じ構造ですが、吸収が色ごとに違います。
 
-<div class="formula">T = exp( −σ · d )　（σ: 吸収係数（RGB）、d: カメラから物までの距離）</div>
+$$
+T = \exp(-\sigma\, d)
+$$
+
+$\sigma$ は吸収係数（RGB、1/m）、$d$ はカメラから物までの距離（m）、$T$ は物の色が残る割合（0〜1）です。$d = 0$ で $T = 1$ で、遠いほど 0 に近づきます。成分ごとに $\sigma$ が違うので、$T$ も色ごとに別の値になります。指数の形になる理由は、[Color by Water Depth](../shading/depth-color.md) で説明しています。
+
+値を入れます。$\sigma = (0.45, 0.07, 0.03)$、$d = 10$ m なら、$T = (0.011, 0.497, 0.741)$ です。赤は 1 % まで減り、緑が半分、青は 7 割強が残ります。
 
 <svg class="fig illust" viewBox="0 0 780 200" role="img" aria-label="水中の霧">
 <text x="20" y="24" class="fig-title">水中の霧：距離とともに、赤 → 緑 → 青の順に消える</text>
@@ -43,10 +49,14 @@ tags:
 
 水中の霧の式は次のとおりです。
 
-```text
-透過率 T = exp(−absorption × distance)               （RGB ごと）
-結果 = 元の色 × T + 水の色 × (1 − T)
-```
+$$
+\begin{aligned}
+T &= \exp(-\mathrm{absorption} \times \mathrm{distance}) \qquad \text{（RGB ごと）} \\
+\text{結果} &= \text{元の色} \times T + \text{水の色} \times (1 - T)
+\end{aligned}
+$$
+
+2 行目は、物の色と霧の色を、$T$ を重みにして混ぜる形です。距離が 0 なら元の色のまま、十分に遠ければ水の色になります。
 
 吸収係数 `(0.45, 0.07, 0.03)`（1/m）で計算しました（[Color by Water Depth](../shading/depth-color.md)）。
 
@@ -62,7 +72,7 @@ tags:
 <text x="130" y="100" style="font-size:12px;font-weight:600;fill:#e5484d">赤（5 % で約 6.7 m）</text><text x="260" y="120" style="font-size:12px;font-weight:600;fill:#3ca05a">緑（約 43 m）</text><text x="400" y="80" style="font-size:12px;font-weight:600;fill:#4c8bf5">青（約 100 m）</text>
 <text x="360" y="246" text-anchor="middle" style="font-size:12px">赤はすぐ消え、青は遠くまで残る。空気中の霧は、3 つの曲線が同じ</text></svg>
 
-透過率が 5 % になる距離は `ln(20) / σ` です。赤で 6.7 m、緑で 42.8 m、青で 99.9 m です。水中で赤い物が数メートルで黒く見えるのは、このためです。空気中の霧の式（[Fog Equations](../../atmosphere/aerial-fog/fog-equation.md)）と形は同じですが、係数が RGB で違います。
+透過率が 5 % になる距離は $\ln(20) / \sigma$ です。$\exp(-\sigma d) = 0.05$ を $d$ について解いたもので、$\ln 20 \approx 3.0$ です。赤で 6.7 m、緑で 42.8 m、青で 99.9 m です。水中で赤い物が数メートルで黒く見えるのは、このためです。空気中の霧の式（[Fog Equations](../../atmosphere/aerial-fog/fog-equation.md)）と形は同じですが、係数が RGB で違います。
 
 ## 全画面で適用する {#postprocess}
 

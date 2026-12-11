@@ -60,18 +60,38 @@ tags:
 
 <!-- fig:water-gerstner:end -->
 
-頂点の位置は元の位置 `P₀` を中心に円運動します。
+頂点の位置は元の位置 $\mathbf{P}_0$ を中心に円運動します。
 
-<div class="formula">
-x = x₀ + Σ ( Q · A · D.x · cos(ω · D·P₀ + φt) )<br>
-z = z₀ + Σ ( Q · A · D.z · cos(ω · D·P₀ + φt) )<br>
-y = Σ ( A · sin(ω · D·P₀ + φt) )
-</div>
+$$
+\begin{aligned}
+x &= x_0 + \sum_i Q_i A_i D_{i,x} \cos(\omega_i\, \mathbf{D}_i\cdot\mathbf{P}_0 + \varphi_i t) \\
+z &= z_0 + \sum_i Q_i A_i D_{i,z} \cos(\omega_i\, \mathbf{D}_i\cdot\mathbf{P}_0 + \varphi_i t) \\
+y &= \sum_i A_i \sin(\omega_i\, \mathbf{D}_i\cdot\mathbf{P}_0 + \varphi_i t)
+\end{aligned}
+$$
 
-- Q: 波の尖り具合（0 でサイン波、大きいほど波頂が尖る）。0〜1/(ω·A) の範囲
-- A: 振幅
-- D: 波の向き
-- ω・φ: 波数・位相の速さ
+- $\mathbf{P}_0 = (x_0, z_0)$: 波が立つ前の、頂点の水平位置です。
+- $i$: 重ねる波の番号です。波ごとの変位を、すべて足します。
+- $Q_i$: 波の尖り具合です。0 でサイン波、大きいほど波頂が尖ります。範囲は $0$ から $1/(\omega_i A_i)$ です。
+- $A_i$: 振幅（m）です。
+- $\mathbf{D}_i$: 波の向きです（長さ 1 の 2 次元ベクトル）。$D_{i,x}$、$D_{i,z}$ がその成分です。
+- $\omega_i$: 波数 $2\pi/\lambda$ です（1/m）。波長 $\lambda$ が短いほど大きくなります。
+- $\varphi_i$: 位相の速さです（rad/s）。波の速さを $s$ とすると $\varphi_i = s\,\omega_i$ です。
+- $t$: 時間です。
+- $\omega\, \mathbf{D}\cdot\mathbf{P}_0 + \varphi t$: 位相です。波の中のどの位置にいるかを表し、$\cos$ と $\sin$ に同じ値を入れます。
+
+読み方は、「頂点は、元の位置を中心に、上下に $A\sin$、水平に $QA\cos$ だけ動く」です。同じ位相の $\sin$ と $\cos$ を使うので、頂点は水平の半径が $QA$、上下の半径が $A$ の楕円を描いて回ります（$Q = 1$ で円）。サイン波は、このうち上下だけを使う（$Q = 0$）ものです。
+
+$Q$ の上限は、山が折れる条件から決まります。水平変位 $x$ を $x_0$ で微分すると $1 - Q A \omega \sin(\cdots)$ で、これが 0 を下回ると、位置の順序が入れ替わります。$\sin = 1$ でも 0 以上であるには、$Q A \omega \le 1$ が必要で、これが $Q \le 1/(\omega A)$ です。コードの `steepness` は、この上限を 1 とした割合です。
+
+値を入れます。波長 $\lambda = 10$ m、振幅 $A = 0.5$ m、向き $\mathbf{D} = (1, 0)$、$Q = 1.5$、$t = 0$ とします。$\omega = 2\pi/10 = 0.628$、$1/(\omega A) = 3.18$ なので、$Q = 1.5$ は範囲内です。
+
+- $x_0 = 0$（位相 0）: $x = 0 + 1.5 \times 0.5 \times 1 = 0.75$、$y = 0$。前へ 0.75 m ずれています。
+- $x_0 = 2.5$（位相 $\pi/2$）: $x = 2.5$、$y = 0.5$。波頂で、水平のずれは 0 です。
+- $x_0 = 5$（位相 $\pi$）: $x = 5 - 0.75 = 4.25$、$y = 0$。後ろへずれています。
+- $x_0 = 7.5$（位相 $3\pi/2$）: $x = 7.5$、$y = -0.5$。波の谷です。
+
+波頂（$x_0 = 2.5$）の周りでは $dx/dx_0 = 1 - 1.5 \times 0.5 \times 0.628 = 0.529$ で、頂点が 5 割ほどの間隔に詰まります。$Q = 3.18$ なら 0 になり、波頂が尖って、折れる寸前です。
 
 
 Gerstner 波の原典は、Fournier と Reeves の "A Simple Model of Ocean Waves"（SIGGRAPH 1986）で、GPU 向けの実装は Finch の "Effective Water Simulation from Physical Models"（GPU Gems、2004）が広まりました。

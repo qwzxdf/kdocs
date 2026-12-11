@@ -17,9 +17,21 @@ tags:
 ## 波頂の泡：ヤコビアン
 <strong>波が尖りすぎると頂が折れて砕けます</strong>。折れる所は水平変位の面積が潰れる所で、ヤコビアン（変位の面積比）で検出できます。
 
-水面の位置を `P = P₀ + D(P₀)`（`D` は水平変位）とすると面積の変化率は次の行列式です。
+水面の位置を $\mathbf{P} = \mathbf{P}_0 + \mathbf{D}(\mathbf{P}_0)$（$\mathbf{D}$ は水平変位）とすると面積の変化率は次の行列式です。
 
-<div class="formula">J = (1 + ∂Dx/∂x)(1 + ∂Dz/∂z) − (∂Dx/∂z)(∂Dz/∂x)</div>
+$$
+J = \left(1 + \frac{\partial D_x}{\partial x}\right)\left(1 + \frac{\partial D_z}{\partial z}\right) - \frac{\partial D_x}{\partial z}\,\frac{\partial D_z}{\partial x}
+$$
+
+- $\mathbf{P}_0$: 波が立つ前の、水面の格子点の位置です。
+- $\mathbf{P}$: 変位したあとの位置です。
+- $D_x$、$D_z$: 変位の水平の 2 成分です（m）。
+- $\partial D_x / \partial x$ ほか: 位置を 1 m ずらしたとき、変位がどれだけ変わるか（偏微分）です。
+- $J$: 小さな正方形が、変位のあとで何倍の面積になるかです。
+
+行列式の形なのは、位置の写像 $\mathbf{P}_0 \mapsto \mathbf{P}$ の傾き（ヤコビ行列）が $\begin{pmatrix} 1 + \partial D_x/\partial x & \partial D_x/\partial z \\ \partial D_z/\partial x & 1 + \partial D_z/\partial z \end{pmatrix}$ で、その行列式が面積の倍率になるからです。「1 +」は、変位がなければ位置がそのままなので、単位行列の分です。
+
+値を入れます。$\partial D_x/\partial x = -0.5$、$\partial D_z/\partial z = 0$、ほかの 2 つが 0 なら、$J = 0.5 \times 1 = 0.5$ で、$x$ 方向に半分に縮んでいます。$\partial D_x/\partial x = -1.2$ なら $J = -0.2 < 0$ で、粒子が追い越して折れています。4 つとも使う例では、$(1 - 0.5)(1 - 0.2) - 0.1 \times 0.1 = 0.39$ です。
 
 | 値 | 意味 |
 | --- | --- |
