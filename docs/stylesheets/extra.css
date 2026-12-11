@@ -1111,3 +1111,5 @@ html.kd-search-open {
 .md-typeset ul.page-list > li { cursor: pointer; }
 .md-typeset ul.page-list .pl-head a::before { content: ""; position: absolute; inset: 0; }
 .md-typeset ul.page-list .pl-desc a { position: relative; z-index: 1; }
+
+.md-typeset tr:has(:target) { background: var(--md-typeset-mark-color); }

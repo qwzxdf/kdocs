@@ -94,7 +94,7 @@
   link: libs/jolt/bodies.md
 - terms: [ラグドール, ragdoll, Ragdoll]
   text: ボーンごとの剛体と関節でできた、力の抜けた体の表現。倒れたキャラクターに使う。
-  link: libs/jolt/character.md
+  link: libs/jolt/constraints.md
 - terms: [視錐台, frustum, Frustum, フラスタム]
   text: カメラに見える範囲を表す、四角錐を切った形。
   link: 3d/depth-culling.md
@@ -316,7 +316,7 @@
   link: libs/imgui/textures.md
 - terms: [スワップチェーン, swap chain, SwapChain, ダブルバッファ]
   text: 画面に出す画像と、描画中の画像を、交互に入れ替える仕組み。
-  link: graphics/overview.md
+  link: directx/dx11/swap-chain.md
 - terms: [VSync, 垂直同期]
   text: 画面の更新タイミングに、描画を合わせる設定。フレームを一定にするが、遅延や待ちが出る。
   link: engine/game-loop.md
@@ -808,7 +808,7 @@
   link: graphics/ao/theory/obscurance.md
 - terms: [IGN, Interleaved Gradient Noise, ブルーノイズ, blue noise]
   text: スクリーン空間のノイズ。ぼかしや時間蓄積で消えやすい質のよいノイズ。
-  link: graphics/ao/filtering/index.md
+  link: graphics/ao/filtering/noise-pattern.md
 - terms: [SSR, スクリーン空間反射, Screen Space Reflection]
   text: 画面に映っているものだけで、反射を計算する方法。画面外は映らない。
   link: graphics/reflections/ssr-basics/index.md
@@ -982,7 +982,7 @@
   link: graphics/postprocess/cost.md
 - terms: [静的ライティング, 動的ライト, dynamic light, 静的ライト]
   text: 動かない光は、事前に計算して保存し（静的）、動く光だけ実行時に計算する（動的）。
-  link: optimize/baking.md
+  link: graphics/gi/lightmaps/dynamic-lights.md
 - terms: [ライブラリ, library]
   text: 他の人が作った、再利用できるプログラムの部品の集まり。自分のプロジェクトに組み込んで使う。
   link: vs/libraries.md
@@ -1075,7 +1075,7 @@
   link: design/patterns/index.md
 - terms: [ネットワーク, network]
   text: 別のコンピューターと通信する仕組み。オンライン対戦など。
-  link: gamemath/numeric.md
+  link: engine/network.md
 - terms: [ディレクトリ, directory, フォルダー, フォルダ]
   text: ファイルを入れておく入れ物（フォルダー）。
   link: basics/file-io.md
@@ -1217,9 +1217,6 @@
 - terms: [CCW, 反時計回り]
   text: Counter-Clockwise。頂点を反時計回りに並べた面を、表とする決まり。OpenGL・glTF の既定。このサイト（Direct3D の既定）は時計回りが表。
   link: gamemath/coordinate-systems.md
-- terms: [リポジトリ, repository]
-  text: プログラムの変更履歴を管理する入れ物（Git）。GitHub にも置ける。
-  link: vs/index.md
 - terms: [パイプライン, pipeline]
   text: 処理を、段階に分けて、順に流す仕組み。描画では、頂点 → ラスタライズ → ピクセルの流れ。
   link: graphics/overview.md
@@ -1238,9 +1235,6 @@
 - terms: [コールバック, callback]
   text: 「あとで呼んでね」と渡しておく関数。イベントが起きたときに呼ばれる。
   link: design/patterns/event.md
-- terms: [CI, 継続的インテグレーション]
-  text: コードを送るたびに、自動でビルドやテストをして、問題を見つける仕組み。
-  link: design/practice/build-cmake.md
 - terms: [ANSI, ANSI コードページ]
   text: Windows の旧来の文字コード（日本語では Shift_JIS 系）。
   link: encoding/unicode-basics.md
@@ -1256,9 +1250,6 @@
 - terms: [デバイス, device]
   text: 機器。DirectX では、GPU を操作するための ID3D11Device などのオブジェクト。
   link: libs/imgui/basics.md
-- terms: [コミット, commit]
-  text: Git で、変更を履歴として記録すること。
-  link: vs/index.md
 - terms: [キャスト, cast, 型変換]
   text: ある型の値を、別の型として扱うこと。
   link: basics/pointer.md
@@ -1426,7 +1417,7 @@
   link: graphics/draw-call/lod.md
 - terms: [デカール, decal]
   text: 壁や地面に、あとから貼る絵。弾痕・血しぶき・看板など。
-  link: 3d/mesh-textures.md
+  link: graphics/terrain/texturing/decals.md
 - terms: [エミッシブ, emissive, 自己発光]
   text: 光を受けなくても、自分で光る色。
   link: 3d/pbr.md
@@ -1529,8 +1520,8 @@
 - terms: [ばね, spring, ダンパー, damper]
   text: 引き戻す力を出す部品（ばね）と、揺れを抑える部品（ダンパー）。
   link: gamemath/smoothing.md
-- terms: [ブランチ, branch]
-  text: 分岐。コードの if や、Git での枝分かれ。
+- terms: [分岐]
+  text: コードの if など、実行の流れが分かれる所。CPU の予測が外れると遅くなる。
   link: optimize/branching-virtual.md
 - terms: [データベース, database]
   text: データを、整理して保存・検索する仕組み。
@@ -1561,10 +1552,10 @@
   link: basics/concurrency.md
 - terms: [リフレクション, reflection]
   text: プログラムが、自分の型やメンバの情報を、実行中に調べる仕組み。
-  link: engine/serialization/index.md
+  link: libs/serialization/glaze-reflection.md
 - terms: [セマフォ, semaphore]
   text: 同時に入れる数を、制限する同期の道具。
-  link: optimize/multithreading.md
+  link: stl/concurrency/counting_semaphore.md
 - terms: [ワーカー, worker, ワーカースレッド]
   text: 仕事を引き受けて処理する、スレッド。
   link: optimize/multithreading.md
@@ -1612,7 +1603,7 @@
   link: gamemath/random.md
 - terms: [ダーティ, dirty, ダーティフラグ]
   text: 変更があって、更新が必要な状態。印をつけて、変わった所だけ処理する。
-  link: optimize/frame-allocation.md
+  link: optimize/algorithms.md
 - terms: [トレードオフ, trade-off, tradeoff]
   text: 一方を良くすると、もう一方が悪くなる関係。
   link: optimize/index.md
@@ -1657,7 +1648,7 @@
   link: basics/file-io.md
 - terms: [ハイブリッド, hybrid]
   text: 2 つの方式を、組み合わせたもの。
-  link: graphics/draw-call/lod.md
+  link: graphics/reflections/rt-reflections/hybrid.md
 - terms: [バリエーション, variation, バリアント, variant]
   text: 同じものの、少し違う種類。シェーダーの組み合わせなど。
   link: graphics/optimization/shader-cost.md
@@ -1678,7 +1669,7 @@
   link: graphics/postprocess/taa-upscaling-cost.md
 - terms: [BGM, 効果音]
   text: ゲームの背景に流れる音楽（BGM）や、動作に合わせた音（効果音）。
-  link: engine/resource.md
+  link: engine/audio.md
 - terms: [FMA]
   text: 掛け算と足し算を、1 つの命令で行う CPU の機能。結果の末尾の桁が、わずかに変わることがある。
   link: gamemath/numeric.md
@@ -1732,7 +1723,7 @@
   link: optimize/multithreading.md
 - terms: [RPC]
   text: 別のコンピューターの関数を、呼び出す仕組み。
-  link: engine/serialization/index.md
+  link: libs/serialization/glaze-rpc.md
 - terms: [マルチスレッド]
   text: 複数のスレッドで、同時に処理すること。
   link: optimize/multithreading.md
@@ -1747,10 +1738,10 @@
   link: vs/tips.md
 - terms: [ミキサー, mixer]
   text: 複数の音を混ぜて、音量を調整する部品。
-  link: engine/resource.md
+  link: engine/audio.md
 - terms: [FMOD, Wwise]
   text: ゲーム向けの、音のライブラリ（ミドルウェア）。
-  link: engine/resource.md
+  link: engine/audio.md
 - terms: [TRS 行列]
   text: 平行移動・回転・拡大を、まとめた行列。
   link: gamemath/matrices.md
@@ -1826,7 +1817,7 @@
   link: graphics/shadows/pcss.md
 - terms: [ジッター, Jitter]
   text: サンプル位置をフレームごとに少しずらすこと。TAA などで使う。
-  link: graphics/postprocess/motion-blur/index.md
+  link: graphics/postprocess/upscaling/index.md
 - terms: [カーネル, Kernel, フィルタ カーネル]
   text: 周囲の画素に掛ける重みの並び。ぼかしなどのフィルタを表す。
   link: graphics/shadows/pcf.md
@@ -1865,7 +1856,7 @@
   link: graphics/shadows/bias/peter-panning.md
 - terms: [モンテカルロ, Monte Carlo, モンテカルロ法]
   text: ランダムなサンプルの平均で、積分を近似する方法。
-  link: graphics/ao/theory/index.md
+  link: graphics/gi/theory/monte-carlo.md
 - terms: [グレイン, Film Grain, フィルム グレイン]
   text: フィルムの粒子のような、細かいノイズ。
   link: graphics/postprocess/lens-effects/film-grain.md
@@ -1955,7 +1946,7 @@
   link: graphics/postprocess/antialiasing/index.md
 - terms: [ボリューメトリック, Volumetric]
   text: 霧や雲のように、空間に広がる物を表す描き方。
-  link: graphics/postprocess/lens-effects/index.md
+  link: graphics/atmosphere/volumetric-fog/index.md
 - terms: [ルックアップ, Lookup]
   text: 入力に対する結果を、表から引く方法。
   link: graphics/postprocess/color-grading/index.md
@@ -2312,7 +2303,7 @@
   link: graphics/shadows/virtual-shadow-maps.md
 - terms: [Tracy, Tracy Profiler]
   text: ゲーム向けの、フレーム単位のプロファイラ。
-  link: vs/profiler.md
+  link: vs/tracy.md
 - terms: [ImSequencer]
   text: ImGui で、タイムラインを作る拡張ライブラリ。
   link: libs/imgui/imsequencer.md
@@ -2396,13 +2387,13 @@
   link: graphics/draw-call/gpu-driven-dx12/scene-data.md
 - terms: [Unordered Access View]
   text: リソースを、シェーダーから読み書きするための記述子。
-  link: graphics/draw-call/gpu-driven-dx12/sync-debug.md
+  link: directx/dx11/uav.md
 - terms: [DSV, Depth Stencil View]
   text: 深度ステンシル バッファを、書き込み先に使うための記述子。
   link: 3d/depth-culling.md
 - terms: [Render Target View]
   text: レンダー ターゲットを、書き込み先に使うための記述子。
-  link: libs/imgui/dx12.md
+  link: directx/dx11/render-target-view.md
 - terms: [DirectXTK, DirectX Tool Kit]
   text: DirectX 用の、便利な補助ライブラリ。
   link: gamemath/simplemath.md
@@ -2504,13 +2495,13 @@
   link: gamemath/motion.md
 - terms: [Bayer, Bayer 行列]
   text: 一定の規則で並べた、ディザリング用の閾値の表。
-  link: graphics/shadows/special-cases/index.md
+  link: graphics/translucency/alpha-test/dither.md
 - terms: [Halton, Halton 数列]
   text: 2 次元に均一に分布する、低食い違い列。
   link: graphics/postprocess/antialiasing/index.md
 - terms: [SVGF]
   text: 分散を使って、時間と空間でノイズを減らすフィルタ。
-  link: graphics/reflections/rt-reflections/index.md
+  link: graphics/reflections/rt-reflections/denoise.md
 - terms: [ReBLUR]
   text: NVIDIA NRD の、拡散・鏡面のデノイザ。
   link: graphics/gi/rt-gi/index.md
@@ -2534,7 +2525,7 @@
   link: libs/serialization/nlohmann-json.md
 - terms: [Windows Performance Analyzer, WPA]
   text: Windows の、詳細な性能解析ツール。
-  link: vs/profiler.md
+  link: optimize/measure.md
 - terms: [Intel VTune, VTune]
   text: Intel の、CPU 性能解析ツール。
   link: optimize/measure.md
@@ -2705,7 +2696,7 @@
   link: graphics/translucency/particles-cost.md
 - terms: [Alpha Blending]
   text: 透明度で、背景と色を混ぜる方法。
-  link: graphics/translucency/particles-cost.md
+  link: graphics/translucency/blending-sorting/index.md
 - terms: [クリップ]
   text: 透明度が低い画素を、捨てる方法。
   link: graphics/reflections/planar.md
@@ -2786,7 +2777,7 @@
   link: libs/recast/query.md
 - terms: [A*, A スター, エースター]
   text: ゴールまでの推定距離を使って、最短経路を探す探索法。
-  link: graphics/postprocess/antialiasing/index.md
+  link: engine/ai/pathfinding.md
 - terms: [ビヘイビア ツリー, Behavior Tree]
   text: AI の行動を、木構造で組み立てる仕組み。
   link: libs/imgui/node-editor.md
@@ -2795,7 +2786,7 @@
   link: graphics/draw-call/2d.md
 - terms: [Pipeline State Object]
   text: シェーダーや描画設定を、まとめたオブジェクト（D3D12）。
-  link: graphics/draw-call/gpu-driven-dx12/execute-indirect.md
+  link: directx/dx12/pso.md
 - terms: [ルート シグネチャ, Root Signature]
   text: シェーダーが使う、リソースの受け渡し方を定義するもの（D3D12）。
   link: graphics/draw-call/gpu-driven-dx12/execute-indirect.md
@@ -2831,16 +2822,16 @@
   link: graphics/shadows/local-lights/index.md
 - terms: [Temporal Anti-Aliasing]
   text: 過去のフレームと混ぜて、ジャギーをなくす方法。
-  link: graphics/postprocess/antialiasing/index.md
+  link: graphics/postprocess/antialiasing/taa.md
 - terms: [Multi-Sample Anti-Aliasing]
   text: 縁だけサンプルを増やす、アンチエイリアシング。
   link: graphics/postprocess/antialiasing/index.md
 - terms: [Fast Approximate Anti-Aliasing]
   text: 完成した画像から縁を見つけて、ぼかす方法。
-  link: graphics/postprocess/antialiasing/index.md
+  link: graphics/postprocess/antialiasing/fxaa.md
 - terms: [Screen-Space Ambient Occlusion]
   text: 画面空間で、環境光の遮蔽を近似する方法。
-  link: graphics/ao/comparison.md
+  link: graphics/ao/ssao-crytek.md
 - terms: [Ground Truth Ambient Occlusion]
   text: 正確さを重視した、画面空間の環境光遮蔽。
   link: graphics/ao/gtao.md
@@ -3041,7 +3032,7 @@
   link: stl/concurrency/atomic.md
 - terms: [ラッチ, Latch]
   text: 決まった回数の合図を待って、全員を進める同期の仕組み。
-  link: stl/concurrency/counting_semaphore.md
+  link: stl/concurrency/latch.md
 - terms: [パース, Parse]
   text: 文字列を、意味のある構造に読み解くこと。
   link: libs/fastgltf/quickstart.md
@@ -3123,7 +3114,7 @@
 - terms: [マージ, merge]
   text: 別々の枝の変更を 1 つに合体すること。同じ行を直していると、コンフリクトになる。
   link: git/merge.md
-- terms: [コンフリクト, conflict, 衝突]
+- terms: [コンフリクト, conflict]
   text: 同じ場所を別々に直したため、Git が自動で合体できない状態。人が選んで直す。
   link: git/conflict.md
 - terms: [リポジトリ, repository]

@@ -125,7 +125,8 @@ def _glossary_markdown(config):
     with open(path, encoding="utf-8") as f:
         data = yaml.safe_load(f) or []
     groups = {}
-    for entry in data:
+    for index, entry in enumerate(data):
+        entry["_index"] = index
         groups.setdefault(_group_key(entry["terms"][0]), []).append(entry)
     keys = sorted(groups)
     lines = [
@@ -141,7 +142,7 @@ def _glossary_markdown(config):
         lines.append("| --- | --- | --- |")
         for entry in sorted(groups[key], key=lambda e: e["terms"][0].lower()):
             names = entry["terms"]
-            label = "<strong>%s</strong>" % _label(names[0])
+            label = '<strong id="t-%d">%s</strong>' % (entry["_index"], _label(names[0]))
             if len(names) > 1:
                 label += "<br><small>%s</small>" % "・".join(_label(n) for n in names[1:])
             link = entry.get("link")
@@ -185,7 +186,14 @@ def on_page_content(content, page, config, files):
             abbr = soup.new_tag("abbr", title=description)
             abbr["class"] = "glossary"
             abbr.string = m.group(0)
-            href = _href(link, page, files) if link and not _in_autolink(node) else None
+            href = None
+            if link and not _in_autolink(node):
+                href = _href(link, page, files)
+                if href is None:
+                    # 飛び先が、いま読んでいるページ自身のとき: 用語集の、その語の行へ飛ぶ
+                    gloss = files.get_file_from_path("glossary.md")
+                    if gloss is not None and page.file.src_uri != "glossary.md":
+                        href = get_relative_url(gloss.url, page.url) + "#t-%d" % index
             if href:
                 anchor = soup.new_tag("a", href=href)
                 anchor["class"] = "glossary-link"
