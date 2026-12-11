@@ -103,7 +103,7 @@ float DeepOpacityShadow(float3 world_pos) {
 }
 ```
 
-最後の `exp(−密度 × 不透明度の合計)` は Beer の法則です。通り抜けた髪の量が多いほど光が指数関数的に減ります。`kShadowDensity` が影の濃さを決め髪の密度に合わせて調整します。
+最後の $\exp(-\text{密度}\times\text{不透明度の合計})$ は Beer の法則です。通り抜けた髪の量が多いほど光が指数関数的に減ります。`kShadowDensity` が影の濃さを決め髪の密度に合わせて調整します。
 
 ## 他の方式
 

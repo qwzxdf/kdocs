@@ -25,9 +25,29 @@ tags:
 
 まず拡散反射です。円柱に光が当たるとき円柱の軸に<strong>垂直に</strong>光が当たるほどよく照らされます。軸に平行に光が当たると円柱の表面をかすめるだけで、ほとんど照らされません。この関係は T と L のなす角 θ の sin で表されます。
 
-<div class="formula">diffuse = sin(T, L) = √(1 − (T·L)²)</div>
+$$
+\mathrm{diffuse} = \sin(\mathbf{T},\mathbf{L}) = \sqrt{1 - (\mathbf{T}\cdot\mathbf{L})^2}
+$$
 
-T·L が 0（T と L が垂直）のとき sin = 1 で最大。T·L が ±1（平行）のとき sin = 0 で最小です。通常のランバートが `N·L` を使うのに対し、髪では `√(1 − (T·L)²)` を使うことが最大の違いです。この式は円柱の周りのすべての法線方向で平均した結果に対応しています。
+式に出てくる記号を説明します。
+
+- $\mathbf{T}$: 髪の軸に沿った接線ベクトルです。長さ 1 にそろえて入れます。
+- $\mathbf{L}$: 反射させる点から光源へ向かう向きです。こちらも長さ 1 です。
+- $\mathbf{T}\cdot\mathbf{L}$: 2 つのベクトルの内積です。$\mathbf{T}$ と $\mathbf{L}$ のなす角を $\theta$ とすると $\cos\theta$ に等しく、$-1$ から $1$ の値を取ります。
+- $\sin(\mathbf{T},\mathbf{L})$: 同じ角 $\theta$ の $\sin$ です。0 から 1 の値を取り、これが明るさになります。
+
+読み方は、「光が軸に垂直に当たるほど明るく、軸に平行になるほど暗い」です。
+
+$\sin$ を内積から求めているのは、三角関数の関係 $\sin^2\theta + \cos^2\theta = 1$ から $\sin\theta = \sqrt{1-\cos^2\theta}$ と書けるからです。角度そのもの（`acos`）を求めずに、内積 1 回と平方根 1 回で済みます。通常のランバートが $\mathbf{N}\cdot\mathbf{L}$ を使うのに対し、髪では $\sqrt{1 - (\mathbf{T}\cdot\mathbf{L})^2}$ を使うことが最大の違いです。この式は、円柱の周りのすべての法線方向で平均した結果に対応しています。
+
+値を入れて追います。
+
+- $\mathbf{T}\cdot\mathbf{L} = 0$（垂直、$\theta = 90^\circ$）: $\sqrt{1 - 0} = 1$ で最大です。
+- $\mathbf{T}\cdot\mathbf{L} = 0.6$（$\theta \approx 53^\circ$）: $\sqrt{1 - 0.36} = 0.8$ です。
+- $\mathbf{T}\cdot\mathbf{L} = 0.8$（$\theta \approx 37^\circ$）: $\sqrt{1 - 0.64} = 0.6$ です。
+- $\mathbf{T}\cdot\mathbf{L} = \pm 1$（平行）: $\sqrt{1 - 1} = 0$ で最小です。
+
+符号は結果に効かないので、光が髪の先端側から来ても根元側から来ても、同じ明るさになります。
 
 ## 鏡面反射
 
@@ -35,9 +55,23 @@ T·L が 0（T と L が垂直）のとき sin = 1 で最大。T·L が ±1（�
 
 この円錐の上に視線 V があるときハイライトが見えます。視線が円錐から離れるほどハイライトは弱まります。この様子は次の式になります。
 
-<div class="formula">specular = ( √(1−(T·L)²) · √(1−(T·V)²) − (T·L)(T·V) )^p</div>
+$$
+\mathrm{specular} = \Bigl( \sqrt{1-(\mathbf{T}\cdot\mathbf{L})^2}\,\sqrt{1-(\mathbf{T}\cdot\mathbf{V})^2} - (\mathbf{T}\cdot\mathbf{L})(\mathbf{T}\cdot\mathbf{V}) \Bigr)^{p}
+$$
 
-括弧の中は T·L の角度と T·V の角度の差に関する式です。T·L = cos α、T·V = cos β とすると、`sin α sin β − cos α cos β = −cos(α + β)` となります。α と β の和が 180°に近いつまり 入射角と反射角が軸に対して対称のとき、括弧の中が 1 に近づいてハイライトが最大になります。べき指数 p はハイライトの鋭さで、大きいほど細くなります。
+$\mathbf{T}$ と $\mathbf{L}$ は拡散反射の式と同じです。$\mathbf{V}$ は反射させる点から視線（カメラ）へ向かう長さ 1 の向きで、$p$ はハイライトの鋭さを決める指数（1 以上の実数。大きいほど細い）です。
+
+読み方は、「入射側の角と視線側の角が、軸に対して鏡のように対称なとき最大になり、ずれるほど下がる」です。
+
+括弧の中は、$\mathbf{T}\cdot\mathbf{L} = \cos\alpha$、$\mathbf{T}\cdot\mathbf{V} = \cos\beta$ とおくと分かります。$\sin\alpha\sin\beta - \cos\alpha\cos\beta = -\cos(\alpha + \beta)$ です。$\alpha + \beta = 180^\circ$（入射角と反射角が軸に対して対称）のとき $-\cos(180^\circ) = 1$ になり、ハイライトが最大になります。外れた分だけ 1 より小さくなり、それを $p$ 乗するので、指数が大きいほど急に落ちます。
+
+値を入れて追います。$\mathbf{T}\cdot\mathbf{L} = 0.6$（$\sin\alpha = 0.8$）で固定し、$\mathbf{V}$ を変えます。
+
+- $\mathbf{T}\cdot\mathbf{V} = -0.6$: $0.8 \times 0.8 - 0.6 \times (-0.6) = 1.0$ です。完全に対称で、$p$ によらず 1 になります。
+- $\mathbf{T}\cdot\mathbf{V} = -0.8$: $0.8 \times 0.6 + 0.48 = 0.96$ です。$p = 16$ で $0.96^{16} \approx 0.52$ まで下がります。
+- $\mathbf{T}\cdot\mathbf{V} = 0.6$: $0.64 - 0.36 = 0.28$ です。$p = 16$ では $1.4 \times 10^{-9}$ で、ほぼ 0 です。
+
+$p$ を大きくするほど、わずかなずれで急に暗くなる、細いハイライトになります。
 
 ```hlsl
 float KajiyaKaySpecular(float3 t, float3 l, float3 v, float exponent) {
