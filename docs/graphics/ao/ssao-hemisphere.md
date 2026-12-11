@@ -67,7 +67,7 @@ std::vector<Vector3> MakeHemisphereKernel(int n, std::mt19937& rng) {
 
 [理論](theory/index.md)の AO はコサイン重み付きの積分でした。法線に近い方向のサンプルがより重要です。上の分布は一様な半球なので法線方向に特別に寄せてはいません（コサイン重みを無視した近似です）。コサイン重みを正しく扱うならコサイン分布のサンプルを使います。
 
-一様な半球は半球上で方向を一様に選びます。この分布は横方向（水平寄り）の遮蔽に必要以上に敏感になります。コサイン分布は `x = √u1 cos(2πu2)`、`y = √u1 sin(2πu2)`、`z = √(1 − u1)` で作り法線付近の方向を多く選びます。このとき、モンテカルロの V の割合がそのまま AO になります（[理論](theory/index.md)のとおり、重みが分布に吸収されるためです）。
+一様な半球は半球上で方向を一様に選びます。この分布は横方向（水平寄り）の遮蔽に必要以上に敏感になります。コサイン分布は $x = \sqrt{u_1}\cos(2\pi u_2)$、$y = \sqrt{u_1}\sin(2\pi u_2)$、$z = \sqrt{1 - u_1}$ で作り法線付近の方向を多く選びます。このとき、モンテカルロの V の割合がそのまま AO になります（[理論](theory/index.md)のとおり、重みが分布に吸収されるためです）。
 
 ```cpp
 Vector3 CosineSample(float u1, float u2) {
@@ -81,9 +81,23 @@ Vector3 CosineSample(float u1, float u2) {
 
 <strong>サンプルをビュー空間に持ってくる</strong>ために法線を z 軸とした座標系（TBN）が必要です。普通はメッシュの接線を使いますが、SSAO ではランダム ベクトルから作ります。画素ごとに軸まわりに回す効果も同時に得られます。
 
-<div class="formula">tangent = normalize( random − normal · dot(random, normal) )、　bitangent = cross(normal, tangent)</div>
+$$
+\mathbf{T} = \mathrm{normalize}\bigl(\mathbf{r} - \mathbf{N}\,(\mathbf{r}\cdot\mathbf{N})\bigr),\qquad \mathbf{B} = \mathbf{N}\times\mathbf{T}
+$$
 
-グラム・シュミットの直交化です。ランダム ベクトルから法線方向の成分を引くと法線に垂直なベクトル（タンジェント）が得られます。
+- $\mathbf{N}$: 法線です。長さ 1 のベクトルです。
+- $\mathbf{r}$: ランダム ベクトルです（ノイズ テクスチャから読む。長さ 1）。画素ごとに違います。
+- $\mathbf{r}\cdot\mathbf{N}$: $\mathbf{r}$ の法線方向の成分の長さです。
+- $\mathbf{r} - \mathbf{N}(\mathbf{r}\cdot\mathbf{N})$: $\mathbf{r}$ から、法線方向の成分を引いたものです。法線に垂直なベクトルが残ります。
+- $\mathbf{T}$（タンジェント）: 残ったベクトルを、長さ 1 にしたものです。
+- $\mathbf{B}$（バイタンジェント）: $\mathbf{N}$ と $\mathbf{T}$ の外積で、2 つに垂直な 3 本目の軸です。
+
+読み方は、「法線に垂直なランダムな向きを 1 本決め、残りの 1 本は外積で決める」です。$\mathbf{r}$ が $\mathbf{N}$ と平行だと、引いたあとが 0 ベクトルになり、normalize が発散します（ノイズ テクスチャの z を 0 にして、法線と平行になりにくくします）。
+
+グラム・シュミットの直交化です。数値で追います。$\mathbf{N} = (0, 0, 1)$ とします。
+
+- $\mathbf{r} = (0.6, 0, 0.8)$: $\mathbf{r}\cdot\mathbf{N} = 0.8$、引くと $(0.6, 0, 0)$、normalize して $\mathbf{T} = (1, 0, 0)$、$\mathbf{B} = (0, 0, 1)\times(1, 0, 0) = (0, 1, 0)$。
+- $\mathbf{r} = (0, 0.6, 0.8)$: $\mathbf{T} = (0, 1, 0)$、$\mathbf{B} = (-1, 0, 0)$。軸が 90° 回ります。画素ごとに $\mathbf{r}$ が違えば、サンプルの向きも画素ごとに回り、縞がノイズに変わります。
 
 ```hlsl
 float3 random_vec = normalize(float3(noise_tex.Sample(wrap_sampler, uv * noise_scale).xy, 0.0));
@@ -334,7 +348,24 @@ float3x3 tbn = float3x3(tangent, bitangent, normal);
 
 接空間のサンプルを <strong>TBN でビュー空間へ</strong>変換し、p にずらしてから画面に投影します。
 
-<div class="formula">s_i = p + (TBN · k_i) · R</div>
+$$
+\mathbf{s}_i = \mathbf{p} + (\mathrm{TBN}\cdot\mathbf{k}_i)\, R
+$$
+
+- $\mathbf{p}$: AO を求める点の、ビュー空間の位置です。
+- $\mathbf{k}_i$: $i$ 番目のサンプルの、接空間での位置です。法線を $z$ 軸にした半球の中で、長さは 1 以下です。
+- $\mathrm{TBN}$: 接空間（$\mathbf{T}$, $\mathbf{B}$, $\mathbf{N}$ が軸）から、ビュー空間へ変換する行列です。
+- $R$: 半径です。ビュー空間の長さの単位で、サンプルを広げる範囲を決めます。
+- $\mathbf{s}_i$: ビュー空間でのサンプル点です。これを画面に投影して、深度と比べます。
+
+読み方は、「接空間のサンプルをビュー空間へ回して、半径 $R$ 倍に伸ばし、$\mathbf{p}$ の位置へずらしたもの」です。
+
+数値で追います。$\mathbf{p} = (1, 2, 5)$、$R = 0.5$、$\mathbf{k} = (0.2, 0.3, 0.5)$ とし、法線がビュー空間の $z$ 軸と同じ向き（$\mathbf{N} = (0,0,1)$）だとします。
+
+- 上の 1 つ目の例（$\mathbf{T}, \mathbf{B}, \mathbf{N}$ がビュー空間の $x, y, z$ と同じ向き）: $\mathrm{TBN}\cdot\mathbf{k} = (0.2, 0.3, 0.5)$。$\mathbf{s} = (1.1,\ 2.15,\ 5.25)$。
+- 2 つ目の例（軸が 90° 回った）: $\mathrm{TBN}\cdot\mathbf{k} = 0.2\,\mathbf{T} + 0.3\,\mathbf{B} + 0.5\,\mathbf{N} = (-0.3, 0.2, 0.5)$。$\mathbf{s} = (0.85,\ 2.1,\ 5.25)$。
+
+どちらも $z$ 方向（法線側）に $0.25$ だけ持ち上がります。接空間の $z$ が法線方向なので、半球の外へ出ません。
 
 ```hlsl
 float HemisphereSSAO(float2 uv) {
