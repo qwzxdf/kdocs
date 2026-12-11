@@ -3396,3 +3396,612 @@
 - terms: [リバース Z, Reversed-Z, Reverse Z]
   text: 深度を、近い方が 1・遠い方が 0 になるように反転して、精度を上げる方法。
   link: 3d/depth-culling.md
+- terms: [平行移動, translation]
+  text: 物体を向きや大きさを変えずに、そのまま動かす変換のこと。行列では最下行（行ベクトル規約）に移動量を入れる。
+  link: gamemath/matrices.md#translation
+- terms: [転置行列]
+  text: 行列の行と列を入れ替える操作のこと。回転行列なら、転置が逆行列になる。
+  link: gamemath/matrices.md#transpose
+- terms: [Y-up, Z-up]
+  text: 上方向の軸をどれにするかの違いのこと。Unity や DirectX では Y が上で、Blender や Unreal では Z が上。
+  link: gamemath/coordinate-systems.md
+- terms: [巻き方向]
+  text: 三角形の頂点を並べる回り方（時計回りか反時計回りか）のこと。どちらを表とするかで、裏面カリングの結果が変わる。
+  link: gamemath/coordinate-systems.md
+- terms: [デカルト座標]
+  text: x と y（3D なら z）で位置を表す、ふつうの座標のこと。
+  link: gamemath/grids.md
+- terms: [球面座標]
+  text: 原点からの距離と 2 つの角度で、3D の位置を表す座標のこと。カメラの軌道移動などに使う。
+  link: gamemath/grids.md
+- terms: [LookAt]
+  text: カメラの位置と見る先、上方向からビュー行列を作る関数のこと。
+  link: 3d/camera.md
+- terms: [軌道カメラ]
+  text: 注目点の周りを回るカメラのこと。距離と 2 つの角度で位置を決める。
+  link: 3d/camera.md
+- terms: [FPS カメラ]
+  text: プレイヤーの目の位置から見るカメラのこと。ヨーとピッチで向きを決める。
+  link: 3d/camera.md
+- terms: [射影]
+  text: ベクトルを、別のベクトルの方向に落とした成分のこと。内積で求められる。
+  link: gamemath/vector-recipes.md
+- terms: [反射ベクトル, reflect, Reflect]
+  text: 面に当たって跳ね返ったあとの向きのこと。入射ベクトルから、法線方向の成分を 2 回引いて求める。
+  link: gamemath/vectors.md#reflect
+- terms: [最近接点]
+  text: ある点から、線分や図形の上で最も近い点のこと。距離や押し戻しの計算に使う。
+  link: gamemath/vector-recipes.md
+- terms: [componentwise]
+  text: ベクトルの x・y・z を別々に計算する演算のこと。Min・Max・Clamp などがある。
+  link: gamemath/vectors.md#componentwise
+- terms: [逆補間, inverse lerp, InverseLerp]
+  text: 値が範囲のどのあたりにあるかを、0〜1 の割合で求める計算のこと。線形補間の逆。
+  link: gamemath/interpolation.md
+- terms: [臨界減衰]
+  text: ばねのように目標へ近づき、行きすぎずに止まる動きのこと。カメラ追従に使う。
+  link: gamemath/smoothing.md
+- terms: [移動平均]
+  text: 直近の複数の値を平均して、ふらつきをならす方法のこと。
+  link: gamemath/smoothing.md
+- terms: [制御点]
+  text: 曲線の形を決めるために置く点のこと。曲線がこの点を通るとは限らない。
+  link: gamemath/curves.md
+- terms: [Catmull-Rom スプライン]
+  text: 与えた点をすべて通るなめらかな曲線のこと。パスの作成によく使う。
+  link: gamemath/curves.md
+- terms: [Hermite 曲線]
+  text: 両端の位置と接線で形を決める曲線のこと。
+  link: gamemath/curves.md
+- terms: [弧長パラメータ化]
+  text: 曲線の上を一定の速さで進めるように、距離で位置を決める方法のこと。
+  link: gamemath/curves.md
+- terms: [単位円]
+  text: 半径 1 の円のこと。角度から、座標 (cos, sin) が決まる。
+  link: gamemath/trigonometry.md
+- terms: [2 乗のまま比べる, 距離の 2 乗]
+  text: 距離を比べるとき、平方根をとらずに 2 乗のまま比べる方法のこと。sqrt を避けられる。
+  link: gamemath/vectors.md#distance
+- terms: [スラブ法]
+  text: 光線と AABB の交差を、x・y・z の 3 組の平行な面ごとに調べる方法のこと。
+  link: gamemath/intersection.md
+- terms: [Möller–Trumbore]
+  text: 光線と三角形の交差を、重心座標とあわせて求めるアルゴリズムのこと。
+  link: gamemath/intersection.md
+- terms: [線分]
+  text: 2 点の間の直線のこと。両端があり、光線と違って終わりがある。
+  link: gamemath/intersection.md
+- terms: [平面, plane, Plane]
+  text: 法線と原点からの距離で表す、無限に広がる面のこと。点がどちら側かを調べられる。
+  link: gamemath/intersection.md
+- terms: [押し戻し]
+  text: めり込んだ物体を、衝突の深さの分だけ離す処理のこと。
+  link: 3d/collision-3d.md
+- terms: [DirectXCollision, BoundingBox, BoundingSphere]
+  text: DirectXMath の、衝突判定用の型の集まりのこと。BoundingBox・BoundingSphere などがある。
+  link: 3d/collision-3d.md
+- terms: [終端速度]
+  text: 空気抵抗と重力が釣り合って、それ以上は速くならない速さのこと。
+  link: gamemath/motion.md
+- terms: [フックの法則]
+  text: ばねの力が、伸びに比例するという法則のこと。ばね運動の計算に使う。
+  link: gamemath/motion.md
+- terms: [反発係数]
+  text: 衝突のあとの速さが、前の何倍になるかを表す値のこと。1 で完全に跳ね返る。
+  link: gamemath/motion.md
+- terms: [放物線, projectile]
+  text: 重力の下で投げた物が描く曲線のこと。
+  link: gamemath/motion.md
+- terms: [桁落ち]
+  text: 近い値の引き算で、有効な桁が失われる現象のこと。
+  link: gamemath/numeric.md
+- terms: [情報落ち]
+  text: 大きい値に小さい値を足したとき、小さい値が消える現象のこと。
+  link: gamemath/numeric.md
+- terms: [乱数エンジン]
+  text: 式で作る、ランダムに見える数列のこと。同じシードなら、同じ列になる。
+  link: gamemath/random.md
+- terms: [mt19937]
+  text: 長い周期を持つ、標準的な乱数エンジンのこと。
+  link: gamemath/random.md
+- terms: [xorshift]
+  text: シフトと排他的論理和だけで作る、小さくて速い乱数のこと。
+  link: gamemath/random.md
+- terms: [一様分布, uniform_int_distribution, uniform_real_distribution]
+  text: どの値も同じ確率で出る分布のこと。
+  link: gamemath/random.md
+- terms: [正規分布]
+  text: 平均の周りに値が集まる、釣り鐘型の分布のこと。ばらつきの表現に使う。
+  link: gamemath/random.md
+- terms: [重み付き抽選]
+  text: 項目ごとの重みに比例した確率で選ぶ抽選のこと。累積の重みで求める。
+  link: gamemath/random.md
+- terms: [Fisher–Yates]
+  text: 配列を偏りなく並べ替えるアルゴリズムのこと。
+  link: gamemath/random.md
+- terms: [value noise]
+  text: なめらかに変化する乱数のこと。地形や雲の生成に使う。
+  link: gamemath/random.md
+- terms: [余事象]
+  text: ある事象が起きない確率のこと。1 から引くと求められる。
+  link: gamemath/balance.md
+- terms: [ダメージ式]
+  text: 攻撃力と防御力などから、与えるダメージを決める式のこと。引き算型・割り算型・割合型がある。
+  link: gamemath/balance.md
+- terms: [成長曲線]
+  text: レベルごとの必要経験値や能力値の伸び方を表した曲線のこと。
+  link: gamemath/balance.md
+- terms: [逓減]
+  text: 値が増えるほど、伸びが小さくなること。上限に近づくときに使う。
+  link: gamemath/balance.md
+- terms: [色相, Hue, hue]
+  text: 赤・緑・青などの、色の種類のこと。HSV では角度で表す。
+  link: gamemath/color.md
+- terms: [アルファ合成]
+  text: 半透明の色を、背景に重ねる計算のこと。
+  link: gamemath/color.md
+- terms: [線形空間]
+  text: 値が光の量に比例する色の空間のこと。ライティングの計算はここで行う。
+  link: gamemath/color.md
+- terms: [コントラスト比]
+  text: 2 つの色の明るさの比のこと。文字の読みやすさの目安になる。
+  link: gamemath/color.md
+- terms: [法線の変換, 逆転置行列]
+  text: 拡大・縮小があるとき、法線に使う行列のこと。モデル行列の逆行列を転置して作る。
+  link: 3d/lighting-normals.md
+- terms: [拡散光]
+  text: 面の向きと光の向きの内積で、明るさを決めるライティングのこと。
+  link: 3d/lighting-normals.md
+- terms: [ブリン・フォン]
+  text: 光源の光が鏡のように反射して見える、強い光の点のこと。視線方向に左右される。
+  link: 3d/lighting-normals.md
+- terms: [AoSoA]
+  text: SoA の小さなかたまりを、AoS のように並べる配置。SIMD の幅に合わせた数の要素ごとに区切る。
+  link: optimize/data-layout.md
+- terms: [ビットフィールド]
+  text: 整数の中の、何ビットかを 1 つのメンバーとして使う書き方。型を小さくできるが、読み書きに手間が増える。
+  link: optimize/data-layout.md
+- terms: [ホットデータ, コールドデータ, ホットとコールド]
+  text: 毎フレーム使うデータ（ホット）と、たまにしか使わないデータ（コールド）。分けて持つと、キャッシュを有効に使える。
+  link: optimize/data-layout.md
+- terms: [内部断片化]
+  text: 確保した領域の中に、使われない余りが残ること。バディ アロケータでは、2 のべき乗に切り上げるために出る。
+  link: optimize/allocators/buddy.md
+- terms: [外部断片化]
+  text: 空きの合計は足りているのに、細かく分かれていて、大きな 1 つの領域としては確保できなくなること。
+  link: optimize/allocators/buddy.md
+- terms: [ガードバイト, 番兵]
+  text: 確保した領域の前後に置く、決まった値の目印。書き換えられていれば、範囲外への書き込みが分かる。
+  link: optimize/allocators/debug.md
+- terms: [ガードページ, ページヒープ]
+  text: 確保した領域のすぐ隣に、アクセスすると即座にエラーになるページを置くしくみ。範囲外アクセスをその場で見つけられる。
+  link: optimize/allocators/debug.md
+- terms: [境界タグ]
+  text: ブロックの先頭と末尾に付ける大きさと使用中かの情報。解放のとき、隣のブロックとすばやく結合できる。
+  link: optimize/allocators/tlsf.md
+- terms: [ABA 問題, ABA]
+  text: ロックフリーの処理で、値が A から B、また A に戻ると、変わっていないと誤って判断してしまう問題。
+  link: optimize/allocators/thread-local.md
+- terms: [thread_local]
+  text: スレッドごとに、別々の実体を持つ変数の指定。ほかのスレッドと共有しないので、ロックがいらない。
+  link: optimize/allocators/thread-local.md
+- terms: [サイズクラス]
+  text: 確保の大きさを、16・32・64 バイトのような決まった段階に切り上げて分けたもの。段階ごとに別のプールで管理する。
+  link: optimize/allocators/slab.md
+- terms: [first-fit]
+  text: 空きリストを先頭から探し、最初に見つかった、足りる大きさのブロックを使う方法。探すのが速い。
+  link: optimize/allocators/free-list.md
+- terms: [best-fit]
+  text: 空きの中から、必要な大きさに一番近いブロックを選ぶ方法。無駄は少ないが、全部を調べる手間がかかる。
+  link: optimize/allocators/free-list.md
+- terms: [coalesce]
+  text: 解放したブロックを、隣の空きブロックとつなげて、大きな 1 つにすること。断片化を防ぐ。
+  link: optimize/allocators/free-list.md
+- terms: [後入れ先出し]
+  text: 最後に入れたものを、最初に取り出す順番。スタック アロケータでは、確保と逆の順番でしか解放できない。
+  link: optimize/allocators/stack.md
+- terms: [ダブルエンド スタック]
+  text: 1 つの領域の両端から、中央に向かって積んでいくスタック。性質の違う 2 種類のデータを、1 つの領域で持てる。
+  link: optimize/allocators/stack.md
+- terms: [mimalloc]
+  text: Microsoft が作った、高速なメモリ アロケータ。new / delete や malloc / free を置き換えて使う。
+  link: optimize/allocators/global-replace.md
+- terms: [jemalloc, tcmalloc]
+  text: マルチスレッドでの速さと、断片化の少なさを狙った、汎用のメモリ アロケータ。標準のものと置き換えて使う。
+  link: optimize/allocators/global-replace.md
+- terms: [VirtualAlloc]
+  text: Windows で、メモリを OS に直接頼む関数。大きな領域を、まとめて確保するときに使う。
+  link: optimize/allocators/global-replace.md
+- terms: [memory_resource]
+  text: std::pmr で、メモリの確保のしかたを決める基底クラス。コンテナに渡して、実行時にアロケータを差し替えられる。
+  link: stl/memory/pmr/memory_resource.md
+- terms: [pmr, "std::pmr"]
+  text: 実行時に確保のしかたを差し替えられる、標準のアロケータの仕組み。コンテナの型が変わらない。
+  link: optimize/allocators/stl-adapter.md
+- terms: [monotonic_buffer_resource]
+  text: 確保するだけで、解放を個別にはしない pmr のメモリ リソース。まとめて捨てる用途に向く。
+  link: stl/memory/pmr/monotonic_buffer_resource.md
+- terms: [polymorphic_allocator]
+  text: memory_resource を使って確保する、pmr のアロケータ。型が変わらないので、コンテナの型を揃えられる。
+  link: stl/memory/pmr/polymorphic_allocator.md
+- terms: [ステートフルなアロケータ, ステートフル]
+  text: 自分の中に状態（確保元のバッファなど）を持つアロケータ。コピーや比較のときに、扱いに注意がいる。
+  link: optimize/allocators/stl-adapter.md
+- terms: [weak_ptr]
+  text: shared_ptr が管理しているものを、持ち主にならずに見るポインタ。相手が消えたかを、あとで確かめられる。
+  link: basics/ownership.md
+- terms: [右辺値, rvalue]
+  text: 名前がなく、すぐに消える一時的な値。中身を盗んで（ムーブして）よい相手として扱われる。
+  link: basics/move.md
+- terms: [左辺値]
+  text: 名前があり、あとで使われる値。ムーブせず、コピーするのが基本になる。
+  link: basics/move.md
+- terms: ["std::move"]
+  text: 値を右辺値に見せかける関数。実際には動かさず、ムーブしてよいという印を付けるだけ。
+  link: basics/move.md
+- terms: [noexcept]
+  text: 例外を投げないことを約束する指定。ムーブ コンストラクタに付けると、コンテナがムーブを選んでくれる。
+  link: basics/move.md
+- terms: [nullptr]
+  text: どこも指していないことを表すポインタの値。使う前に、nullptr でないか確かめる。
+  link: basics/pointer.md
+- terms: [データ競争]
+  text: 複数のスレッドが、同じ場所に同時にアクセスし、少なくとも 1 つが書き込みである状態。結果が不定になる。
+  link: basics/concurrency.md
+- terms: [lock_guard, "std::lock_guard"]
+  text: 作ったときにロックし、スコープを抜けると自動で解除するクラス。解除し忘れを防げる。
+  link: basics/concurrency.md
+- terms: [プリフェッチ]
+  text: 必要になる前に、データをキャッシュへ読み込んでおくこと。連続したアクセスなら、CPU が自動で行う。
+  link: optimize/memory-cache.md
+- terms: [メモリの階層]
+  text: レジスタ・キャッシュ・メインメモリのように、速くて小さいものから、遅くて大きいものへ並んだ構造。
+  link: optimize/memory-cache.md
+- terms: [分岐予測]
+  text: if の結果を、CPU が先に予想して、先の処理を進めておく仕組み。外れると、やり直しで遅くなる。
+  link: optimize/branching-virtual.md
+- terms: [ブランチレス]
+  text: if を使わず、式だけで同じ結果を出す書き方。分岐予測が外れる遅さを、避けられる。
+  link: optimize/branching-virtual.md
+- terms: ["[[likely]]", "[[unlikely]]"]
+  text: その分岐が、よく通る（通らない）ことをコンパイラに伝える属性。コードの並びを、最適化に使ってもらえる。
+  link: optimize/branching-virtual.md
+- terms: [自動ベクトル化]
+  text: コンパイラが、普通のループを SIMD 命令に変えてくれること。ループの書き方によっては、働かない。
+  link: optimize/simd.md
+- terms: [イントリンシック]
+  text: CPU の命令を、C++ の関数のように呼び出せるもの。SIMD を手で書くときに使う。
+  link: optimize/simd.md
+- terms: [99 パーセンタイル]
+  text: 小さい順に並べたとき、99% の位置にある値。まれな遅いフレームを含めた、最悪に近い値を見られる。
+  link: optimize/frame-budget.md
+- terms: [可変タイムステップ]
+  text: フレームにかかった時間に応じて、更新の刻みを変える方式。単純だが、重いと挙動が変わる。
+  link: engine/game-loop.md
+- terms: [アキュムレータ]
+  text: 経過した時間をためておく変数。固定タイムステップで、刻み分だけ更新を繰り返すために使う。
+  link: engine/game-loop.md
+- terms: [クッキング]
+  text: 元のデータを、ゲームが読みやすい形に変換して書き出すこと。物理メッシュなどで使う言い方。
+  link: optimize/baking.md
+- terms: [アセットパイプライン]
+  text: 元の素材を、ゲーム用のデータに変換していく一連の流れ。
+  link: optimize/baking.md
+- terms: [増分ビルド]
+  text: 前回から変わったものだけを、作り直すビルド。時間を大きく減らせる。
+  link: optimize/build-time.md
+- terms: [unity ビルド, Jumbo ビルド]
+  text: 複数の .cpp を、1 つにまとめてコンパイルする方法。ヘッダーの解析の回数を減らせる。
+  link: optimize/build-time.md
+- terms: [前方宣言]
+  text: 型の名前だけを先に知らせる宣言。ヘッダーを読み込まずに、ポインタや参照だけ使えるようになる。
+  link: optimize/build-time.md
+- terms: [全体最適化]
+  text: ファイルをまたいで、リンク時にまとめて最適化すること。関数のインライン化が、ファイルの外にも広がる。
+  link: optimize/compiler.md
+- terms: [PGO, プロファイル ガイド付き最適化]
+  text: 実際に動かして集めた実行の記録を使って、コンパイラが最適化すること。よく通る道を、速くできる。
+  link: optimize/compiler.md
+- terms: [インライン化]
+  text: 関数の呼び出しを、関数の中身に置き換えること。呼び出しの手間がなくなり、さらに最適化しやすくなる。
+  link: optimize/compiler.md
+- terms: [ループ展開]
+  text: ループの本体を何回分か並べて、繰り返しの判定を減らすこと。
+  link: optimize/compiler.md
+- terms: [if constexpr]
+  text: 条件をコンパイル時に判定し、成り立たない側は、コンパイルしない分岐。テンプレートで型ごとに処理を分けるのに使う。
+  link: optimize/compile-time.md
+- terms: [static_assert]
+  text: コンパイル時に条件を確かめ、成り立たなければコンパイルを止める宣言。サイズなどの前提を確かめるのに使う。
+  link: optimize/compile-time.md
+- terms: [emplace_back]
+  text: コンテナの末尾に、要素を直接作って追加する関数。一時オブジェクトを作らずに済む。
+  link: optimize/copy-move.md
+- terms: [string_view, "std::string_view"]
+  text: 文字列の先頭と長さだけを持つ、読み取り専用の窓。コピーも確保もしない。
+  link: optimize/strings-hash.md
+- terms: [透過的検索, transparent]
+  text: unordered_map などで、キーの型に変換せずに検索できる機能。string_view で引くとき、string を作らずに済む。
+  link: optimize/strings-hash.md
+- terms: [非同期ロード]
+  text: 読み込みを別のスレッドで行い、ゲームを止めずに進めること。終わったかは、あとで確かめる。
+  link: optimize/loading.md
+- terms: [先読み, プリロード]
+  text: 必要になる前に、あらかじめ読み込んでおくこと。待ち時間を、見えないところに移す。
+  link: optimize/loading.md
+- terms: [遅延読み込み]
+  text: 最初は読まず、必要になったときに初めて読み込むこと。起動が速くなる。
+  link: optimize/loading.md
+- terms: [データ並列]
+  text: 同じ処理を、データを分けて、複数のスレッドで同時に行う方法。
+  link: optimize/multithreading.md
+- terms: [タスク並列]
+  text: 違う処理を、複数のスレッドで同時に行う方法。
+  link: optimize/multithreading.md
+- terms: [ジョブ システム]
+  text: 処理を小さな仕事（ジョブ）に分けて、ワーカー スレッドが取り合って実行する仕組み。
+  link: optimize/multithreading.md
+- terms: [アムダールの法則]
+  text: 並列にできない部分が残ると、スレッドを増やしても、速くなる割合に上限があるという法則。
+  link: optimize/multithreading.md
+- terms: [世代番号]
+  text: ハンドルの番号を再利用するたびに増やす数。古いハンドルが、別のものを指してしまうのを見つけられる。
+  link: engine/handle.md
+- terms: [参照カウント]
+  text: 何か所から使われているかを数えておき、0 になったら解放する方法。shared_ptr がこの方法をとる。
+  link: engine/resource.md
+- terms: [状態同期]
+  text: サーバーの持つゲームの状態を、クライアントへ送って合わせる方式。
+  link: engine/network.md
+- terms: [クライアント予測]
+  text: サーバーの返事を待たず、クライアントが先に結果を予想して動かす工夫。遅れを感じにくくする。
+  link: engine/network.md
+- terms: [ラグ補正]
+  text: サーバーが、少し前の位置に巻き戻して当たりを判定し、遅延のある相手にも公平にする工夫。
+  link: engine/network.md
+- terms: [TCP]
+  text: 届くことと順番を保証する通信方式。ゲームでは、ロビーなどで使う。
+  link: engine/network.md
+- terms: [UDP]
+  text: 届くことを保証しないが、速く軽い通信方式。アクションゲームの同期に使う。
+  link: engine/network.md
+- terms: [XInput]
+  text: Windows で、Xbox コントローラーなどのゲームパッドを扱う API。
+  link: engine/input.md
+- terms: [同時発音数]
+  text: 同時に鳴らせる音の数の上限。超えたときは、優先度の低い音を止める。
+  link: engine/audio.md
+- terms: [miniaudio]
+  text: 1 つのヘッダーで使える、C 言語の音声ライブラリ。
+  link: engine/audio.md
+- terms: [placement new, 配置 new]
+  text: すでに確保してある領域に、オブジェクトを作る new。確保と構築を分けたいときに使う。
+  link: stl/memory/new_delete/placement_new.md
+- terms: ["std::launder", launder]
+  text: 同じ場所に作り直したオブジェクトを指すポインタを、新しく得るための関数。
+  link: stl/memory/new_delete/launder.md
+- terms: [construct_at, "std::construct_at"]
+  text: 指定した領域にオブジェクトを作る関数。constexpr でも使える placement new。
+  link: stl/memory/new_delete/construct_at.md
+- terms: [operator new]
+  text: メモリを確保するだけの関数。new 式は、これを呼んでからコンストラクタを呼ぶ。
+  link: stl/memory/new_delete/operator_new.md
+- terms: [new_handler]
+  text: new の確保に失敗したときに呼ばれる関数。メモリを空けて再試行するなどに使う。
+  link: stl/memory/new_delete/set_new_handler.md
+- terms: [start_lifetime_as]
+  text: バイト列の領域を、あるオブジェクトとして扱い始めるための関数（C++23）。型の寿命を、正しく始める。
+  link: stl/memory/start_lifetime_as.md
+- terms: [alignas]
+  text: 変数や型のアライメントを、指定する指定子。
+  link: stl/memory/align.md
+- terms: [償却 O(1), amortized]
+  text: たまに重い処理が混ざっても、何回かならして平均すると 1 回あたり O(1) とみなせる計算量のこと。vector の push_back が代表例。
+  link: basics/big-o.md#amortized
+- terms: [O(1), 定数時間]
+  text: データの量 n が増えても、かかる時間が変わらないこと。
+  link: basics/big-o.md#o1
+- terms: [O(log n), 対数時間]
+  text: データが 2 倍になっても、手数が 1 回しか増えないこと。二分探索や map の検索がこれにあたる。
+  link: basics/big-o.md#ologn
+- terms: [O(n), 線形時間]
+  text: データの量 n に比例して、時間が増えること。先頭から順に調べる探索がこれにあたる。
+  link: basics/big-o.md#on
+- terms: [ビット演算, ビット演算子, bitwise]
+  text: 整数を 2 進数のビット列として扱い、1 ビットずつ AND・OR・XOR・NOT・シフトをする演算のこと。フラグ管理や色のパッキングに使う。
+  link: basics/bit-operations.md
+- terms: [整数昇格]
+  text: char や short のような小さい整数型が、計算の前に自動で int に広げられること。
+  link: basics/bit-operations.md
+- terms: [リンカ]
+  text: コンパイルでできた複数の .obj を 1 つにつなぎ、関数の呼び出し先を決めて実行ファイルを作る道具のこと。
+  link: basics/compiler.md
+- terms: [プリプロセス, preprocess]
+  text: "コンパイルの前に、#include や #define を処理して、ソースを書き換える段階のこと。"
+  link: basics/compiler.md
+- terms: [One Definition Rule]
+  text: 関数や変数の定義は、プログラム全体で 1 つだけにするという規則のこと。破ると LNK2005 などのリンク エラーになる。
+  link: basics/compiler.md
+- terms: [リンク エラー]
+  text: コンパイルは通ったのに、関数の定義が見つからない、または重複していて、つなげないエラーのこと。
+  link: basics/compiler.md
+- terms: [テキストモード, バイナリモード]
+  text: ファイルを文字として読み書くか、バイトの並びのまま読み書くかの違い。Windows のテキストモードは、改行を変換することがある。
+  link: basics/file-io.md
+- terms: [二重解放]
+  text: すでに解放したメモリを、もう一度解放してしまうバグのこと。クラッシュや、ほかのデータの破壊につながる。
+  link: basics/heap.md
+- terms: [イテレータの無効化, 無効化, invalidation]
+  text: コンテナを変更した結果、手元のイテレータやポインタが、使えなくなること。使うと未定義動作になる。
+  link: basics/iterator.md#invalidation
+- terms: [値キャプチャ, 参照キャプチャ]
+  text: ラムダ式が、外側の変数を中に取り込むこと。値で取り込む（コピー）か、参照で取り込むかを選べる。
+  link: basics/lambda.md
+- terms: [ジェネリックラムダ]
+  text: 引数の型に auto を使い、どんな型でも受け取れるようにしたラムダ式のこと。
+  link: basics/lambda.md
+- terms: [右辺値参照, "T&&"]
+  text: 右辺値に結びつく参照のこと。T&& と書く。ムーブの受け口になる。
+  link: basics/move.md
+- terms: [文字列化, stringize]
+  text: "マクロの中で # を使い、引数をそのまま文字列にすること。"
+  link: basics/predefined-macros.md#stringize
+- terms: [__VA_ARGS__]
+  text: 引数をいくつでも受け取れるマクロのこと。受け取った引数は __VA_ARGS__ で参照する。
+  link: basics/predefined-macros.md
+- terms: [定義済みマクロ, predefined macro]
+  text: __FILE__ や __LINE__ のように、自分で定義しなくてもコンパイラが用意してくれるマクロのこと。
+  link: basics/predefined-macros.md
+- terms: [範囲 for, range-based for]
+  text: "for (auto& x : v) の形で、コンテナの要素を先頭から順に回す構文のこと。"
+  link: basics/range-for.md
+- terms: [構造化束縛]
+  text: pair や構造体の中身を、auto [a, b] = ... の形で、一度に複数の名前に取り出す書き方のこと。
+  link: basics/range-for.md
+- terms: [ビュー, view]
+  text: 要素のコピーを持たず、元の範囲を見ているだけの、軽い範囲のこと。filter や transform で作る。
+  link: basics/ranges.md
+- terms: [遅延評価]
+  text: 結果が実際に必要になるまで、計算を後回しにすること。ranges のビューは、回すときにはじめて計算する。
+  link: basics/ranges.md
+- terms: [値渡し]
+  text: 引数を、コピーして関数に渡すこと。関数の中で変えても、呼び出し元は変わらない。
+  link: basics/reference.md
+- terms: [参照渡し]
+  text: 引数を、コピーせず参照で関数に渡すこと。大きなオブジェクトを渡すときに使う。
+  link: basics/reference.md
+- terms: [特殊化]
+  text: テンプレートのうち、特定の型のときだけ、別の実装に差し替えること。
+  link: basics/template.md
+- terms: [可変長テンプレート]
+  text: テンプレート引数を、いくつでも受け取れるようにした書き方のこと。
+  link: basics/template.md
+- terms: [コンセプト, concepts, concept]
+  text: テンプレートの型引数に付ける条件のこと。条件に合わない型を渡すと、短く分かりやすいエラーになる。
+  link: basics/template.md
+- terms: [未初期化]
+  text: 初期値を入れていない変数のこと。読むと、ゴミの値が出るか、未定義動作になる。
+  link: basics/ub.md
+- terms: [virtual function]
+  text: 基底クラスのポインタ経由で呼んでも、実際の派生クラスの関数が呼ばれるようにした関数のこと。
+  link: basics/virtual.md
+- terms: [純粋仮想関数]
+  text: 本体を持たず、= 0 と書く仮想関数のこと。1 つでもあるクラスは、抽象クラスになる。
+  link: basics/virtual.md
+- terms: [抽象クラス]
+  text: 純粋仮想関数を持つクラスのこと。そのままでは作れず、派生クラスで実装して使う。
+  link: basics/virtual.md
+- terms: [仮想デストラクタ]
+  text: 基底クラスのポインタで delete しても、派生クラスのデストラクタまで呼ばれるようにするもの。継承して使う基底クラスには必須。
+  link: basics/virtual.md
+- terms: [override]
+  text: 派生クラスで、基底クラスの仮想関数を、同じ形で作り直すこと。
+  link: basics/virtual.md
+- terms: [単一責任]
+  text: 1 つのクラスは、1 つの理由でだけ変更されるように、役割を 1 つにすること。
+  link: design/foundations/principles.md
+- terms: [疎結合]
+  text: クラス同士が、お互いの中身をあまり知らず、変更の影響が広がりにくい状態のこと。反対は密結合。
+  link: design/foundations/principles.md
+- terms: [カプセル化]
+  text: データを private にして、決まった関数からしか触れないようにし、壊れた状態を作らせないこと。
+  link: design/foundations/class-design.md
+- terms: [コンポジション]
+  text: 別のクラスを、メンバとして持って、機能を借りること。継承よりも、変更に強い。
+  link: design/foundations/composition-vs-inheritance.md
+- terms: [リスコフの置換原則]
+  text: 派生クラスは、基底クラスの代わりに使っても、動きがおかしくならないようにすべきという原則のこと。
+  link: design/foundations/composition-vs-inheritance.md
+- terms: [Rule of Zero, Rule of Five]
+  text: デストラクタやコピー、ムーブの関数を自分で書かず、標準の部品に任せるのが理想という指針のこと。書く場合は、5 つをまとめて決める。
+  link: design/foundations/class-design.md
+- terms: [KISS, Keep It Simple, Stupid]
+  text: 設計は、できるだけ単純に保てという考え方のこと。
+  link: design/foundations/principles.md
+- terms: ["#pragma once"]
+  text: 同じヘッダが何回も読み込まれて、二重定義になるのを防ぐ仕組みのこと。
+  link: design/foundations/header-source.md
+- terms: [循環依存]
+  text: A が B に、B が A に依存して、ぐるぐる回っている状態のこと。ビルドの失敗や、変更しにくさの原因になる。
+  link: design/foundations/layers.md
+- terms: [依存性逆転]
+  text: 上のクラスが下の実装を直接使わず、間にインターフェースを置いて、依存の向きを逆にすること。
+  link: design/foundations/layers.md
+- terms: [layer]
+  text: プログラムを、役割ごとの層に分けて、上の層だけが下の層を使うようにすること。
+  link: design/foundations/layers.md
+- terms: [神クラス, God Class]
+  text: 何でも知っていて、何でもやる巨大なクラスのこと。変更のたびに壊れやすい。
+  link: design/practice/anti-patterns.md
+- terms: [コードの臭い, code smell]
+  text: バグではないが、将来の問題を示すコードの兆候のこと。長すぎる関数や重複が代表例。
+  link: design/practice/refactoring-smells.md
+- terms: [デッドコード]
+  text: どこからも呼ばれず、実行されないコードのこと。読む人を混乱させるので消す。
+  link: design/practice/refactoring-smells.md
+- terms: [二重ディスパッチ]
+  text: 2 つのオブジェクトの種類の組で、呼ぶ関数を決めること。ビジターパターンが使う。
+  link: design/patterns/visitor.md
+- terms: [モック, スタブ, mock, stub, fake]
+  text: テストのときに、本物の代わりに使う偽物のこと。モック、スタブ、フェイクなどの種類がある。
+  link: design/foundations/testability.md
+- terms: [単体テスト]
+  text: 関数やクラスを、単独で呼び出して、結果が期待どおりか確かめるテストのこと。
+  link: design/foundations/testability.md
+- terms: [データ駆動, データドリブン]
+  text: 動きや数値を、コードに書かず、外のファイル（JSON など）のデータで決めること。
+  link: design/patterns/factory.md
+- terms: [静的ポリモーフィズム]
+  text: どの関数を呼ぶかを、コンパイル時にテンプレートで決めること。仮想関数のような、実行時のコストがない。
+  link: design/patterns/crtp-policy.md
+- terms: [ファクトリ関数]
+  text: オブジェクトを作る処理を、1 つの関数にまとめたもの。作り方の変更が、1 か所で済む。
+  link: design/patterns/factory.md
+- terms: [アンドゥ・リドゥ]
+  text: 操作を取り消し（アンドゥ）、やり直す（リドゥ）仕組みのこと。コマンドパターンで、操作を記録して作る。
+  link: design/patterns/command.md
+- terms: [generation]
+  text: 同じ番号の再利用を見分けるため、番号に付ける回数のこと。古い番号が、新しいものを指すのを防ぐ。
+  link: design/patterns/ecs.md
+- terms: [ログ レベル]
+  text: ログの重要度の区別のこと。Debug、Info、Warning、Error などがある。
+  link: design/practice/logging-debug.md
+- terms: [プロパティ シート]
+  text: プロジェクトの設定を、ファイルに書き出して、複数のプロジェクトで使い回す仕組みのこと。
+  link: vs/settings.md
+- terms: [コール スタック, 呼び出し履歴]
+  text: 今実行している関数が、どの関数から呼ばれたかの履歴のこと。クラッシュ場所の特定に使う。
+  link: vs/debugging.md
+- terms: [条件付きブレークポイント]
+  text: 条件を満たしたときだけ止まるブレークポイントのこと。何千回も呼ばれる関数の、特定の 1 回を調べるときに使う。
+  link: vs/debugging-advanced.md
+- terms: [データ ブレークポイント]
+  text: 特定のメモリの書き換えを検知して止まるブレークポイントのこと。誰が値を壊したかを調べられる。
+  link: vs/debugging-advanced.md
+- terms: [natvis, Natvis]
+  text: 自作の型が、デバッガーでどう表示されるかを決める、XML の設定ファイルのこと。
+  link: vs/debugging-advanced.md
+- terms: [アクセス違反, 0xC0000005]
+  text: アクセスできないメモリを読み書きして起きる、実行時のエラーのこと。ヌルポインタや、解放済みのメモリが原因になりやすい。
+  link: vs/errors.md
+- terms: [静的ライブラリ, .lib]
+  text: ビルド時に、実行ファイルの中に取り込まれる、関数の集まり（.lib）のこと。
+  link: vs/project-types.md
+- terms: [エントリーポイント]
+  text: プログラムの実行が始まる関数のこと。コンソール アプリは main、Windows アプリは WinMain。
+  link: vs/project-types.md
+- terms: [サブシステム, subsystem]
+  text: 実行ファイルが、コンソール用か、ウィンドウ用かを区別する設定のこと。
+  link: vs/project-types.md
+- terms: [誤検出]
+  text: ツールが問題だと指摘したが、実際は問題ではなかったこと。NOLINT で、その行の指摘を消せる。
+  link: vs/clang-tidy.md
+- terms: [clang-format, .clang-format]
+  text: コードの見た目（字下げ、空白、改行）を、自動でそろえる整形ツールのこと。
+  link: vs/tips.md
+- terms: [EditorConfig, .editorconfig]
+  text: 文字コード・改行・字下げの設定を、フォルダーに置いたファイルで、エディターをまたいでそろえる仕組みのこと。
+  link: vs/editorconfig.md
+- terms: [マニフェスト モード]
+  text: vcpkg.json にライブラリを書いて、プロジェクトごとにライブラリを管理する vcpkg の使い方のこと。
+  link: vs/libraries.md
