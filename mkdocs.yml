@@ -66,8 +66,6 @@ hooks:
 plugins:
   - awesome-pages
   - tags
-  - minify:
-      minify_html: true
 
 extra_javascript:
   - javascripts/godbolt.js
