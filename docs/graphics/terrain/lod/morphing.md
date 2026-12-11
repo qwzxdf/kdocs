@@ -65,7 +65,13 @@ tags:
 
 粗い LOD では頂点が 1 つおきに間引かれるので、間引かれる側の頂点を粗い LOD に存在する頂点（偶数番）へ寄せます。
 
-<div class="formula">位置 = lerp( 自分の高さ,　両隣の平均の高さ,　morph )　（morph：0 → 1）</div>
+$$
+\text{位置} = \mathrm{lerp}(\text{自分の高さ},\ \text{両隣の平均の高さ},\ \mathrm{morph}) \qquad \mathrm{morph}: 0 \to 1
+$$
+
+$\mathrm{lerp}(a, b, t) = a + (b - a)\,t$ で、$t = 0$ のとき $a$、$t = 1$ のとき $b$ です。$\mathrm{morph}$ は 0〜1 の係数で、切り替えが近づくほど 1 に向かいます。0 のときは細かい LOD のままの高さで、1 になると、粗い LOD で補間したときの高さと一致します。
+
+値を入れます。自分の高さが 10 m、両隣が 10 m と 14 m なら、平均は 12 m です。$\mathrm{morph} = 0$ で 10 m、$0.5$ で 11 m、$1$ で 12 m です。1 になった時点で、頂点は粗い LOD の辺の上に乗っているので、LOD を切り替えても、形が変わりません。
 
 ```hlsl
 float MorphFactor(float distance_to_camera, float range_start, float range_end) {

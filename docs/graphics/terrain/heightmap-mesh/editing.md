@@ -25,12 +25,12 @@ tags:
 
 高さマップの編集は <strong>ブラシの範囲の画素にブラシの形の重みを掛けて高さを変える</strong>操作です。
 
-- 盛る（Raise）: `h += strength × falloff`
-- 削る（Lower）: `h -= strength × falloff`
-- 平らにする（Flatten）: `h = lerp(h, target, strength × falloff)`（`target` は、クリックした場所の高さ）
-- ならす（Smooth）: `h = lerp(h, 周りの平均, strength × falloff)`
-- 設定した高さにする（Set Height）: `h = lerp(h, 指定の高さ, falloff)`
-- ノイズ: `h += noise(p) × strength × falloff`
+- 盛る（Raise）: $h \leftarrow h + \mathrm{strength} \times \mathrm{falloff}$
+- 削る（Lower）: $h \leftarrow h - \mathrm{strength} \times \mathrm{falloff}$
+- 平らにする（Flatten）: $h \leftarrow \mathrm{lerp}(h, \mathrm{target}, \mathrm{strength} \times \mathrm{falloff})$（`target` は、クリックした場所の高さ）
+- ならす（Smooth）: $h \leftarrow \mathrm{lerp}(h, \text{周りの平均}, \mathrm{strength} \times \mathrm{falloff})$
+- 設定した高さにする（Set Height）: $h \leftarrow \mathrm{lerp}(h, \text{指定の高さ}, \mathrm{falloff})$
+- ノイズ: $h \leftarrow h + \mathrm{noise}(\mathbf{p}) \times \mathrm{strength} \times \mathrm{falloff}$
 - 段丘（Terrace）: 高さを階段状に丸める
 
 `falloff` はブラシの中心から縁へ向かって、1 から 0 へ減る重みです。

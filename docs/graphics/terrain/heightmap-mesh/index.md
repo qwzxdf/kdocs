@@ -33,7 +33,19 @@ tags:
 
 <strong>実際の高さ</strong>は<strong>マップの値にスケールを掛けて求めます</strong>。
 
-<div class="formula">高さ(x, z) = height_map(x / world_size, z / world_size) × height_scale + base_height</div>
+$$
+\text{高さ}(x, z) = \mathrm{height\_map}\!\left(\frac{x}{W}, \frac{z}{W}\right) \times S + B
+$$
+
+- $(x, z)$: 地形の上の水平位置です（m）。
+- $W$（`world_size`）: 地形の 1 辺の長さです（m）。$x/W$ と $z/W$ で、位置を 0〜1 の UV に直して、マップから読みます。
+- $\mathrm{height\_map}(u, v)$: 高さマップの値です（0〜1 に正規化した値）。
+- $S$（`height_scale`）: 値が 1 のときの高さです（m）。0〜1 の値を、メートルに引き伸ばします。
+- $B$（`base_height`）: 値が 0 のときの高さです（m）。地形全体の底上げで、負の値で海面より下を作れます。
+
+読み方は、「マップの値を、スケールで引き伸ばして、基準の高さを足す」です。
+
+値を入れます。$W = 1024$ m、$S = 200$ m、$B = 10$ m とします。位置 $(512, 256)$ の UV は $(0.5, 0.25)$ です。マップの値が 0.4 なら、高さは $0.4 \times 200 + 10 = 90$ m です。値が 0 なら 10 m、1 なら 210 m で、地形全体の高さは 10〜210 m に収まります。
 
 ## ページ一覧
 

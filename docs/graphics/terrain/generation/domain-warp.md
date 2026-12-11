@@ -1281,10 +1281,16 @@ float WarpedFbm(float2 p) {
 
 ノイズに座標を渡す前に <strong>座標そのものを別のノイズでずらす</strong>手法です。ノイズ関数 `f(p)` の代わりに `f(p + w(p))` を計算します。`w` はずらし量を返す別のノイズ関数です。
 
-```text
-普通:        height = fbm(p)
-ワーピング:   height = fbm(p + k × fbm2(p))
-```
+$$
+\begin{aligned}
+\text{普通:} \quad & \mathrm{height} = \mathrm{fbm}(\mathbf{p}) \\
+\text{ワーピング:} \quad & \mathrm{height} = \mathrm{fbm}\bigl(\mathbf{p} + k\, \mathrm{fbm}_2(\mathbf{p})\bigr)
+\end{aligned}
+$$
+
+$\mathbf{p}$ は位置、$\mathrm{fbm}_2$ はずらし量 $\mathbf{w}$ を返す、別の（シードの違う）fBm で、2 次元の位置にはベクトルを返します。$k$ はずらし量の強さで、大きいほど強くゆがみます。$k = 0$ なら、普通の fBm です。
+
+値を入れます。$k = 2$、$\mathrm{fbm}_2(\mathbf{p}) = (0.3, -0.1)$ なら、ずらし量は $(0.6, -0.2)$ です。高さは、$\mathbf{p}$ ではなく $\mathbf{p} + (0.6, -0.2)$ の位置の fBm の値になります。隣の点では $\mathrm{fbm}_2$ の値が少し違うので、ずらし量も少し違い、模様が流れるように曲がります。
 
 「domain（定義域）」は、関数の入力のことです。入力をゆがめるのでこの名前が付いています。
 

@@ -120,7 +120,7 @@ float4 ManualAnisotropicPS(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV
 
 ## 比がどれだけ大きくなるか {#ratio}
 
-低い視点の地形を例に数字で見積もります。カメラの高さを 1.7 m、地面を距離 `d` メートル先で見るとして比は、視線が地面と作る角度の逆の正弦に近くなります。`比 ≒ sqrt(d² + h²) / h`（`h` はカメラの高さ）です。
+低い視点の地形を例に数字で見積もります。カメラの高さを 1.7 m、地面を距離 `d` メートル先で見るとして比は、視線が地面と作る角度の逆の正弦に近くなります。$\text{比} \approx \sqrt{d^2 + h^2} / h$（`h` はカメラの高さ）です。
 
 <svg class="fig flow" viewBox="0 0 720 270" role="img" aria-label="カメラの高さ 1.7 m で地面を見たときの、距離ごとの足跡の長軸と短軸の比"><text x="14" y="22" class="fig-title">距離と足跡の細長さ（カメラの高さ 1.7 m）</text>
 <line x1="60" y1="220" x2="690" y2="220" stroke="currentColor" stroke-width="1.5"/><line x1="60" y1="220" x2="60" y2="40" stroke="currentColor" stroke-width="1.5"/>

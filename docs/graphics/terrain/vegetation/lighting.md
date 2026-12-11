@@ -21,7 +21,7 @@ tags:
 草 1 本は薄い帯です。この帯に地面と同じライティングを行うと次の問題が出ます。
 
 - **ごちゃごちゃして見える。** 帯 1 本ずつの法線がばらばらで、隣り合う草の明るさがまちまちになります。
-- **逆光で真っ黒になる。** 帯の表が光源と反対を向いていると、`n·l` が 0 になります。実際の葉は光を通します。
+- **逆光で真っ黒になる。** 帯の表が光源と反対を向いていると、$\mathbf{n}\cdot\mathbf{l}$ が 0 になります。実際の葉は光を通します。
 - **影が重い。** 草 1 本ずつに影を落とさせると、数百万本の影が要ります。
 - **草と地面が別物に見える。** 根元の色と明るさが地面とずれると、草が浮きます。
 
@@ -31,7 +31,7 @@ tags:
 
 ### どれだけ効くか {#normal-effect}
 
-草の 1 本ごとの法線を真上から 0〜60° の傾きランダムな方位とします（一例）。太陽の高さを 45° として、`n·l` のばらつきを 10 万本で数えました。寄せ方は `n = normalize(lerp(地形の法線, 草の法線, w))` で `w` は草の法線を残す割合です。
+草の 1 本ごとの法線を真上から 0〜60° の傾きランダムな方位とします（一例）。太陽の高さを 45° として、$\mathbf{n}\cdot\mathbf{l}$ のばらつきを 10 万本で数えました。寄せ方は `n = normalize(lerp(地形の法線, 草の法線, w))` で `w` は草の法線を残す割合です。
 
 <svg class="fig flow" viewBox="0 0 660 300" role="img" aria-label="法線の寄せ方とばらつき"><defs><marker id="f1" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker></defs><text x="14" y="22" class="fig-title">法線の寄せ方とばらつき</text><line x1="70" y1="250" x2="570" y2="250" stroke="currentColor" stroke-width="1.5"/><line x1="70" y1="250" x2="70" y2="60" stroke="currentColor" stroke-width="1.5"/><polyline fill="none" stroke="#4c8bf5" stroke-width="2.5" points="70.0,250.0 120.0,232.3 220.0,194.9 370.0,136.0 570.0,73.3"/><circle cx="70.0" cy="250.0" r="4" fill="#4c8bf5"/><text x="78.0" y="242.0" text-anchor="start" style="font-size:11px;font-weight:700">0.000</text><circle cx="120.0" cy="232.3" r="4" fill="#4c8bf5"/><text x="128.0" y="224.26666666666665" text-anchor="start" style="font-size:11px;font-weight:700">0.028</text><circle cx="220.0" cy="194.9" r="4" fill="#4c8bf5"/><text x="228.0" y="186.9" text-anchor="start" style="font-size:11px;font-weight:700">0.087</text><circle cx="370.0" cy="136.0" r="4" fill="#4c8bf5"/><text x="378.0" y="128.0" text-anchor="start" style="font-size:11px;font-weight:700">0.180</text><circle cx="570.0" cy="73.3" r="4" fill="#4c8bf5"/><text x="578.0" y="65.29999999999998" text-anchor="start" style="font-size:11px;font-weight:700">0.279</text><text x="70" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">0</text><text x="195.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">0.25</text><text x="320.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">0.5</text><text x="445.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">0.75</text><text x="570" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">1</text><text x="62" y="254.0" text-anchor="end" style="font-size:11px;font-weight:400">0</text><text x="62" y="190.66666666666666" text-anchor="end" style="font-size:11px;font-weight:400">0.1</text><text x="62" y="127.33333333333333" text-anchor="end" style="font-size:11px;font-weight:400">0.2</text><text x="62" y="64.0" text-anchor="end" style="font-size:11px;font-weight:400">0.3</text><text x="320.0" y="288" text-anchor="middle" style="font-size:12px;font-weight:400">草の法線の残し方 w（0 = 地形の法線、1 = そのまま）</text><text x="74" y="52" text-anchor="start" style="font-size:12px;font-weight:400">明るさ n·l の標準偏差（草の傾き 0〜60°）</text></svg>
 
@@ -41,7 +41,7 @@ tags:
 - `w = 0.1`: 平均 0.706、標準偏差 0.028
 - `w = 0.0`（完全に寄せる）: 平均 0.707、標準偏差 0
 
-寄せるほどばらつきが減り平均が地形の `n·l`（太陽の高さ 45° で 0.707）に近づきます。`w = 0.3` で標準偏差は寄せないときの約 3 分の 1 です。`w = 0` まで寄せると草原は完全に一様で、平板に見えます。見た目で `w = 0.2〜0.4` の範囲から選びます。
+寄せるほどばらつきが減り平均が地形の $\mathbf{n}\cdot\mathbf{l}$（太陽の高さ 45° で 0.707）に近づきます。`w = 0.3` で標準偏差は寄せないときの約 3 分の 1 です。`w = 0` まで寄せると草原は完全に一様で、平板に見えます。見た目で `w = 0.2〜0.4` の範囲から選びます。
 
 地形の法線に寄せれば斜面は暗く日向は明るいという地形の起伏が草にも出ます。真上に寄せれば草は常に上から照らされた様子になり地形の陰影は無視されます。どちらにするかは絵の方向性で決めます。
 
@@ -151,7 +151,7 @@ float RootAo(float height_t) {
 
 ## ⑤ スペキュラー {#specular}
 
-草の光沢は葉の表面のワックス質や細い葉の向きから来ます。控えめに足します。粗さを高く（0.7〜0.9）すると、鋭いハイライトが出ません。GGX の法線分布 `D` の正面での値は `1 / (π α²)`、`α = roughness²` で粗さ 0.2 で 198.94、0.4 で 12.43、0.6 で 2.46、0.8 で 0.78、0.9 で 0.49 です。粗さ 0.2 の草はハイライトが 200 倍近く尖って、遠くでちらつきます。
+草の光沢は葉の表面のワックス質や細い葉の向きから来ます。控えめに足します。粗さを高く（0.7〜0.9）すると、鋭いハイライトが出ません。GGX の法線分布 `D` の正面での値は $1 / (\pi \alpha^2)$、$\alpha = \mathrm{roughness}^2$ で粗さ 0.2 で 198.94、0.4 で 12.43、0.6 で 2.46、0.8 で 0.78、0.9 で 0.49 です。粗さ 0.2 の草はハイライトが 200 倍近く尖って、遠くでちらつきます。
 
 遠くの草はスペキュラーを 0 にします。小さなハイライトはサブピクセルの大きさになってちらつくからです。距離に応じて消えるようにします。
 
@@ -207,7 +207,7 @@ float3 ShadeGrass(float3 albedo, float3 blade_n, float3 terrain_n, float height_
 ## よくあるミス {#mistakes}
 
 ??? failure "逆光の葉が真っ黒になる"
-    原因は透過光を足していないことです。`n·l` は光が当たらない面で 0 になるので、裏から照らされた葉は暗くなります。透過光を足します。
+    原因は透過光を足していないことです。$\mathbf{n}\cdot\mathbf{l}$ は光が当たらない面で 0 になるので、裏から照らされた葉は暗くなります。透過光を足します。
 
 ??? failure "草原がざらついて、ごちゃごちゃして見える"
     原因は草の法線をそのまま使っていることです。地形の法線へ寄せます。`w = 0.3` で明るさのばらつきが約 3 分の 1 になります。

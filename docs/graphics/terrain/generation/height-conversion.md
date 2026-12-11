@@ -77,9 +77,11 @@ tags:
 
 ## 1. 線形のスケール
 
-```text
-height = noise × max_height + base_height
-```
+$$
+\mathrm{height} = \mathrm{noise} \times H_{\max} + H_{\mathrm{base}}
+$$
+
+$\mathrm{noise}$ は 0〜1 に収めたノイズの値、$H_{\max}$（`max_height`）はその値が 1 のときに足す高さ（m）、$H_{\mathrm{base}}$（`base_height`）は、値が 0 のときの高さ（m）です。値 0.5 を、$H_{\max} = 200$、$H_{\mathrm{base}} = 10$ に入れると 110 m、0.1 なら 30 m です。ノイズの値と高さが比例するので、分布の形は、そのまま残ります。
 
 最も単純です。高さが均等に分布するので <strong>山頂も谷も、同じくらいの数</strong>になります。自然の地形は 平地（低い所）が広く山は、少ししかないので人工的に見えます。
 
