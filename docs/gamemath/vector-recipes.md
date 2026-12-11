@@ -12,7 +12,7 @@ tags:
     - <strong>方向 ＝ (目標 - 自分) を正規化</strong>。<strong>距離 ＝ その長さ</strong>。
     - 内積は「どれだけ同じ向きか」。正なら前、負なら後ろ。
     - 外積（2D はスカラー）は「どちら側か」。符号で左右。
-    - 反射はr ＝ v - 2(v・n)n。壁ずりはv - (v・n)n。
+    - 反射は $\mathbf{r} = \mathbf{v} - 2(\mathbf{v}\cdot\mathbf{n})\mathbf{n}$。壁ずりは $\mathbf{v} - (\mathbf{v}\cdot\mathbf{n})\mathbf{n}$。
     - 正規化は長さ 0 で壊れる。ゼロベクトルを事前に弾く。
     - 近さの比較は2 乗のまま。
 
@@ -20,11 +20,13 @@ tags:
 
 | 目的 | 式 | コード |
 | --- | --- | --- |
-| **目標への向きベクトル** | `d = target - self` | `Vector3 d = target - self;` |
-| 距離 | `|d|` | `d.Length()` |
-| 向きだけ（単位ベクトル） | `d / |d|` | `d.Normalized()` |
-| 近づく（速さ s） | `pos += d̂ × s × dt` | `pos += dir * speed * dt` |
-| 速さの制限 | `v × min(1, max / |v|)` | 下記 |
+| **目標への向きベクトル** | $\mathbf{d} = \mathbf{t} - \mathbf{s}$ | `Vector3 d = target - self;` |
+| 距離 | $\lVert\mathbf{d}\rVert$ | `d.Length()` |
+| 向きだけ（単位ベクトル） | $\hat{\mathbf{d}} = \mathbf{d} / \lVert\mathbf{d}\rVert$ | `d.Normalized()` |
+| 近づく（速さ $s$） | $\mathbf{p} \leftarrow \mathbf{p} + \hat{\mathbf{d}}\,s\,\Delta t$ | `pos += dir * speed * dt` |
+| 速さの制限 | $\mathbf{v}\cdot\min(1,\ v_{\max} / \lVert\mathbf{v}\rVert)$ | 下記 |
+
+$\mathbf{t}$ は目標の位置、$\mathbf{s}$ は自分の位置、$\mathbf{d}$ は自分から目標へ向かうベクトル、$\hat{\mathbf{d}}$ は長さ 1 に直した向きです。$s$ は速さ（m/s）、$\Delta t$ は 1 フレームの秒数、$v_{\max}$ は速さの上限です。速さの制限は、長さが上限以下なら 1（そのまま）、超えていれば上限 ÷ 長さの倍率で縮めます。$\mathbf{v}=(6,8)$（長さ 10）で上限 5 なら、倍率は 0.5 で、$(3,4)$ になります。向きは変わらず、長さだけが 5 になります。
 
 ```cpp
 Vector3 ClampLength(Vector3 v, float max_length) {
@@ -52,7 +54,7 @@ Vector3 SafeNormalize(Vector3 v, Vector3 fallback) {
 
 ## 内積の使い方
 
-内積 `a・b = |a||b| cos θ` は、**2 つのベクトルの向きの近さ**です。単位ベクトル同士なら `cos θ` そのものになります。
+内積 $\mathbf{a}\cdot\mathbf{b} = \lVert\mathbf{a}\rVert\lVert\mathbf{b}\rVert\cos\theta$ は、**2 つのベクトルの向きの近さ**です。単位ベクトル同士なら $\cos\theta$ そのものになります（$\theta$ は 2 つの間の角度）。
 
 | 内積の値（単位ベクトル） | 意味 |
 | --- | --- |
@@ -76,14 +78,14 @@ bool InViewCone(Vector3 self, Vector3 forward, Vector3 target, float half_angle,
 }
 ```
 
-- `cos(half_angle)` をあらかじめ計算: 毎回 `acos` で角度を求めず、内積と cos の比較で済ませる
+- $\cos(\text{half\_angle})$ をあらかじめ計算: 毎回 $\arccos$ で角度を求めず、内積と $\cos$ の比較で済ませる（半角 $30^\circ$ なら $0.866$）
 - forward は単位ベクトル: 正規化されていないと結果がずれる
 - 距離を先に確認: 範囲外なら、正規化（`sqrt`）をしないで済む
 - 遮蔽物: 視野に入っても壁の後ろは見えない。さらにレイキャストで確認
 
 ### 射影（ベクトルを別のベクトルの方向に落とす）
 
-ベクトル v を単位ベクトル n の方向に射影した成分は `(v・n) n` です。
+ベクトル $\mathbf{v}$ を単位ベクトル $\mathbf{n}$ の方向に射影した成分は $(\mathbf{v}\cdot\mathbf{n})\,\mathbf{n}$ です。$\mathbf{v}\cdot\mathbf{n}$ が「$\mathbf{n}$ 方向への長さ」（符号つき）で、それに $\mathbf{n}$ を掛けて、ベクトルに戻します。$\mathbf{v}=(3,4)$ を $\mathbf{n}=(1,0)$ に射影すると、$\mathbf{v}\cdot\mathbf{n}=3$ で、$(3,0)$ です。
 
 ```cpp
 Vector3 Project(Vector3 v, Vector3 n) {
@@ -95,11 +97,11 @@ Vector3 Project(Vector3 v, Vector3 n) {
 | --- | --- |
 | 点から直線への距離 | 点から直線上の最近接点を求める |
 | 斜面に沿った速度 | 重力を斜面方向と垂直方向に分ける |
-| スカラー射影 | `v・n` は、「n 方向への長さ」 |
+| スカラー射影 | $\mathbf{v}\cdot\mathbf{n}$ は、「$\mathbf{n}$ 方向への長さ」 |
 
 ### 射影を引く（成分を取り除く）
 
-`v - (v・n) n` は、n の方向の成分を取り除いたベクトルです。
+$\mathbf{v} - (\mathbf{v}\cdot\mathbf{n})\,\mathbf{n}$ は、$\mathbf{n}$ の方向の成分を取り除いたベクトルです。上の例なら $(3,4)-(3,0)=(0,4)$ で、$\mathbf{n}$ に垂直な成分が残ります。
 
 ```cpp
 Vector3 RemoveComponent(Vector3 v, Vector3 n) {
@@ -115,9 +117,16 @@ Vector3 RemoveComponent(Vector3 v, Vector3 n) {
 
 壁（法線 n）にぶつかった入射ベクトル v が、跳ね返る向きです。
 
-```text
-r = v - 2 (v・n) n
-```
+$$
+\mathbf{r} = \mathbf{v} - 2\,(\mathbf{v}\cdot\mathbf{n})\,\mathbf{n}
+$$
+
+- $\mathbf{v}$: 壁に当たる前の速度（入射ベクトル）です。
+- $\mathbf{n}$: 壁の法線です。長さ 1 で、ぶつかる側を向いたベクトルを入れます。
+- $\mathbf{r}$: 跳ね返ったあとの速度です。長さは $\mathbf{v}$ と同じです。
+- $2$: 法線方向の成分を、1 回引いて 0（壁ずり）、もう 1 回引いて逆向き（反射）にするための 2 です。
+
+読み方は「速度から、法線方向の成分を 2 回分引く」です。$\mathbf{v}=(2,-1)$、床 $\mathbf{n}=(0,1)$ なら、$\mathbf{v}\cdot\mathbf{n}=-1$ で、$\mathbf{r}=(2,-1)+2(0,1)=(2,1)$ です。横の速さ 2 は変わらず、縦だけが $-1$ から $+1$ に反転します。
 
 ```cpp
 Vector3 Reflect(Vector3 v, Vector3 normal) {
@@ -154,9 +163,11 @@ Vector3 Bounce(Vector3 v, Vector3 normal, float restitution) {
 
 2D の外積は、**スカラー**になります。
 
-```text
-cross(a, b) = a.x × b.y - a.y × b.x
-```
+$$
+\mathrm{cross}(\mathbf{a},\ \mathbf{b}) = a_x b_y - a_y b_x
+$$
+
+$a_x, a_y$ と $b_x, b_y$ は 2 つのベクトルの成分です。結果は、3D の外積の Z 成分にあたる 1 つの数で、符号が向きを、絶対値が 2 つの作る平行四辺形の面積を表します。$\mathbf{a}=(1,0)$ に対して $\mathbf{b}=(0,1)$ なら $1\cdot1-0\cdot0=1$（正：左）、$\mathbf{b}=(0,-1)$ なら $-1$（負：右）です。
 
 | 値 | 意味 |
 | --- | --- |
@@ -180,7 +191,7 @@ bool IsLeftOf(Vector2 from, Vector2 to, Vector2 point) {
 | 点が多角形の内側か | 全辺で同じ側にあるか |
 | 線分の交差判定 | 各線分の両側に相手の端点があるか |
 | 三角形の向き（表裏） | 頂点順が反時計回りか |
-| 面積 | `|cross| / 2` が三角形の面積 |
+| 面積 | $\lvert\mathrm{cross}\rvert / 2$ が三角形の面積 |
 
 ### 3D：法線と回転軸
 
@@ -193,15 +204,15 @@ Vector3 normal = (b - a).Cross(c - a).Normalized();
 | 使いどころ | 説明 |
 | --- | --- |
 | 三角形の法線 | 2 辺の外積 |
-| カメラの右方向 | `forward × up` |
+| カメラの右方向 | $\mathbf{f}\times\mathbf{u}$（前 × 上） |
 | 回転軸 | 2 つの向きの間を回す軸 |
 | トルク | 力と位置から、回す力 |
 
-外積の向き（`a × b` と `b × a` で逆）は、右手系か左手系かで変わります（[3D：座標系](coordinate-systems.md)）。
+外積の向き（$\mathbf{a}\times\mathbf{b}$ と $\mathbf{b}\times\mathbf{a}$ で逆）は、右手系か左手系かで変わります（[3D：座標系](coordinate-systems.md)）。
 
 ## 垂直なベクトルの作り方
 
-- **2D**: `(x, y)` に垂直なのは `(-y, x)`（左回りに 90 度）または `(y, -x)`（右回り）
+- **2D**: $(x, y)$ に垂直なのは $(-y, x)$（左回りに 90 度）または $(y, -x)$（右回り）。内積は $x(-y)+yx=0$ で、直角になっている。$(3, 4)$ なら $(-4, 3)$
 - 3D の任意の垂直ベクトル: 軸のうち、最も垂直に近いものとの外積
 
 ```cpp
@@ -248,9 +259,9 @@ Vector2 Arrive(Vector2 position, Vector2 velocity, Vector2 target, float max_spe
 
 ## 距離と最近接点
 
-- **点から直線への最近接点**: 直線上の点 A、方向 d（単位）のとき、`A + d × ((P - A)・d)`
-- 点から線分への最近接点: 上の `t` を 0〜1 に clamp する
-- 点から平面への距離: `(P - 平面上の点)・n`（正負で表裏）
+- **点から直線への最近接点**: 直線上の点 $A$、方向 $\mathbf{d}$（単位）のとき、$A + \mathbf{d}\,\bigl((P - A)\cdot\mathbf{d}\bigr)$。$P-A$ を $\mathbf{d}$ に射影した長さだけ、$A$ から進んだ点。$A=(0,0),\ \mathbf{d}=(1,0),\ P=(3,2)$ なら $(3,0)$
+- 点から線分への最近接点: 上の進む長さを、線分の長さの範囲（0〜長さ）に clamp する
+- 点から平面への距離: $(P - Q)\cdot\mathbf{n}$（$Q$ は平面上の点。正負で表裏）
 
 ```cpp
 Vector2 ClosestPointOnSegment(Vector2 a, Vector2 b, Vector2 p) {
@@ -268,7 +279,7 @@ Vector2 ClosestPointOnSegment(Vector2 a, Vector2 b, Vector2 p) {
 
 ## 3 次元の向き（ビルボード・ルックアット）
 
-- <strong>目標を向く（ルックアット）</strong>: forward ＝ 目標への単位ベクトル。right ＝ `up × forward`。up ＝ `forward × right`
+- <strong>目標を向く（ルックアット）</strong>: forward ＝ 目標への単位ベクトル。right ＝ $\mathbf{u}\times\mathbf{f}$（上 × 前）。up ＝ $\mathbf{f}\times\mathbf{r}$（前 × 右）
 - 水平だけ向く: 目標へのベクトルから、上下成分を消して正規化
 - ビルボード: カメラの right・up をスプライトの軸にする
 
@@ -307,7 +318,7 @@ Vector2 ClosestPointOnSegment(Vector2 a, Vector2 b, Vector2 p) {
     法線は**壁に垂直**でぶつかった側を向くベクトルです。
 
 ??? failure "壁ずりの式で、壁の中へ潜り込む"
-    速度から、法線方向の接近成分（`v・n < 0` のとき）だけを消します。
+    速度から、法線方向の接近成分（$\mathbf{v}\cdot\mathbf{n} < 0$ のとき）だけを消します。
 
 ??? failure "距離の比較で、毎回 `Length()` を使う"
     `LengthSquared()` と、2 乗した値を比べます。

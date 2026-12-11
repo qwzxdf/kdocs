@@ -19,12 +19,14 @@ tags:
 
 | 計算 | 式 | 意味 |
 | --- | --- | --- |
-| **足し算** | `a + b` | 移動の合成。「a の後に b」 |
-| 引き算 | `a - b` | b から a へ向かうベクトル（b の位置から a の位置へ） |
-| スカラー倍 | `a * k` | 長さを k 倍（向きは同じ。k が負なら逆向き） |
-| 長さ | `‖a‖ = sqrt(x² + y² + z²)` | ベクトルの大きさ |
-| 正規化 | `a / ‖a‖` | 長さを 1 にする（向きだけ） |
-| 距離 | `‖a - b‖` | 2 点間の距離 |
+| **足し算** | $\mathbf{a} + \mathbf{b}$ | 移動の合成。「a の後に b」 |
+| 引き算 | $\mathbf{a} - \mathbf{b}$ | b から a へ向かうベクトル（b の位置から a の位置へ） |
+| スカラー倍 | $k\,\mathbf{a}$ | 長さを $k$ 倍（向きは同じ。$k$ が負なら逆向き） |
+| 長さ | $\lVert\mathbf{a}\rVert = \sqrt{x^2 + y^2 + z^2}$ | ベクトルの大きさ |
+| 正規化 | $\mathbf{a} / \lVert\mathbf{a}\rVert$ | 長さを 1 にする（向きだけ） |
+| 距離 | $\lVert\mathbf{a} - \mathbf{b}\rVert$ | 2 点間の距離 |
+
+$\mathbf{a}, \mathbf{b}$ は 3 成分のベクトル、$(x, y, z)$ は $\mathbf{a}$ の成分、$k$ は普通の数（スカラー）、$\lVert\cdot\rVert$ は長さです。長さの式は、2D のピタゴラスの定理を、3 つ目の軸へ広げたものです。$\mathbf{a}=(1,2,2)$ なら長さは $\sqrt{1+4+4}=3$、$\mathbf{a}=(3,4,0)$ なら 5 です。$(3,4,0)$ を正規化すると $(0.6,\ 0.8,\ 0)$ で、長さは $\sqrt{0.36+0.64}=1$ になります。2 点 $(1,2,2)$ と $(0,0,0)$ の距離は 3 です。
 
 ```cpp
 #include <SimpleMath.h>
@@ -67,7 +69,7 @@ Vector3 n;
 
 - 長さ 0 のベクトルは正規化できない: 0 で割るので、NaN になる（SimpleMath は、長さ 0 のときはそのままにする）。事前に長さを確認する
 - 正規化したベクトルは長さ 1: 速さを掛けて使う（`direction * speed`）
-- 移動のとき斜め移動が速くなる: `(1, 1)` の長さは 1.41。入力ベクトルを正規化してから、速さを掛ける
+- 移動のとき斜め移動が速くなる: $(1, 1)$ の長さは $\sqrt{2}\approx1.41$。入力ベクトルを正規化してから、速さを掛ける
 - 毎回の正規化は少し重い: `sqrt` と割り算。向きが変わらないならキャッシュする
 
 ## 内積（ドット積） {#dot}
@@ -76,11 +78,17 @@ Vector3 n;
 
 **内積**は 2 つのベクトルがどれくらい同じ向きを向いているかを 1 つの数字で表します。
 
-```text
-a · b = ax*bx + ay*by + az*bz = ‖a‖ ‖b‖ cos θ
-```
+$$
+\mathbf{a}\cdot\mathbf{b} = a_x b_x + a_y b_y + a_z b_z = \lVert\mathbf{a}\rVert\,\lVert\mathbf{b}\rVert\cos\theta
+$$
 
-2 つが正規化されているなら `a · b = cos θ`（θ は 2 つの間の角度）です。
+- $a_x, a_y, a_z$ と $b_x, b_y, b_z$: 2 つのベクトルの成分です。
+- $\theta$: 2 つのベクトルの間の角度です（0〜$\pi$）。
+- $\lVert\cdot\rVert$: ベクトルの長さです。
+
+2 つの書き方は同じ値になります。左は成分ごとに掛けて足す計算で、右は長さと角度で表した意味です。右の形から、同じ向きなら $\cos0=1$ で最大、直角なら $\cos90^\circ=0$、反対向きなら $-1$ とわかります。2 つが正規化されているなら $\mathbf{a}\cdot\mathbf{b}=\cos\theta$ です。
+
+数値で追います。$\mathbf{a}=(1,0,0)$ と $\mathbf{b}=(0.707,\ 0.707,\ 0)$（長さ 1）の内積は $0.707$ で、$\theta=\arccos0.707=45^\circ$ です。$\mathbf{b}=(0,1,0)$ なら $0$ で $90^\circ$ です。
 
 | 内積の値（正規化済み） | 角度 | 意味 |
 | --- | --- | --- |
@@ -96,12 +104,12 @@ float dot = a.Dot(b);
 
 ### 内積の使いどころ
 
-- 前にいるか・後ろにいるか: `前方向.Dot(敵への方向) > 0` なら敵は前方にいる
-- 視野角（扇形）の判定: `前方向.Dot(敵への方向) > cos(視野角 / 2)` なら視野の中（敵を発見）
-- 明るさ（ライティング）: `max(法線.Dot(光への方向), 0)`（[ライティング](../3d/lighting-normals.md)）
-- 射影（あるベクトルを別のベクトルに落とす）: `b * a.Dot(b)`（b が正規化済みのとき）。壁に沿った移動
-- 平面からの距離: `(点 - 平面上の点).Dot(法線)`（正なら表側、負なら裏側）
-- 向きの近さの比較: 角度を求めずに内積の大小で比べる（`acos` は重い）
+- 前にいるか・後ろにいるか: $\mathbf{f}\cdot\mathbf{d} > 0$ なら敵は前方にいる（$\mathbf{f}$ は前方向、$\mathbf{d}$ は敵への方向）
+- 視野角（扇形）の判定: $\mathbf{f}\cdot\mathbf{d} > \cos(\alpha/2)$ なら視野の中（敵を発見。$\alpha$ は視野角。$\alpha=90^\circ$ なら、$\cos45^\circ\approx0.707$ より大きければ視野内）
+- 明るさ（ライティング）: $\max(\mathbf{n}\cdot\mathbf{l},\ 0)$（$\mathbf{n}$ は法線、$\mathbf{l}$ は光への方向。[ライティング](../3d/lighting-normals.md)）
+- 射影（あるベクトルを別のベクトルに落とす）: $(\mathbf{a}\cdot\mathbf{b})\,\mathbf{b}$（$\mathbf{b}$ が正規化済みのとき）。壁に沿った移動
+- 平面からの距離: $(\mathbf{p} - \mathbf{q})\cdot\mathbf{n}$（$\mathbf{p}$ は点、$\mathbf{q}$ は平面上の点、$\mathbf{n}$ は法線。正なら表側、負なら裏側）
+- 向きの近さの比較: 角度を求めずに内積の大小で比べる（$\arccos$ は重い）
 
 ```cpp
 // 視野の判定：敵が前方の扇形（左右に half_angle ずつ）にいるか
@@ -131,13 +139,15 @@ float angle = std::acos(std::clamp(a.Dot(b), -1.0f, 1.0f));   // ラジアン。
 
 **外積**は 2 つのベクトルの両方に垂直なベクトルを作ります。
 
-```text
-a × b = (ay*bz - az*by,  az*bx - ax*bz,  ax*by - ay*bx)
-```
+$$
+\mathbf{a}\times\mathbf{b} = (a_y b_z - a_z b_y,\ \ a_z b_x - a_x b_z,\ \ a_x b_y - a_y b_x)
+$$
+
+各成分は、「自分以外の 2 軸」の掛け算の差です。X 成分は Y と Z、Y 成分は Z と X、Z 成分は X と Y を使います。$\mathbf{a}=(1,0,0),\ \mathbf{b}=(0,1,0)$ なら、$(0\cdot0-0\cdot1,\ 0\cdot0-1\cdot0,\ 1\cdot1-0\cdot0)=(0,\ 0,\ 1)$ で、X と Y の両方に垂直な Z 軸になります。順序を逆にして $\mathbf{b}\times\mathbf{a}$ なら $(0,0,-1)$ です。
 
 - 結果は a と b の両方に垂直: 面の法線、回転軸に使える
-- 長さは `‖a‖ ‖b‖ sin θ`: 2 つの作る平行四辺形の面積
-- 順序で向きが逆（`a × b = −(b × a)`）: 右手系と左手系で幾何的な向きが逆になる（このサイトは左手系。[座標系](coordinate-systems.md)）
+- 長さは $\lVert\mathbf{a}\rVert\lVert\mathbf{b}\rVert\sin\theta$: 2 つの作る平行四辺形の面積
+- 順序で向きが逆（$\mathbf{a}\times\mathbf{b} = -(\mathbf{b}\times\mathbf{a})$）: 右手系と左手系で幾何的な向きが逆になる（このサイトは左手系。[座標系](coordinate-systems.md)）
 - 同じ向きならゼロ: 平行な 2 つの外積は 0
 
 ```cpp
@@ -146,12 +156,12 @@ Vector3 normal = edge1.Cross(edge2);     // 三角形の法線（正規化して
 
 ### 外積の使いどころ
 
-- 三角形の法線: `(頂点1 - 頂点0).Cross(頂点2 - 頂点0)`（正規化する。時計回りが表の三角形で表を向く）
+- 三角形の法線: $(\mathbf{v}_1 - \mathbf{v}_0)\times(\mathbf{v}_2 - \mathbf{v}_0)$（正規化する。時計回りが表の三角形で表を向く）
 - 右方向を求める: `上方向.Cross(前方向)` で、右方向（左手系）。カメラの 3 軸を作る
 - 回転軸: `今の向き.Cross(目標の向き)` が回転軸。内積が回転角の `cos`
 - 左右の判定（2D）: 外積の Y 成分の符号で、目標が左にあるか右にあるか
-- 面積: 三角形の面積 ＝ `edge1.Cross(edge2).Length() / 2`
-- トルク（物理）: `腕.Cross(力)`
+- 面積: 三角形の面積 ＝ $\lVert\mathbf{e}_1\times\mathbf{e}_2\rVert / 2$（$\mathbf{e}_1, \mathbf{e}_2$ は 2 辺。$(2,0,0)$ と $(0,3,0)$ なら外積が $(0,0,6)$ で、面積は 3）
+- トルク（物理）: 腕 $\times$ 力
 
 ```cpp
 // 左手系・Y-up・+Z が前：上方向 × 前方向 ＝ 右方向
@@ -164,11 +174,13 @@ Vector3 right = kUp.Cross(kForward);   // (0,1,0) × (0,0,1) = (1,0,0)
 
 <svg class="fig" viewBox="0 0 560 230" role="img" aria-label="反射の図"><defs><marker id="v4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="currentColor"/></marker></defs><text x="20" y="20" class="fig-title">反射：壁に当たって跳ね返る向き</text><line x1="40" y1="180" x2="320" y2="180" stroke="currentColor" stroke-width="3"/><text x="330" y="184">壁</text><line x1="180" y1="180" x2="180" y2="90" stroke="currentColor" stroke-width="2" marker-end="url(#v4)" /><text x="188" y="98">n（法線）</text><line x1="70" y1="80" x2="176" y2="176" stroke="currentColor" stroke-width="3" marker-end="url(#v4)" /><text x="40" y="70">v（入る向き）</text><line x1="184" y1="176" x2="290" y2="80" stroke="currentColor" stroke-width="3" marker-end="url(#v4)" /><text x="250" y="70">r（反射した向き）</text><text x="340" y="100">r ＝ v − 2 (v · n) n</text><text x="340" y="128">入射角と、反射角が等しい</text></svg>
 
-| 計算 | 式（`n` は正規化した法線） | 使いどころ |
+| 計算 | 式（$\mathbf{n}$ は正規化した法線） | 使いどころ |
 | --- | --- | --- |
-| **反射** | `r = v − 2 (v · n) n` | 壁で跳ね返る弾、鏡面反射 |
-| 射影（`n` 方向の成分） | `(v · n) n` | 斜面に沿った速度の成分 |
-| 平面への射影（`n` 方向の成分を引く） | `v − (v · n) n` | 壁に沿って滑る（壁ずり） |
+| **反射** | $\mathbf{r} = \mathbf{v} - 2(\mathbf{v}\cdot\mathbf{n})\,\mathbf{n}$ | 壁で跳ね返る弾、鏡面反射 |
+| 射影（$\mathbf{n}$ 方向の成分） | $(\mathbf{v}\cdot\mathbf{n})\,\mathbf{n}$ | 斜面に沿った速度の成分 |
+| 平面への射影（$\mathbf{n}$ 方向の成分を引く） | $\mathbf{v} - (\mathbf{v}\cdot\mathbf{n})\,\mathbf{n}$ | 壁に沿って滑る（壁ずり） |
+
+$(\mathbf{v}\cdot\mathbf{n})\mathbf{n}$ は、$\mathbf{v}$ のうち法線方向の成分です。壁ずりは、これを 1 回引いて法線方向を消します。反射は、2 回引くので、法線方向の成分が反転します。$\mathbf{v}=(1,-1,0)$（右下へ進む）が、床 $\mathbf{n}=(0,1,0)$ に当たると、$\mathbf{v}\cdot\mathbf{n}=-1$ で、反射は $(1,-1,0)+2(0,1,0)=(1,1,0)$（右上）、壁ずりは $(1,-1,0)+(0,1,0)=(1,0,0)$（床に沿って右）です。
 
 ```cpp
 // 反射ベクトル
@@ -184,7 +196,7 @@ Vector3 slide = velocity - wall_normal * velocity.Dot(wall_normal);
 
 | 方法 | 式 | 使いどころ |
 | --- | --- | --- |
-| <strong>線形補間（lerp）</strong> | `a + (b - a) * t`（t は 0〜1） | 位置・色・値のなめらかな変化 |
+| <strong>線形補間（lerp）</strong> | $\mathbf{a} + (\mathbf{b} - \mathbf{a})\,t$（$t$ は 0〜1） | 位置・色・値のなめらかな変化 |
 | 正規化付き線形補間（nlerp） | lerp してから正規化 | 向きの簡易補間（速いが速度が一定にならない） |
 | 球面線形補間（slerp） | 球面上を一定の速さで | 向き（クォータニオン）の補間（[回転](rotation.md)） |
 
@@ -234,7 +246,7 @@ if (Vector3::DistanceSquared(a, b) < 5.0f * 5.0f) { ... }
 
 ## ゲームでの使いどころ
 
-- 敵がプレイヤーを追いかける: `normalize(player - enemy) * speed * dt`
+- 敵がプレイヤーを追いかける: $\dfrac{\mathbf{p} - \mathbf{e}}{\lVert\mathbf{p} - \mathbf{e}\rVert}\,s\,\Delta t$（$\mathbf{p}$ はプレイヤー、$\mathbf{e}$ は敵、$s$ は速さ）
 - 敵の視界: 内積と視野角の `cos`（＋距離は 2 乗比較）＋レイキャスト
 - 壁にぶつかって滑る: 壁の法線方向の成分を引く
 - 弾が壁で跳ね返る: 反射ベクトル
@@ -266,7 +278,7 @@ if (Vector3::DistanceSquared(a, b) < 5.0f * 5.0f) { ... }
 
 !!! abstract "まとめ"
     - [x] 正規化 ＝ 向きだけ。長さ 0 に注意。斜め移動は正規化してから速さを掛ける
-    - [x] 内積 ＝ 同じ向きの度合い（正規化すれば `cos`）。前後・視野・明るさ・射影
+    - [x] 内積 ＝ 同じ向きの度合い（正規化すれば $\cos\theta$）。前後・視野・明るさ・射影
     - [x] 外積 ＝ 両方に垂直なベクトル。法線・右方向・回転軸
     - [x] 位置は `Transform`、方向は `TransformNormal`。混ぜない
     - [x] 距離の比較は2 乗のまま。`==` で比べず誤差を考える
