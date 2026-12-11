@@ -3981,7 +3981,7 @@
 - terms: [natvis, Natvis]
   text: 自作の型が、デバッガーでどう表示されるかを決める、XML の設定ファイルのこと。
   link: vs/debugging-advanced.md
-- terms: [アクセス違反, 0xC0000005]
+- terms: [アクセス違反, "0xC0000005"]
   text: アクセスできないメモリを読み書きして起きる、実行時のエラーのこと。ヌルポインタや、解放済みのメモリが原因になりやすい。
   link: vs/errors.md
 - terms: [静的ライブラリ, .lib]
