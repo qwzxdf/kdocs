@@ -54,7 +54,19 @@ Matrix view = XMMatrixLookAtLH(position, position + forward, Vector3::Up);
 
 ### LookAt が内部でやっていること
 
-カメラの 3 本の軸（右・上・前）を作り行列にします。
+カメラの 3 本の軸（右・上・前）を作り行列にします。図の手順を式にすると、次のとおりです。
+
+$$
+\mathbf{f} = \frac{\mathbf{t} - \mathbf{p}}{\lVert\mathbf{t} - \mathbf{p}\rVert}, \qquad
+\mathbf{r} = \frac{\mathbf{u}_0 \times \mathbf{f}}{\lVert\mathbf{u}_0 \times \mathbf{f}\rVert}, \qquad
+\mathbf{u} = \mathbf{f} \times \mathbf{r}
+$$
+
+- $\mathbf{p}, \mathbf{t}$: カメラの位置と、見る点です。
+- $\mathbf{u}_0$: 指定した上方向（ふつう $(0,1,0)$）です。
+- $\mathbf{f}, \mathbf{r}, \mathbf{u}$: カメラの前・右・上の軸です。長さ 1 で、互いに直角になります。
+
+見る点への向きが前で、上方向と前の外積が右、前と右の外積が「本当の上」です。$\mathbf{p}=(0,2,5),\ \mathbf{t}=(0,0,0)$ なら、$\mathbf{t}-\mathbf{p}=(0,-2,-5)$ で長さ 5.385、$\mathbf{f}\approx(0,\ -0.371,\ -0.928)$ です。$\mathbf{u}_0\times\mathbf{f}$ は、$(0,1,0)\times(0,-0.371,-0.928)=(-0.928,\ 0,\ 0)$ で、右は $(-1,0,0)$ になります。後ろ（$+z$ 側）から原点を見ると、左手系では、右が $-x$ になるためです。
 
 <svg class="fig flow" viewBox="0 0 789 112" role="img" aria-label="ビュー行列を作る手順"><defs><marker id="fl2919" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker></defs><text x="14" y="22" class="fig-title">ビュー行列を作る手順</text><line x1="162.0" y1="64.0" x2="220.0" y2="64.0" stroke="currentColor" stroke-width="2" marker-end="url(#fl2919)"/><text x="191.0" y="58.0" text-anchor="middle" style="font-size:12px">up×前</text><line x1="342.0" y1="64.0" x2="400.0" y2="64.0" stroke="currentColor" stroke-width="2" marker-end="url(#fl2919)"/><text x="371.0" y="58.0" text-anchor="middle" style="font-size:12px">前×右</text><line x1="540.0" y1="64.0" x2="598.0" y2="64.0" stroke="currentColor" stroke-width="2" marker-end="url(#fl2919)"/><text x="569.0" y="58.0" text-anchor="middle" style="font-size:12px">3軸と位置から</text><rect x="28.0" y="44.0" width="131" height="40" rx="9" fill="rgba(76,139,245,0.22)" stroke="#4c8bf5" stroke-width="2"/><text x="93.5" y="64.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">① forward(前)</text><circle cx="30.0" cy="46.0" r="10" fill="#4c8bf5"/><text x="30.0" y="46.0" text-anchor="middle" dominant-baseline="central" style="fill:#fff;font-size:12px;font-weight:700">1</text><rect x="223.0" y="44.0" width="116" height="40" rx="9" fill="rgba(46,160,67,0.22)" stroke="#2ea043" stroke-width="2"/><text x="281.0" y="64.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">② right(右)</text><circle cx="225.0" cy="46.0" r="10" fill="#2ea043"/><text x="225.0" y="46.0" text-anchor="middle" dominant-baseline="central" style="fill:#fff;font-size:12px;font-weight:700">2</text><rect x="403.0" y="44.0" width="134" height="40" rx="9" fill="rgba(229,170,40,0.25)" stroke="#e5a828" stroke-width="2"/><text x="470.0" y="64.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">③ up(本当の上)</text><circle cx="405.0" cy="46.0" r="10" fill="#e5a828"/><text x="405.0" y="46.0" text-anchor="middle" dominant-baseline="central" style="fill:#fff;font-size:12px;font-weight:700">3</text><rect x="601.0" y="44.0" width="160" height="40" rx="9" fill="rgba(229,72,77,0.20)" stroke="#e5484d" stroke-width="2"/><text x="681.0" y="64.0" text-anchor="middle" dominant-baseline="central" style="font-weight:600">④ 世界→カメラ行列</text><circle cx="603.0" cy="46.0" r="10" fill="#e5484d"/><text x="603.0" y="46.0" text-anchor="middle" dominant-baseline="central" style="fill:#fff;font-size:12px;font-weight:700">4</text></svg>
 
@@ -97,7 +109,14 @@ class FpsCamera {
 - yaw と pitch で持つ: 行列やクォータニオンに累積させるより、角度を持つほうが傾き（roll）が溜まらず安定する
 - pitch を ±89° に制限: 真上・真下（±90°）では上方向が定まらず、画面が反転する
 - マウスの移動量 × 感度: 移動量（ピクセル）を角度に変える。フレームレートに依存しない（マウスの移動量は、すでに差分）
-- 前方向は yaw と pitch から計算: 左手系・前 +Z なら `forward = (sin y × cos p, sin p, cos y × cos p)`（座標系で式が変わる）
+- 前方向は yaw と pitch から計算: 左手系・前 +Z なら次の式（座標系で式が変わる）
+
+$$
+\mathbf{f} = (\sin\psi\cos\phi,\ \ \sin\phi,\ \ \cos\psi\cos\phi)
+$$
+
+$\psi$ は yaw（左右の角度、ラジアン）、$\phi$ は pitch（上下の角度。上を向くと正）です。$\cos\phi$ は、水平面に残る長さで、上を向くほど短くなります。水平の長さを yaw で $x$（$\sin\psi$）と $z$（$\cos\psi$）に分け、高さは $\sin\phi$ です。3 成分の 2 乗の和は $\cos^2\phi+\sin^2\phi=1$ で、長さ 1 になります。$\psi=0,\ \phi=0$ なら $(0,0,1)$（前）、$\psi=90^\circ,\ \phi=0$ なら $(1,0,0)$（右）、$\psi=0,\ \phi=30^\circ$ なら $(0,\ 0.5,\ 0.866)$ です。$\phi=\pm90^\circ$ では水平の長さが 0 になり、yaw がどんな値でも同じ向き $(0,\pm1,0)$ になって、上方向と前方向が平行になります。pitch を $\pm89^\circ$ に制限する理由です。
+
 
 ### 移動
 
@@ -172,10 +191,12 @@ void ThirdPersonCamera::Update(float dt, const Vector3& player_position) {
 
 | 方法 | 式 | 特徴 |
 | --- | --- | --- |
-| 指数補間 | `pos = Lerp(pos, target, 1 − exp(−k × dt))` | フレームレートに依存しない。簡単で定番 |
-| 単純な Lerp | `pos = Lerp(pos, target, 0.1f)` | フレームレートで追従の速さが変わる（避ける） |
+| 指数補間 | $\mathbf{p} \leftarrow \mathrm{lerp}(\mathbf{p},\ \mathbf{t},\ 1 - e^{-k\Delta t})$ | フレームレートに依存しない。簡単で定番 |
+| 単純な Lerp | $\mathbf{p} \leftarrow \mathrm{lerp}(\mathbf{p},\ \mathbf{t},\ 0.1)$ | フレームレートで追従の速さが変わる（避ける） |
 | スプリング（バネ） | バネと減衰で速度を持たせる | オーバーシュート（行き過ぎ）で、弾む動き |
 | SmoothDamp | 目標に滑らかに近づく（Unity の関数） | 速度の上限を指定できる |
+
+$\mathbf{p}$ はカメラの位置、$\mathbf{t}$ は目標の位置、$k$ は追従の速さ（1/秒）、$\Delta t$ は 1 フレームの秒数です。$k=10$ のとき、60 FPS では 1 フレームで差の約 15%（$1-e^{-10/60}$）、144 FPS では約 6.7% 縮みます。1 秒あたりでは、どちらも差が $e^{-10}$ まで縮み、同じ速さで追いつきます。固定の 0.1 では、60 FPS と 144 FPS で、1 秒後の残りが $0.9^{60}\approx0.002$ と $0.9^{144}\approx2.6\times10^{-7}$ と、桁違いになります。
 
 ### 壁をすり抜けない
 
@@ -200,9 +221,9 @@ if (RaycastWorld(target, dir, length, &hit_distance)) {
 
 ## カメラの演出
 
-- **画面の揺れ**（爆発・被ダメージ）: カメラの位置・向きに減衰するランダム（ノイズ）を足す。`shake *= exp(-decay * dt)`
+- **画面の揺れ**（爆発・被ダメージ）: カメラの位置・向きに減衰するランダム（ノイズ）を足す。振れ幅は $s \leftarrow s\,e^{-d\,\Delta t}$（$d$ は減衰の強さ。$d=5$ なら 0.1 秒で約 61%、1 秒で約 0.7% に縮む）
 - ズーム: FOV を変える（[投影](projection.md)）、または距離を変える
-- ヘッド ボブ（歩くときの上下の揺れ）: 位置に `sin(時間 × 歩く速さ)` を足す。控えめに（酔いやすい）
+- ヘッド ボブ（歩くときの上下の揺れ）: 位置に $A\sin(\omega t)$ を足す（$A$ は振れ幅、$\omega$ は歩く速さに合わせた角速度）。控えめに（酔いやすい）
 - ロック オン（敵を注視）: 注視点を敵の位置に補間する
 - カット シーン: スプライン（曲線）に沿って動かす。キーフレームを補間（[回転](../gamemath/rotation.md)）
 - スローモーション: `dt` を小さくする（カメラは実時間の `dt` で動かすこともある）
@@ -261,7 +282,7 @@ struct CameraData {
     上方向と前方向が平行になり外積が 0 になります。pitch を ±89° に制限します。
 
 ??? failure "追従を `Lerp(pos, target, 0.1f)` にして、フレームレートで速さが変わる"
-    60 FPS と 144 FPS で、追従の速さが違います。`1 - exp(-k * dt)` を使います。
+    60 FPS と 144 FPS で、追従の速さが違います。$1 - e^{-k\Delta t}$ を使います。
 
 ??? failure "カメラの更新がキャラクターの更新より前で、震える"
     カメラが 1 フレーム前のキャラの位置を追っています。キャラの更新のあとにカメラを更新します。
@@ -280,7 +301,7 @@ struct CameraData {
 !!! abstract "まとめ"
     - [x] <strong>ビュー行列 ＝ カメラのワールド行列の逆</strong>。`XMMatrixLookAtLH(位置, 見る点, Up)` で作る
     - [x] FPS・軌道カメラはyaw と pitchで持つ。pitch は ±89° に制限
-    - [x] 追従は`1 - exp(-k * dt)` で補間（フレームレート非依存）。壁はレイキャストで避ける
+    - [x] 追従は $1 - e^{-k\Delta t}$ で補間（フレームレート非依存）。壁はレイキャストで避ける
     - [x] カメラの更新はキャラクターの更新のあと。ビュー行列は 1 フレーム 1 回
     - [x] 演出（揺れ・ズーム・ボブ）は控えめに。酔いやすい
 

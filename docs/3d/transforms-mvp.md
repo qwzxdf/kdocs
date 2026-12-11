@@ -10,7 +10,7 @@ tags:
 
 !!! tip "ポイント"
     - <strong>M（ワールド）＝ 物体を世界に置く</strong>。<strong>V（ビュー）＝ カメラから見た座標にする</strong>。P（プロジェクション）＝ 遠近感をつけて、画面に映る範囲にする。
-    - 掛け順（行ベクトル規約）は `world * view * proj`（左から右）。頂点は左から掛ける。
+    - 掛け順（行ベクトル規約）は $\mathbf{W}\mathbf{V}\mathbf{P}$（`world * view * proj`、左から右）。頂点は左から掛ける。
     - CPU で 1 回掛けて（`mvp`）、定数バッファに入れて GPU に渡す。頂点ごとに 3 回掛けない。
     - HLSL では `row_major float4x4` と `mul(float4(pos, 1), mvp)`（SimpleMath の行列をそのまま渡せる）。
     - `view * proj` はカメラが同じなら全オブジェクトで共通。1 回だけ作る。
@@ -67,6 +67,14 @@ for (Object& obj : objects) {
   Draw(obj, mvp);
 }
 ```
+
+式で書くと、頂点 1 個の変換は次のとおりです。
+
+$$
+\mathbf{v}_{\mathrm{clip}} = \mathbf{v}\,\mathbf{W}\,\mathbf{V}\,\mathbf{P} = \mathbf{v}\,(\mathbf{W}\mathbf{V}\mathbf{P}) = \mathbf{v}\,\mathbf{M}_{\mathrm{vp}}
+$$
+
+$\mathbf{v}=(x,\ y,\ z,\ 1)$ はモデルの座標の頂点、$\mathbf{W}$ はワールド、$\mathbf{V}$ はビュー、$\mathbf{P}$ はプロジェクションの行列です。行列の積は結合則を満たすので、3 つを先に掛けて 1 つ（$\mathbf{M}_{\mathrm{vp}}$、コードの `mvp`）にしても、同じ結果になります。頂点が 10 万個あるとき、頂点ごとに 3 回の行列積をすると 30 万回、先にまとめれば行列積は 1 回と、頂点ごとの 1 回で 10 万回です。順番を入れ替えた $\mathbf{P}\mathbf{V}\mathbf{W}$ では結果が変わるので、並びは適用する順です。
 
 | 計算 | 回数 | 頻度 |
 | --- | --- | --- |
@@ -185,10 +193,11 @@ context->RSSetViewports(1, &viewport);
 
 NDC の `(x, y)` が画面のピクセル `(sx, sy)` に変換されます（Direct3D の画面は、左上が原点、Y が下向き）。
 
-```text
-sx = (x_ndc * 0.5 + 0.5) * width
-sy = (1 - (y_ndc * 0.5 + 0.5)) * height     ← Y は上下が反転する
-```
+$$
+s_x = (x_{\mathrm{ndc}} \cdot 0.5 + 0.5)\,W, \qquad s_y = \bigl(1 - (y_{\mathrm{ndc}} \cdot 0.5 + 0.5)\bigr)\,H
+$$
+
+$x_{\mathrm{ndc}}, y_{\mathrm{ndc}}$ は NDC の座標（$-1$〜$1$）、$W, H$ はビューポートの幅と高さ（ピクセル）、$(s_x, s_y)$ は画面のピクセル座標です。$\cdot0.5+0.5$ で $-1$〜$1$ を $0$〜$1$ に直し、幅や高さを掛けます。$y$ だけ $1-\cdots$ と引くのは、NDC は上が $+1$ で、画面は上が 0 だからです。$W=H=800$ で NDC が $(0.3,\ 0.1)$ なら、$s_x=(0.15+0.5)\times800=520$、$s_y=(1-0.55)\times800=360$ です。
 
 <!-- fig:trs-order:begin -->
 
