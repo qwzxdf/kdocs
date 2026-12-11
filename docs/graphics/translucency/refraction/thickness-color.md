@@ -535,9 +535,11 @@ float4 main(PSInput input) : SV_Target {
 
 「<strong>1 m の厚さでこの色になる</strong>」とアーティストが色を指定しそこから `σ` を逆算します。
 
-```text
-T(1m) = exp(−σ)   →   σ = −ln( T(1m) )
-```
+$$
+T_{1\mathrm{m}} = \exp(-\sigma) \quad\Rightarrow\quad \sigma = -\ln T_{1\mathrm{m}}
+$$
+
+$T_{1\mathrm{m}}$ は、厚み 1 m を通ったあとの透過率（RGB ごとに 0〜1）で、アーティストが決める色です。$\sigma$ は吸収係数（1 ÷ m）です。1 m の透過率が 0.5 なら $\sigma = \ln 2 \approx 0.693$、0.9 なら $\approx 0.105$、0.1 なら $\approx 2.30$ です。$T = 0$ だと $\ln$ が発散するので、コードは下限（0.001）を設けています。
 
 ```hlsl
 // 「1 メートル通ったあとの色」から、吸収係数を作る。

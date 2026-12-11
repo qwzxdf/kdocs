@@ -19,9 +19,11 @@ tags:
 
 ## ブレンドの式 {#formula}
 
-```text
-結果 = ソース × SrcBlend  [演算 BlendOp]  デスティネーション × DestBlend
-```
+$$
+\text{結果} = (\text{ソース} \times \mathrm{SrcBlend}) \;\mathrm{BlendOp}\; (\text{デスティネーション} \times \mathrm{DestBlend})
+$$
+
+$\mathrm{BlendOp}$ は、足し算や引き算などの演算で、`ADD` が通常です。たとえば通常のアルファ ブレンドは、$\mathrm{SrcBlend} = \alpha_s$（`SRC_ALPHA`）、$\mathrm{DestBlend} = 1 - \alpha_s$（`INV_SRC_ALPHA`）、$\mathrm{BlendOp} = $ `ADD` で、$C_s \alpha_s + C_d (1 - \alpha_s)$ になります。加算ブレンドは、どちらの係数も 1（`ONE`）で、$C_s + C_d$ です。
 
 `SrcBlend` はソース（これから描く色）に掛ける係数で、`SRC_ALPHA` や `ONE` をよく使います。`DestBlend` はデスティネーション（画面の色）に掛ける係数で、`INV_SRC_ALPHA` や `ONE` を使います。`BlendOp` は 2 つをどう組み合わせるかで、`ADD`（足す）、`MAX`、`MIN` があります。
 

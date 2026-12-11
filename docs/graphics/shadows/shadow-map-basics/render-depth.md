@@ -155,11 +155,11 @@ near を遠くに置くと精度が上がるのは、`n/z` の項が小さくな
 
 `DepthBias` と `SlopeScaledDepthBias` で書き込む深度を押し出せます。深度バッファが UNORM（`D16_UNORM`、`D24_UNORM_S8_UINT`）のとき式は次のとおりです。
 
-```text
-Bias = DepthBias × r + SlopeScaledDepthBias × MaxDepthSlope
-```
+$$
+\mathrm{Bias} = \mathrm{DepthBias} \times r + \mathrm{SlopeScaledDepthBias} \times \mathrm{MaxDepthSlope}
+$$
 
-`r` は深度バッファの形式で表せる 0 より大きい最小の値で、24 ビットなら `2^−24 = 5.96e-8` です。`MaxDepthSlope` はその画素での深度の傾き（水平方向と垂直方向の大きいほう）です。float の深度（`D32_FLOAT`）では式の第 1 項が `DepthBias × 2^(exponent(その三角形の最大の z) − 23)` に変わります。
+$r$ は深度バッファの形式で表せる 0 より大きい最小の値で、24 ビットなら $2^{-24} = 5.96 \times 10^{-8}$ です。$\mathrm{DepthBias}$ は整数で、$r$ の何個分を足すかを決めます。$\mathrm{SlopeScaledDepthBias}$ は傾きに掛ける係数です。$\mathrm{MaxDepthSlope}$ はその画素での深度の傾き（水平方向と垂直方向の大きいほう）です。float の深度（`D32_FLOAT`）では式の第 1 項が $\mathrm{DepthBias} \times 2^{e - 23}$ に変わります。$e$ は、その三角形の最大の $z$ の指数部です。
 
 24 ビットの深度で `DepthBias` を変えると、深度に足される量は次のとおりです。奥行き 100 m の正射影では世界の距離に直すと同じ比で変わります。
 
