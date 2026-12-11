@@ -2246,7 +2246,7 @@
   link: gamemath/coordinate-systems.md
 - terms: [Git, git]
   text: ソースコードの履歴を管理するバージョン管理ツール。
-  link: encoding/source-files.md
+  link: git/index.md
 - terms: [GitHub]
   text: Git のリポジトリを公開・共有できるサービス。
   link: libs/serialization/cereal.md
@@ -3141,3 +3141,258 @@
 - terms: [ViewModelLocator]
   text: View の名前から ViewModel を探して作り、DataContext に入れる Prism の仕組み。
   link: csharp/21-viewmodel-locator.md
+- terms: [スクリーンスペース AO]
+  text: 画面の深度だけを使って、周りの物に遮られる量（AO）を見積もる方法。
+  link: graphics/ao/ssao-crytek.md
+- terms: [Distance Field AO]
+  text: 距離場（SDF）を使って、レイを飛ばさず AO を出す方法。
+  link: graphics/ao/world-space/dfao.md
+- terms: [Ray-Traced AO]
+  text: レイトレーシングで、遮蔽を正確に調べる AO。
+  link: graphics/ao/world-space/rtao.md
+- terms: [レンダリング方程式, Rendering Equation]
+  text: 1 点から出る光を、入ってくる光の積分で表す式。GI や AO の出発点。
+  link: graphics/ao/theory/from-rendering-equation.md
+- terms: [大気散乱, Atmospheric Scattering]
+  text: 空気中の粒子が光を散らす現象。青い空や夕焼けの原因。
+  link: graphics/atmosphere/scattering/index.md
+- terms: [レイリー散乱, Rayleigh]
+  text: 空気の分子による散乱。波長の短い青が、強く散る。
+  link: graphics/atmosphere/scattering/atmosphere-model.md
+- terms: [ミー散乱, Mie]
+  text: エアロゾル（細かいちり）による散乱。波長にあまり依らず、前方へ強く散る。
+  link: graphics/atmosphere/scattering/atmosphere-model.md
+- terms: [位相関数, Phase Function, Henyey-Greenstein, HG]
+  text: 散乱した光が、どの向きへどれだけ進むかを表す関数。
+  link: graphics/atmosphere/scattering/phase-function.md
+- terms: [透過率, Transmittance]
+  text: 光が、ある距離を通って、どれだけ残るかの割合（0〜1）。
+  link: graphics/atmosphere/scattering/transmittance.md
+- terms: [多重散乱, Multiple Scattering]
+  text: 光が 2 回以上散る効果。空の明るさや、雲の白さに効く。
+  link: graphics/atmosphere/scattering/multiple-scattering.md
+- terms: [エアリアルパースペクティブ, Aerial Perspective, 大気遠近法]
+  text: 遠くの物が、霧や空の色にかすんで見える効果。
+  link: graphics/atmosphere/aerial-fog/index.md
+- terms: [ハイトフォグ, Height Fog, 高さフォグ]
+  text: 高さが上がるほど薄くなる霧。
+  link: graphics/atmosphere/aerial-fog/height-fog.md
+- terms: [ボリュメトリックフォグ]
+  text: 光線が霧の中を通る様子を、3D の格子で計算する霧。光の筋が出る。
+  link: graphics/atmosphere/volumetric-fog/index.md
+- terms: [フロクセル, Froxel, Froxels]
+  text: カメラの視錐台を、奥行きごとに格子に切った小さな箱。ボリュームフォグの計算単位。
+  link: graphics/atmosphere/volumetric-fog/froxel.md
+- terms: [ゴッドレイ, God Rays, 光の筋, ライトシャフト]
+  text: 霧や雲のすき間から差す、光の筋。
+  link: graphics/atmosphere/god-rays/index.md
+- terms: [ボリューメトリッククラウド, Volumetric Clouds, ボリュームクラウド]
+  text: 3D の密度で表す雲。レイを進めて、光の通り方を調べる。
+  link: graphics/atmosphere/clouds/index.md
+- terms: [レイマーチング, raymarching, Raymarching]
+  text: レイを少しずつ進めながら、密度や距離を調べていく方法。
+  link: graphics/atmosphere/clouds/raymarch.md
+- terms: [ビアの法則, Beer's Law, Beer-Lambert]
+  text: 光が、物質の中を進むほど、指数的に弱まる法則。
+  link: graphics/atmosphere/clouds/lighting.md
+- terms: [カラーグレーディング, 色調補正]
+  text: 画面全体の色の雰囲気を、整えること。LUT でまとめて変換することが多い。
+  link: graphics/postprocess/color-grading/index.md
+- terms: [ホワイトバランス, White Balance]
+  text: 光源の色を打ち消して、白を白く見せる補正。
+  link: graphics/postprocess/color-grading/white-balance.md
+- terms: [リフトガンマゲイン, Lift Gamma Gain]
+  text: 暗部・中間・明部を、別々に調整する色の補正。
+  link: graphics/postprocess/color-grading/lift-gamma-gain.md
+- terms: [ガウシアンブラー, Gaussian Blur, ガウスぼかし]
+  text: ガウス分布の重みで、周りの画素を混ぜる、ぼかし。
+  link: graphics/postprocess/bloom/gaussian.md
+- terms: [Downsampling, ダウンサンプリング]
+  text: 画像を、小さい解像度へ縮めること。ぼかしを軽くするために使う。
+  link: graphics/postprocess/bloom/downsample.md
+- terms: [ミップチェーン, Mip Chain]
+  text: ミップマップの、縮小を重ねた画像の列。
+  link: graphics/postprocess/bloom/downsample.md
+- terms: [Karis Average, Fireflies]
+  text: 1 画素だけ極端に明るい点が、ブルームでちらつく現象と、それを抑える重み付け平均。
+  link: graphics/postprocess/bloom/karis-average.md
+- terms: [ボケ, Bokeh, ボケ形状]
+  text: ぼけた光の形。絞りの形が、そのまま出る。
+  link: graphics/postprocess/dof/bokeh-shape.md
+- terms: [モーションブラー, Motion Blur]
+  text: 動いた物や、カメラの動きに沿って、にじませる効果。
+  link: graphics/postprocess/motion-blur/index.md
+- terms: [モーションベクトル]
+  text: 各画素が、前のフレームからどれだけ動いたかを表すベクトル。TAA やモーションブラーで使う。
+  link: graphics/postprocess/motion-blur/index.md
+- terms: [テンポラルAA]
+  text: 過去のフレームを混ぜて、ギザギザをなくす AA。ジッターとモーションベクトルを使う。
+  link: graphics/postprocess/antialiasing/taa.md
+- terms: [マルチサンプル AA]
+  text: ポリゴンの辺だけを、複数のサンプルで調べて、ギザギザを減らす AA。
+  link: graphics/postprocess/antialiasing/msaa.md
+- terms: [ファスト AA]
+  text: 完成した画像から辺を見つけて、ぼかす AA。軽いが、全体が少しぼやける。
+  link: graphics/postprocess/antialiasing/fxaa.md
+- terms: [ghosting]
+  text: TAA で、過去のフレームが残って、物の後ろに残像が出る現象。
+  link: graphics/postprocess/antialiasing/taa-challenges.md
+- terms: [リプロジェクション]
+  text: 前のフレームの画素が、今のフレームでどこに来るかを求めて、過去の結果を使い回すこと。
+  link: graphics/postprocess/antialiasing/taa.md
+- terms: [アップスケーリング, 超解像]
+  text: 低い解像度で描いて、高い解像度に引き伸ばす技術。DLSS・FSR・XeSS など。
+  link: graphics/postprocess/upscaling/index.md
+- terms: [Tonemap, Tonemapping]
+  text: HDR の明るさを、画面に出せる範囲へ、自然に圧縮する変換。
+  link: graphics/postprocess/tonemapping/index.md
+- terms: [自動露出, Auto Exposure, オートエクスポージャー]
+  text: 画面の明るさに合わせて、露出を自動で調整する仕組み。
+  link: graphics/postprocess/tonemapping/auto-exposure.md
+- terms: [ガンマ空間]
+  text: 普通のモニター向けの色の表し方。リニアとは違い、暗部に多くの値を割り当てる。
+  link: graphics/postprocess/tonemapping/gamma-srgb.md
+- terms: [Percentage Closer Soft Shadows]
+  text: 遮蔽物との距離で、影のぼけ幅を変える、やわらかい影。
+  link: graphics/shadows/pcss.md
+- terms: [カスケードシャドウ]
+  text: カメラからの距離で、シャドウマップを何枚かに分けて、近くを細かくする方法。
+  link: graphics/shadows/cascaded.md
+- terms: [シャドウバイアス, Shadow Bias]
+  text: シャドウマップの誤差で、自分の影が出るのを防ぐための、深度のずらし。
+  link: graphics/shadows/bias/index.md
+- terms: [シャドウアクネ]
+  text: 面に、縞模様の自己影が出てしまう現象。バイアスで抑える。
+  link: graphics/shadows/bias/index.md
+- terms: [ピーターパンニング]
+  text: バイアスが大きすぎて、影が物から浮いて見える現象。
+  link: graphics/shadows/bias/peter-panning.md
+- terms: [Contact Shadow]
+  text: 物が接する所の、細かい影。画面の深度を、レイで調べて出す。
+  link: graphics/shadows/contact-shadows.md
+- terms: [スクリーンスペースリフレクション, Screen Space Reflections]
+  text: 画面に映っているものだけを使って、反射を出す方法。
+  link: graphics/reflections/ssr-basics/index.md
+- terms: [ディノイザー, ノイズ除去]
+  text: 少ないサンプルで出た、ざらついた結果を、なめらかにする処理。
+  link: graphics/reflections/rt-reflections/denoise.md
+- terms: [グローバルイルミネーション, 大域照明]
+  text: 物に当たって跳ね返った光（間接光）も含めて、明るさを計算すること。
+  link: graphics/gi/index.md
+- terms: [indirect light, 間接照明]
+  text: 光源から直接ではなく、ほかの物に当たって跳ね返ってから届く光。
+  link: graphics/gi/theory/visual-effect.md
+- terms: [ライトプローブ, Light Probe, Probe GI]
+  text: 空間の点に、周りの光を保存しておき、動く物に当てる仕組み。
+  link: graphics/gi/probes/index.md
+- terms: [リザーバー, Reservoir]
+  text: 少ないサンプルを、ピクセル間・フレーム間で使い回して、たくさんの光源を扱う方法。
+  link: graphics/gi/restir.md
+- terms: [ボクセル GI, Voxel GI, VXGI]
+  text: シーンを 3D の格子（ボクセル）にして、光を伝える GI。
+  link: graphics/gi/voxel-gi.md
+- terms: [距離場]
+  text: 空間の各点から、一番近い面までの距離を持つデータ。符号で内と外を区別する。
+  link: graphics/ao/world-space/dfao.md
+- terms: [HiZ, 階層的 Z バッファ]
+  text: 深度バッファのミップチェーン。遠い方の深度を残して、遮蔽の判定を速くする。
+  link: graphics/optimization/hiz.md
+- terms: [Mesh Shaders]
+  text: 頂点シェーダーの代わりに、メッシュレット単位で頂点を作るシェーダー段。
+  link: graphics/draw-call/mesh-shaders.md
+- terms: [Memory Bandwidth, バンド幅]
+  text: メモリと GPU の間で、1 秒に運べるデータ量。
+  link: graphics/optimization/bandwidth.md
+- terms: [アーリー Z, Early Depth]
+  text: ピクセルシェーダーの前に深度を調べて、隠れた画素の計算を省く仕組み。
+  link: graphics/optimization/overdraw.md
+- terms: [Texture Streaming]
+  text: 必要なミップだけを、メモリに読み込む仕組み。
+  link: graphics/optimization/texture-streaming.md
+- terms: [Impostors]
+  text: 遠くの物を、事前に撮った絵の板で置き換える LOD。
+  link: graphics/draw-call/lod.md
+- terms: [batching, Batching]
+  text: 同じ材質の物を、まとめて 1 回の描画命令で描くこと。
+  link: graphics/draw-call/draw-calls.md
+- terms: [OIT, 順序非依存透明, Order-Independent Transparency]
+  text: 描く順番に関係なく、半透明を正しく混ぜる方法。
+  link: graphics/translucency/oit/index.md
+- terms: [アルファ ブレンド, ブレンドステート]
+  text: 手前の色と奥の色を、アルファで混ぜる合成。
+  link: graphics/translucency/blending-sorting/index.md
+- terms: [プレマルチプライドアルファ]
+  text: 色に、あらかじめアルファを掛けて保存する形式。ブレンドが正しくなる。
+  link: graphics/translucency/blending-sorting/blend-state.md
+- terms: [フレネル効果, Schlick]
+  text: 見る角度で、反射と透過の割合が変わる効果。Schlick は、その近似式。
+  link: graphics/translucency/refraction/fresnel.md
+- terms: [屈折, Refraction]
+  text: 光が、物の境目で曲がること。ガラスや水で起きる。
+  link: graphics/translucency/refraction/index.md
+- terms: [SSS, サブサーフェススキャタリング, Subsurface Scattering, 表面下散乱]
+  text: 光が、皮膚や蝋の内側で散らばって、出てくる現象。
+  link: graphics/skin-hair/skin/index.md
+- terms: [Kajiya-Kay, カジヤ・カイ]
+  text: 髪の細い筒に光が当たる様子を表す、シンプルな髪のシェーディング。
+  link: graphics/skin-hair/hair/kajiya-kay.md
+- terms: [FBM, fBm, フラクショナルブラウニアンモーション]
+  text: 周波数を倍々にしたノイズを、重ねて自然な地形や雲の形を作る方法。
+  link: graphics/terrain/generation/fbm.md
+- terms: [Perlin]
+  text: なめらかに変化する、疑似乱数のノイズ。
+  link: graphics/terrain/generation/fbm.md
+- terms: [ハイトマップ, Heightmap, 高さマップ]
+  text: 地面の高さを、画像の明るさで持つ方法。
+  link: graphics/terrain/heightmap-mesh/index.md
+- terms: [CDLOD, Continuous Distance-Dependent LOD]
+  text: 距離で、地形の格子の細かさを、なめらかに切り替える LOD。
+  link: graphics/terrain/lod/cdlod.md
+- terms: [トライプレーナー, Triplanar, トライプラナー]
+  text: 3 方向から、テクスチャを投影して混ぜる方法。UV なしで、崖にも貼れる。
+  link: graphics/terrain/texturing/triplanar.md
+- terms: [ゲルストナー波, Gerstner]
+  text: 水面の頂点を、円を描くように動かして、とがった波を作る方法。
+  link: graphics/water/waves/gerstner.md
+- terms: [コースティクス, Caustics, caustics]
+  text: 水面で屈折した光が、底に作る、光の網目模様。
+  link: graphics/water/underwater/caustics.md
+- terms: [FFT 波, FFT, 高速フーリエ変換]
+  text: 波を周波数ごとに分けて、まとめて足す計算。海の波に使う。
+  link: graphics/water/waves/index.md
+- terms: [イメージベースドライティング, Image Based Lighting]
+  text: 周りの景色の画像を、光源として使うライティング。
+  link: 3d/pbr.md
+- terms: [リニアワークフロー]
+  text: 色を、リニア（比例）な値で計算し、最後にだけ sRGB へ変換する作り方。
+  link: gamemath/color.md
+- terms: [G バッファ]
+  text: ディファードで、位置・法線・色などを書き込んでおく、複数のレンダーターゲット。
+  link: graphics/overview.md
+- terms: [rasterization]
+  text: 三角形を、画面の画素に変換する処理。
+  link: graphics/overview.md
+- terms: [CS]
+  text: 描画とは別に、GPU を汎用の計算に使うシェーダー。
+  link: graphics/draw-call/gpu-driven-dx12/culling.md
+- terms: [サンプル数, spp]
+  text: 連続した値を、いくつかの点で調べて近似すること。
+  link: graphics/gi/theory/monte-carlo.md
+- terms: [重点サンプリング]
+  text: 寄与の大きい方向を、多めに選んで、ノイズを減らす方法。
+  link: graphics/gi/theory/monte-carlo.md
+- terms: [コーンレイ, Cone Tracing, コーントレーシング]
+  text: 1 本の線ではなく、広がりを持つ円錐で、周りを調べる方法。
+  link: graphics/gi/voxel-gi.md
+- terms: [サーフェスキャッシュ, Surface Cache]
+  text: シーンの面ごとの光を、保存しておく仕組み（Lumen）。
+  link: graphics/gi/lumen.md
+- terms: [Decals]
+  text: 壁や地面に、傷や血の跡などの絵を、貼り付ける表現。
+  link: graphics/terrain/texturing/decals.md
+- terms: [ステンシルバッファ]
+  text: 画素ごとに、数値のマスクを持つバッファ。描く範囲の制限に使う。
+  link: 3d/depth-culling.md
+- terms: [リバース Z, Reversed-Z, Reverse Z]
+  text: 深度を、近い方が 1・遠い方が 0 になるように反転して、精度を上げる方法。
+  link: 3d/depth-culling.md
