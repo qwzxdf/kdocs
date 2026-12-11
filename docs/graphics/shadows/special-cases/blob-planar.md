@@ -110,18 +110,40 @@ float4 BlobPS(BlobVsOut i) : SV_Target {
 <line x1="250" y1="80" x2="250" y2="210" stroke="#94a3b8" stroke-dasharray="4 4"/><text x="240" y="150" text-anchor="end" style="font-size:12px">高さ n·x + d</text>
 <text x="470" y="80" style="font-size:13px;font-weight:600">x' = x − (n·x + d) / (n·l) · l</text><text x="470" y="104" style="font-size:12px">平面までの高さ ÷ 光の向きの「下向き成分」ぶん、l に沿って進む</text></svg>
 
-頂点 `x` から光の進む向き `l` に沿って、平面 `n·x + d = 0` に届くまで進みます。進む距離は平面までの高さ `n·x + d` を光の向きの下向き成分 `n·l` で割った量です。
+頂点 $\mathbf{x}$ から光の進む向き $\mathbf{l}$ に沿って、平面 $\mathbf{n}\cdot\mathbf{x} + d = 0$ に届くまで進みます。進む距離は平面までの高さ $\mathbf{n}\cdot\mathbf{x} + d$ を光の向きの下向き成分 $\mathbf{n}\cdot\mathbf{l}$ で割った量です。
 
-<div class="formula">x' = x − (n·x + d) / (n·l) · l</div>
+$$
+\mathbf{x}' = \mathbf{x} - \frac{\mathbf{n}\cdot\mathbf{x} + d}{\mathbf{n}\cdot\mathbf{l}}\,\mathbf{l}
+$$
 
-行ベクトル × 行列の同次座標にするには、`x' = (n·l) x − l (n·x + d)` を `w' = n·l` で割ると考えて行列の成分を次のようにします。
+式の記号は、次のとおりです。
 
-```text
-M[i][j] = (n·l) · δ_ij − n_i · l_j     （i, j = 0..2）
-M[3][j] = −d · l_j                      （j = 0..2）
-M[i][3] = 0                             （i = 0..2）
-M[3][3] = n·l
-```
+- $\mathbf{x}$: 影を落とす物の頂点の位置です。
+- $\mathbf{x}'$: その頂点の影の位置です。平面の上の点になります。
+- $\mathbf{n}$: 平面の法線です。長さ 1 のベクトルで、地面なら $(0, 1, 0)$ です。
+- $d$: 平面の式 $\mathbf{n}\cdot\mathbf{x} + d = 0$ の定数です。原点から平面までの符号つき距離で、$y = 0$ の地面なら 0 です。
+- $\mathbf{l}$: 光の進む向きです。光源から物へ向かう向きで、下向きの光なら $\mathbf{n}\cdot\mathbf{l} < 0$ です。
+- $\mathbf{n}\cdot\mathbf{x} + d$: 頂点から平面までの符号つきの高さです。平面の上なら正、平面の上にある点なら 0 です。
+- $\mathbf{n}\cdot\mathbf{l}$: 光の向きの、法線方向の成分です。光が平面へ向かう速さに当たります。0 になるのは光が平面と平行なときで、割り算が発散するので、実装では扱いません。
+
+読み方は、「影の位置 ＝ 頂点から、光の向きに、平面までの高さに見合うだけ進んだ位置」です。
+
+高さ $h = \mathbf{n}\cdot\mathbf{x} + d$ を、光 1 進むごとに平面へ近づく量（$\mathbf{n}\cdot\mathbf{l}$）で割ると、平面に届くまでに進む回数 $h/(\mathbf{n}\cdot\mathbf{l})$ が出ます。その回数だけ $\mathbf{l}$ を足す（符号は、下向きの光で $\mathbf{n}\cdot\mathbf{l} < 0$ なので、マイナスで打ち消されて足し算になる）のが、この式です。
+
+数字で追います。平面 $y = 0$（$\mathbf{n} = (0,1,0)$、$d = 0$）、光の向き $\mathbf{l} = (0.3, -0.8, 0.2)$ で、頂点 $\mathbf{x} = (1, 2, 0)$ とします。$\mathbf{n}\cdot\mathbf{x} = 2$、$\mathbf{n}\cdot\mathbf{l} = -0.8$ なので、$\mathbf{x}' = \mathbf{x} + 2.5\,\mathbf{l} = (1.75, 0, 0.5)$ です。$y$ 成分が 0 になって、地面に載ります。
+
+行ベクトル × 行列の同次座標にするには、$\mathbf{x}' = (\mathbf{n}\cdot\mathbf{l})\,\mathbf{x} - \mathbf{l}\,(\mathbf{n}\cdot\mathbf{x} + d)$ を $w' = \mathbf{n}\cdot\mathbf{l}$ で割ると考えて行列の成分を次のようにします。
+
+$$
+\begin{aligned}
+M_{ij} &= (\mathbf{n}\cdot\mathbf{l})\,\delta_{ij} - n_i\, l_j && (i, j = 0..2) \\
+M_{3j} &= -d\, l_j && (j = 0..2) \\
+M_{i3} &= 0 && (i = 0..2) \\
+M_{33} &= \mathbf{n}\cdot\mathbf{l}
+\end{aligned}
+$$
+
+$\delta_{ij}$ は、$i = j$ のとき 1、それ以外のとき 0 の記号（クロネッカーのデルタ）です。
 
 DirectXMath の `XMMatrixShadow` と結果を比べました（MSVC で実行）。平面 `y = 0`、光の進む向き `(0.3, −0.8, 0.2)` で 3 つの頂点を投影したところ自分で導いた行列と `XMMatrixShadow` の結果は完全に一致しました（差は 0）。投影点の `y` は 0 で元の点との差は光の向きに平行でした（誤差は約 2 × 10⁻⁷）。
 

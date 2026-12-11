@@ -37,25 +37,53 @@ PCF は 1 画素をシャドウ マップの複数のテクセルで比較して
 
 ## 平面の深度を使う {#plane}
 
-受け手平面バイアス（Isidoro、GDC 2006）は画素の周りを平面とみなします。PCF で読む各サンプルの位置 `(du, dv)` で、平面の深度を計算してその深度で比べます。
+受け手平面バイアス（Isidoro、GDC 2006）は画素の周りを平面とみなします。PCF で読む各サンプルの位置 $(\Delta u, \Delta v)$ で、平面の深度を計算してその深度で比べます。
 
-<div class="formula">z′ = z + (dz/du) · du + (dz/dv) · dv</div>
+$$
+z' = z + \frac{\partial z}{\partial u}\,\Delta u + \frac{\partial z}{\partial v}\,\Delta v
+$$
 
-必要なのは勾配 `(dz/du, dz/dv)` です。画素のシャドウ座標 `(u, v, z)` は画面上の位置 `(x, y)` の関数です。`(u, v, z)` の画面空間の微分 `ddx`、`ddy` は連鎖律から次の関係を満たします。
+式の記号は、次のとおりです。
 
-```text
-∂z/∂x = (dz/du)·(∂u/∂x) + (dz/dv)·(∂v/∂x)
-∂z/∂y = (dz/du)·(∂u/∂y) + (dz/dv)·(∂v/∂y)
-```
+- $z$: 画素の中心（シャドウ マップ上の $(u, v)$）での、受け手の深度です。シャドウ マップの深度と同じ 0〜1 の値です。
+- $u$, $v$: シャドウ マップ上の位置です。テクスチャ座標（0〜1）で、1 テクセルは $1/\text{解像度}$ です。
+- $\Delta u$, $\Delta v$: 画素の中心から、PCF で読むサンプルまでのずれです。同じ単位（テクスチャ座標）で、中心なら 0 です。
+- $\partial z/\partial u$, $\partial z/\partial v$: 受け手の面の深度勾配です。$u$ 方向、$v$ 方向へ 1 動いたときの深度の変化で、面が光に正対していれば 0 です。
+- $z'$: サンプルの位置での、受け手の深度です。読んだシャドウ マップの値は、この値と比べます。
 
-未知数は `dz/du` と `dz/dv` の 2 つで、式も 2 つなので解けます。行列で書くと次のとおりです。
+読み方は、「サンプル位置での受け手の深度 ＝ 中心の深度 ＋ 勾配 × 中心からのずれ」です。受け手を、中心を通る平面とみなして、その平面を延長した深度で比べます。
 
-```text
-[ ∂u/∂x  ∂v/∂x ] [dz/du]   [ ∂z/∂x ]
-[ ∂u/∂y  ∂v/∂y ] [dz/dv] = [ ∂z/∂y ]
-```
+中心の深度をそのまま全サンプルに使うと、斜めの面では、面が実際に持つ深度とずれます。平面を延長すれば、そのずれがなくなります。勾配が 0 なら $z' = z$ で、普通の比較に戻ります。
 
-クラメルの公式で解きます。行列式は `det = ∂u/∂x · ∂v/∂y − ∂v/∂x · ∂u/∂y` です。
+数字で追います。$\partial z/\partial u = 0.8$、$\partial z/\partial v = -0.5$ の面で、サンプルが $(\Delta u, \Delta v) = (0.001, 0.002)$ だけずれているなら、$z' - z = 0.8 \times 0.001 + (-0.5) \times 0.002 = -0.0002$ です。$\Delta u = 0.002$（2 テクセル先）だけなら $+0.0016$ で、バイアスをこの分だけ大きく取らないと自己影が出ます。
+
+必要なのは勾配 $(\partial z/\partial u, \partial z/\partial v)$ です。画素のシャドウ座標 $(u, v, z)$ は画面上の位置 $(x, y)$ の関数です。$(u, v, z)$ の画面空間の微分 `ddx`、`ddy` は連鎖律から次の関係を満たします。
+
+$$
+\begin{aligned}
+\frac{\partial z}{\partial x} &= \frac{\partial z}{\partial u}\frac{\partial u}{\partial x} + \frac{\partial z}{\partial v}\frac{\partial v}{\partial x} \\
+\frac{\partial z}{\partial y} &= \frac{\partial z}{\partial u}\frac{\partial u}{\partial y} + \frac{\partial z}{\partial v}\frac{\partial v}{\partial y}
+\end{aligned}
+$$
+
+左辺の $\partial z/\partial x$、$\partial u/\partial x$ などが `ddx`、`ddy` で得られる値で、画面の 1 ピクセル動いたときの変化です。深度が $u$ と $v$ の関数で、$u$ と $v$ が $x$ と $y$ の関数だから、連鎖律でこの形になります。
+
+未知数は $\partial z/\partial u$ と $\partial z/\partial v$ の 2 つで、式も 2 つなので解けます。行列で書くと次のとおりです。
+
+$$
+\begin{pmatrix} \partial u/\partial x & \partial v/\partial x \\ \partial u/\partial y & \partial v/\partial y \end{pmatrix}
+\begin{pmatrix} \partial z/\partial u \\ \partial z/\partial v \end{pmatrix}
+=
+\begin{pmatrix} \partial z/\partial x \\ \partial z/\partial y \end{pmatrix}
+$$
+
+クラメルの公式で解きます。行列式は次のとおりです。
+
+$$
+\det = \frac{\partial u}{\partial x}\frac{\partial v}{\partial y} - \frac{\partial v}{\partial x}\frac{\partial u}{\partial y}
+$$
+
+$\det$ は、画面の 1 ピクセルが、シャドウ マップ上で占める面積（の符号つきの倍率）です。0 になるのは、画面の動きがシャドウ マップ上で 1 本の線に潰れるときで、そのとき連立方程式は解けません。
 
 Python で確かめました。平面 `z = z0 + 0.8u − 0.5v` と画面から `(u, v)` への写像を仮定して `ddx`、`ddy` を計算し上の式で解いたところ `dz/du = 0.8`、`dz/dv = −0.5` が復元できました。
 
@@ -131,7 +159,13 @@ float4 ReceiverPlanePS(float3 world_pos : TEXCOORD0) : SV_Target {
 
 ## 微分を使わない版（法線から求める） {#normal}
 
-画面の微分は物の縁で乱れます。面の法線が分かっていれば微分を使わずに勾配を解析的に求められます。平行光（正射影）ならライトの空間で、面の法線を `n = (nx, ny, nz)` としたとき深度の勾配は `dz/dx = −nx / nz`、`dz/dy = −ny / nz` です。これを UV の単位に直します。
+画面の微分は物の縁で乱れます。面の法線が分かっていれば微分を使わずに勾配を解析的に求められます。平行光（正射影）ならライトの空間で、面の法線を $\mathbf{n} = (n_x, n_y, n_z)$ としたとき深度の勾配は、次のとおりです。これを UV の単位に直します。
+
+$$
+\frac{\partial z}{\partial x} = -\frac{n_x}{n_z}, \qquad \frac{\partial z}{\partial y} = -\frac{n_y}{n_z}
+$$
+
+面は、法線と垂直な点の集まり（$n_x x + n_y y + n_z z = \text{一定}$）です。この式を $z$ について解いて、$x$、$y$ で微分すると、この形になります。$n_z = 0$（面が光に平行）では分母が 0 になって発散します。実装は、下のコードのように、$\lvert n_z\rvert$ に下限（0.05）を設けます。$\mathbf{n} = (0.6, 0, 0.8)$ なら $\partial z/\partial x = -0.75$、$\mathbf{n} = (0.6, 0, 0.1)$ なら $-6$ で、面が光に平行に近いほど勾配が急に大きくなります。
 
 ```hlsl
 cbuffer LightOrthoConstants : register(b1) {
@@ -156,7 +190,7 @@ float2 ReceiverPlaneGradientFromNormal(float3 world_normal) {
 
 ## 暴走を防ぐ {#clamp}
 
-光とほぼ平行な面では `det` が 0 に近づいて、勾配が極端な値になります。上限を設けます。
+光とほぼ平行な面では $\det$ が 0 に近づいて、勾配が極端な値になります。上限を設けます。
 
 ```text
 grad = clamp(grad, -g_max_slope, g_max_slope);   // ReceiverPlaneDepthGradient の最後の行と同じ
