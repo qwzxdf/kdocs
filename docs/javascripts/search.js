@@ -233,9 +233,11 @@
     let html = "";
     for (const group of result.groups) {
       const subs = group.subs.slice(0, MaxSubs);
-      const first = subs[0];
-      const top = secs[first.index][1] === "" ? first : null;
-      const rest = top ? subs.slice(1) : subs;
+      // ページ見出しと同じ名前の節（h1 など）は、ページの行と二重になるので、ページの行の抜粋にまとめる
+      const pageName = Normalize(pages[group.page][1]);
+      const isTop = (sub) => secs[sub.index][1] === "" || Normalize(secs[sub.index][2]) === pageName;
+      const top = subs.find(isTop) || null;
+      const rest = subs.filter((sub) => !isTop(sub));
       const path = Where(pages[group.page][0]);
       html += '<li class="kd-search__group">';
       html += '<a class="kd-search__hit kd-search__page" href="' + Escape(Href(group.page, "", query)) + '">';
