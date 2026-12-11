@@ -1,0 +1,8 @@
+nav:
+  - index.md
+  - install.md
+  - zones.md
+  - practice.md
+  - memory-callstack.md
+  - gpu.md
+  - viewer.md

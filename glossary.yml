@@ -2303,7 +2303,7 @@
   link: graphics/shadows/virtual-shadow-maps.md
 - terms: [Tracy, Tracy Profiler]
   text: ゲーム向けの、フレーム単位のプロファイラ。
-  link: vs/tracy.md
+  link: libs/tracy/index.md
 - terms: [ImSequencer]
   text: ImGui で、タイムラインを作る拡張ライブラリ。
   link: libs/imgui/imsequencer.md
@@ -4014,3 +4014,6 @@
 - terms: [グーロー シェーディング, Gouraud, フラット シェーディング, フォン シェーディング]
   text: 明るさを面・頂点・画素のどこで計算するかによる、陰影の方式。
   link: graphics/shading-models/shading-interpolation.md
+- terms: [ゾーン, ZoneScoped]
+  text: Tracy で、計測したい区間につける印。
+  link: libs/tracy/zones.md

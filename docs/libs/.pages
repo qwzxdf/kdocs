@@ -3,6 +3,7 @@ nav:
   - シリアライズ: serialization
   - Dear ImGui: imgui
   - Jolt Physics: jolt
+  - Tracy: tracy
   - Recast & Detour: recast
   - sol2: sol2
   - pybind11: pybind11
