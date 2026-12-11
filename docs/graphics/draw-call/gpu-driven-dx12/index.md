@@ -128,16 +128,6 @@ struct IndirectCommand {                   // 6 ワード = 24 バイト。Execu
 | メッシュ情報バッファ | `MeshInfo` の配列 |
 | インスタンス バッファ | `InstanceData` の配列（毎フレーム更新される部分あり） |
 
-## 読む順序
-
-1. [シーン データ](scene-data.md)：**バッファと記述子の作り方**
-2. [バインドレス](bindless.md)：テクスチャを番号で引く
-3. [カリング](culling.md)：コンピュート シェーダーで、コマンドを書く
-4. [ExecuteIndirect](execute-indirect.md)：コマンド シグネチャと描画ループ
-5. [Hi-Z と 2 パス](hiz-two-pass.md)：オクルージョン カリング
-6. [メッシュレット](meshlets.md)：クラスタ単位のカリングとメッシュ シェーダー
-7. [Synchronization and Debugging](sync-debug.md)：バリア・フェンス・よくある事故
-
 ## 関連ページ
 
 - [GPU Driven Rendering](../gpu-driven.md)

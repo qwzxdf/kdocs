@@ -20,7 +20,7 @@ D3D11 は <strong>ドライバーが面倒を見てくれる API</strong>です�
 | ビュー（[RTV](render-target-view.md)、[SRV](shader-resource-view.md)、[UAV](uav.md)、[DSV](depth-stencil.md)） | 1 つのリソースを用途ごとに見る窓 |
 | ステート（[ラスタライザー](rasterizer-state.md)、[ブレンド](blend-state.md)、[深度ステンシル](depth-stencil-state.md)、[サンプラー](sampler-state.md)） | 固定機能の設定 |
 
-## 読む順番
+## ページ一覧
 
 | 段階 | ページ |
 | --- | --- |

@@ -58,11 +58,5 @@
 | [並行処理の設計](practice/concurrency-design.md) | 共有しない・メッセージで伝える・ロックは短く |
 | [ビルドと CMake の構成](practice/build-cmake.md) | ビルドを速く、再現できるように保つ |
 
-## 読む順番のおすすめ
-
-1. [設計の基本原則](foundations/principles.md) → [クラス設計](foundations/class-design.md) → [所有権とライフタイム設計](foundations/ownership-lifetime.md)
-2. [RAII](patterns/raii.md)、[継承と合成](foundations/composition-vs-inheritance.md)、[const と引数の渡し方](foundations/const-and-passing.md)
-3. 作りながら困ったら、[パターン早見表](patterns/index.md) と [アンチパターン集](practice/anti-patterns.md)
-4. コードが大きくなったら、[レイヤー](foundations/layers.md)、[リファクタリング](practice/refactoring-smells.md)、[ビルド](practice/build-cmake.md)
-
 ゲームの仕組み（ゲームループ、シーン、コンポーネント、リソース管理、シリアライズ）は [ゲームエンジン](../engine/index.md) にあります。
+

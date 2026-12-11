@@ -31,10 +31,6 @@ GI は方式がとても多い分野です。ライトマップ、プローブ�
 | [Lumen and Nanite](lumen.md) | UE5 の Lumen と Nanite が、中で何をしているか |
 | [GI Comparison](comparison.md) | 方式の選び方・組み合わせ |
 
-## 読む順序
-
-<strong>理論 → ライトマップ → プローブ</strong>が、<strong>基本</strong>です。その後、SSGI・ボクセル・DDGI・レイトレは必要なものから読んで構いません。
-
 ## 参考
 
 - Kajiya, "The Rendering Equation", SIGGRAPH 1986（レンダリング方程式の原典）

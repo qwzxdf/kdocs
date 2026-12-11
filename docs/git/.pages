@@ -16,9 +16,9 @@ nav:
   - tag.md
   - team.md
   - accidents.md
-  - commands.md
   - rebase.md
   - git-lfs.md
   - vs-git.md
   - github-desktop.md
+  - commands.md
   - ...

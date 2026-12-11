@@ -19,12 +19,5 @@
 | [ゲーム AI](ai/index.md) | <span class="rank rank-sometimes">たまに</span> | ビヘイビア ツリーと経路探索（A*） |
 | [ネットワーク](network.md) | <span class="rank rank-sometimes">たまに</span> | UDP、同期、遅れを隠す工夫 |
 
-## 読む順番のおすすめ
-
-1. [ゲームループ](game-loop.md) と [シーン管理](scene.md) で、ゲーム全体の骨組みを作る
-2. [コンポーネント指向](component.md) でオブジェクトを作る
-3. [ステートマシン](../design/patterns/state-machine.md) と [イベント](../design/patterns/event.md) で、動きとつながりを整理する
-4. [リソース管理](resource.md) と [シリアライズ](serialization/index.md) で、読み込みと保存を作る
-5. オブジェクトが増えてきたら [ハンドル](handle.md) → [ECS](../design/patterns/ecs.md) → [オブジェクトプール](../design/patterns/object-pool.md)
-
 前提になる C++ の知識は [基礎](../basics/index.md) にまとめています。
+
