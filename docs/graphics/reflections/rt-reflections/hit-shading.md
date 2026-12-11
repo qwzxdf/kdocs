@@ -10,7 +10,7 @@ tags:
 
 !!! tip "ポイント"
     - ヒット シェーダーの仕事は、属性の補間、ミップの選択、テクスチャ、影、ライティングの 5 つである。
-    - ミップはレイ コーンの幅から決める。式は 1 つで `λ = Δ + log2(w) + 0.5 × log2(1 / |n・d|)` である。
+    - ミップはレイ コーンの幅から決める。式は 1 つで $\lambda = \Delta + \log_2 w + 0.5\log_2(1/\lvert\mathbf{n}\cdot\mathbf{d}\rvert)$ である。
     - レイ コーンが運ぶ値は 2 つ（幅と広がり角）で、ペイロードに載せても軽い。ray differentials は 12 個の float を運ぶ。
     - 曲面の反射では広がり角が変わる。凸面は広がり凹面は縮む。
     - デノイザーで強くぼかすならミップ 0 でも足りることがある。
@@ -210,17 +210,40 @@ void ReflectionClosestHit(inout ReflectionPayload payload, BuiltInTriangleInters
 
 画素から出るレイを広がり角 α の円錐だと考えます。円錐は進むと幅が増えます。当たった点での幅 w が分かれば、テクスチャの 1 テクセルより広いぶんだけミップを上げればよいという考え方です。
 
-画素の広がり角は垂直画角 ψ と画面の高さ H から、`α = atan(2 tan(ψ/2) / H)` です。1080p・画角 60 度ではα = 0.001069 rad（0.0613 度）です。中心の画素の角度を全画素に使う近似です。論文も同じ近似を使い VR や視線追跡つきの描画では、より複雑な方法が要ると断っています。
+画素の広がり角は、垂直画角 $\psi$ と画面の高さ $H$（画素数）から、次の式で求めます。
 
-最初の当たり（G バッファの面）では、幅は `w0 = α × t0`（t0 はカメラからの距離）です。距離 4 m なら 4.28 mm、16 m なら 17.1 mm です。
+$$
+\alpha = \arctan\!\left(\frac{2\tan(\psi/2)}{H}\right)
+$$
 
-斜めに見るほど 1 画素が面の上で伸びます。論文は投影後のフットプリントを `w / sqrt(|n・d|)` と近似し、それが 2 倍になったらミップを 1 つ上げると考えて log2 を取ります。これに三角形そのものの基準 LOD、Δ を足したのが式 34 です。
+$\psi$ は垂直方向の画角（ラジアン）、$H$ は縦の画素数、$\alpha$ は 1 画素が見込む角度（ラジアン）です。分子の $2\tan(\psi/2)$ は、距離 1 での画面の高さです。それを画素数で割れば、距離 1 での 1 画素の大きさになります。1080p・画角 60 度では $\alpha = 2\tan 30^\circ/1080 \to 0.001069$ rad（0.0613 度）です。中心の画素の角度を全画素に使う近似です。論文も同じ近似を使い VR や視線追跡つきの描画では、より複雑な方法が要ると断っています。
 
-```text
-λ = Δ + log2(w) + 0.5 × log2(1 / |n・d|)
-```
+最初の当たり（G バッファの面）では、幅は $w_0 = \alpha\, t_0$（$t_0$ はカメラからの距離）です。距離 4 m なら 4.28 mm、16 m なら 17.1 mm です。
 
-Δ は三角形のテクセル空間の面積とワールド空間の面積の比で決まります。`Δ = 0.5 × log2(ta / pa)` です（ta、pa はそれぞれ面積の 2 倍）。たとえば、1 m 四方の板に 2048² のテクスチャを貼ると、Δ = 0.5 × log2(2048²) ＝ 11 です。三角形が 2 倍の面積になれば、Δ は 0.5 下がります。
+斜めに見るほど 1 画素が面の上で伸びます。論文は投影後のフットプリントを $w/\sqrt{\lvert\mathbf{n}\cdot\mathbf{d}\rvert}$ と近似し、それが 2 倍になったらミップを 1 つ上げると考えて log2 を取ります。これに三角形そのものの基準 LOD、Δ を足したのが式 34 です。
+
+$$
+\lambda = \Delta + \log_2(w) + 0.5\,\log_2\!\left(\frac{1}{\lvert\mathbf{n}\cdot\mathbf{d}\rvert}\right)
+$$
+
+記号は次のとおりです。
+
+- $\lambda$: 読むミップのレベルです。0 が最も細かく、1 増えるごとに解像度が半分になります。小数も取り、トリリニアで補間します。
+- $\Delta$: 三角形そのものの基準のレベルです。テクスチャが三角形にどれだけ細かく貼られているかを表します。
+- $w$: 当たった点でのレイ コーンの幅です。ワールドの単位（m）です。
+- $\mathbf{n}$: 当たった面の法線です。長さ 1 のベクトルです。
+- $\mathbf{d}$: レイの方向です。長さ 1 のベクトルです。
+- $\lvert\mathbf{n}\cdot\mathbf{d}\rvert$: 法線とレイの内積の絶対値です。正面から見れば 1、浅い角度ほど 0 に近づきます。0 に近いと $\log_2$ が大きくなるので、実装では小さな値で下限を付けます。
+
+読み方は、「三角形の基準レベル ＋ 幅の分だけ粗く ＋ 斜めに見る分だけ粗く」です。幅が 2 倍になれば、1 画素が覆うテクセルが 2 倍になるので、$\log_2$ の分だけレベルを 1 上げます。
+
+$\Delta$ は三角形のテクセル空間の面積とワールド空間の面積の比で決まります。次の式です。
+
+$$
+\Delta = 0.5\,\log_2\!\left(\frac{t_a}{p_a}\right)
+$$
+
+$t_a$ はテクセル空間での三角形の面積の 2 倍、$p_a$ はワールド空間での面積の 2 倍です。たとえば、1 m 四方の板に 2048² のテクスチャを貼ると、$\Delta = 0.5\log_2(2048^2) = 11$ です。三角形が 2 倍の面積になれば、$\Delta$ は 0.5 下がります。数値で追います。距離 4 m で幅が $w = 0.004277$ m なら、$\log_2 w \approx -7.87$ で、正面（$\lvert\mathbf{n}\cdot\mathbf{d}\rvert=1$）の $\lambda = 11 - 7.87 \approx 3.13$ です。80 度から見ると $0.5\log_2(1/\cos 80^\circ) \approx 1.26$ が加わり、約 4.4 になります。
 
 ### 数字で確かめる {#lod-numbers}
 
@@ -228,18 +251,19 @@ void ReflectionClosestHit(inout ReflectionPayload payload, BuiltInTriangleInters
 
 <svg class="fig flow" viewBox="0 0 620 214" role="img" aria-label="テクスチャのミップ λ と距離の関係"><defs><marker id="hs-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/></marker></defs><text x="10" y="18" text-anchor="start" font-size="12" fill="currentColor">λ(2048² のテクスチャ、1080p、画角 60 度)。距離が 2 倍で λ が 1 増える</text><line x1="60" y1="174" x2="520" y2="174" stroke="#94a3b8"/><line x1="60" y1="34" x2="60" y2="174" stroke="#94a3b8"/><line x1="60" y1="154.0" x2="520" y2="154.0" stroke="#94a3b8" stroke-dasharray="2 4" opacity="0.5"/><text x="54" y="158.0" text-anchor="end" font-size="10" fill="currentColor">1</text><line x1="60" y1="114.0" x2="520" y2="114.0" stroke="#94a3b8" stroke-dasharray="2 4" opacity="0.5"/><text x="54" y="118.0" text-anchor="end" font-size="10" fill="currentColor">3</text><line x1="60" y1="74.0" x2="520" y2="74.0" stroke="#94a3b8" stroke-dasharray="2 4" opacity="0.5"/><text x="54" y="78.0" text-anchor="end" font-size="10" fill="currentColor">5</text><line x1="60" y1="34.0" x2="520" y2="34.0" stroke="#94a3b8" stroke-dasharray="2 4" opacity="0.5"/><text x="54" y="38.0" text-anchor="end" font-size="10" fill="currentColor">7</text><polyline points="80.0,151.4 185.0,131.4 290.0,111.4 395.0,91.4 500.0,71.4" fill="none" stroke="#4c8bf5" stroke-width="2.5"/><text x="508.0" y="75.39999999999999" text-anchor="start" font-size="10" fill="currentColor">0 度</text><polyline points="80.0,141.4 185.0,121.4 290.0,101.4 395.0,81.4 500.0,61.4" fill="none" stroke="#94a3b8" stroke-width="2.5"/><text x="508.0" y="65.4" text-anchor="start" font-size="10" fill="currentColor">60 度</text><polyline points="80.0,126.2 185.0,106.2 290.0,86.2 395.0,66.2 500.0,46.2" fill="none" stroke="#e5aa28" stroke-width="2.5"/><text x="508.0" y="50.2" text-anchor="start" font-size="10" fill="currentColor">80 度</text><text x="80.0" y="190" text-anchor="middle" font-size="10" fill="currentColor">1 m</text><text x="185.0" y="190" text-anchor="middle" font-size="10" fill="currentColor">2 m</text><text x="290.0" y="190" text-anchor="middle" font-size="10" fill="currentColor">4 m</text><text x="395.0" y="190" text-anchor="middle" font-size="10" fill="currentColor">8 m</text><text x="500.0" y="190" text-anchor="middle" font-size="10" fill="currentColor">16 m</text></svg>
 
-角度が 60 度になると 0.5 増え 80 度では 1.26 増えます。|n・d| ＝ cos 60° ＝ 0.5 なら 0.5 × log2(2) ＝ 0.5 です。
+角度が 60 度になると 0.5 増え 80 度では 1.26 増えます。$\lvert\mathbf{n}\cdot\mathbf{d}\rvert = \cos 60^\circ = 0.5$ なら $0.5\log_2 2 = 0.5$ です。
 
 ### 曲面での反射 {#curvature}
 
 反射すると円錐は曲面の曲率で広がり角を変えます。凸面は広がり凹面は縮み平面は変わりません。論文はこの量を表面の広がり角 β で表します。
 
-```text
-w_i = w_{i-1} + γ_i × t_i
-γ_i = γ_{i-1} + β_{i-1}      （γ_0 = α）
-```
+$$
+w_i = w_{i-1} + \gamma_i\, t_i
+\qquad
+\gamma_i = \gamma_{i-1} + \beta_{i-1}\quad(\gamma_0 = \alpha)
+$$
 
-t_i は直前の点からこの点までの距離です。β の求め方は G バッファで `ddx`、`ddy` を使う方法です。法線が画素ごとにどれだけ回るかが、曲率の目安になります。論文は曲率の符号 s を `∂n` と `∂P` の内積の符号で決めると書いています。鞍点（凸でも凹でもある面）では s ＝ 1 にするのがよいとも書いています。
+$i$ は何番目の点か（0 が最初の当たり）、$w_i$ はその点でのコーンの幅、$\gamma_i$ はその点に向かうときのコーンの広がり角、$\beta_{i-1}$ は直前の点の曲面が足す広がり角（凸面なら正、凹面なら負）、$t_i$ は直前の点からこの点までの距離です。読み方は、「幅 ＝ 前の幅 ＋ 広がり角 × 進んだ距離」で、広がり角は曲面で反射するたびに $\beta$ だけ変わります。数値で追います。$\alpha = 0.001069$、$\beta_0 = 0.002$（凸面）、$t_1 = 2$ m とすると、$\gamma_1 = 0.003069$、$w_1 = w_0 + 0.003069 \times 2 = w_0 + 0.00614$ m で、平面（$\beta_0=0$）のときの $0.00214$ m の約 2.9 倍に広がります。β の求め方は G バッファで `ddx`、`ddy` を使う方法です。法線が画素ごとにどれだけ回るかが、曲率の目安になります。論文は曲率の符号 s を `∂n` と `∂P` の内積の符号で決めると書いています。鞍点（凸でも凹でもある面）では s ＝ 1 にするのがよいとも書いています。
 
 論文の式 31〜32 は PDF の文字の抽出で括弧の位置が崩れて、確かめられませんでした。そこで、球を使って実測しました。カメラ（1920×1080、画角 60 度）から球（半径 0.5、1、2 m）を見て反射した先の床までの幅を隣の画素のレイを実際に反射して測り、レイ コーンの予測と比べました。
 
@@ -251,7 +275,7 @@ t_i は直前の点からこの点までの距離です。β の求め方は G �
 
 論文のレイ コーンの実装は最初のヒットだけ曲率を持ち 2 回目以降の面は平面として扱います（β_i ＝ 0、i > 0）。反射の中の反射で曲面のテクスチャが強いエイリアスを起こすことがある、と図 20-8 で示しています。また、レイ コーンは円（等方）の足跡しか表せないので鞍点や半円筒のように 1 方向にしか曲がらない面は、ray differentials より少しぼけます。
 
-精度は fp16 で足ります。論文はβ、w、γ を fp16 にしても見た目の差は分からず最大の差は 255 段階中 5 だったと書いています。`tan α ≈ α` の近似でも同じ程度の差でした。ペイロードには幅と広がり角の 2 つを載せるだけです。ray differentials は、1 本のレイにつき 12 個の float が要ります。
+精度は fp16 で足ります。論文はβ、w、γ を fp16 にしても見た目の差は分からず最大の差は 255 段階中 5 だったと書いています。$\tan\alpha \approx \alpha$ の近似でも同じ程度の差でした。ペイロードには幅と広がり角の 2 つを載せるだけです。ray differentials は、1 本のレイにつき 12 個の float が要ります。
 
 ### コスト {#lod-cost}
 
@@ -649,7 +673,7 @@ HLSL は `dxc`（`-T lib_6_3`）でコンパイルして確かめました。実
 !!! abstract "まとめ"
     - [x] ヒット シェーダーは、属性の補間、ミップの選択、テクスチャ、影、ライティングを行う。
     - [x] 画面の微分がないので、レイ コーンの幅からミップを求める。
-    - [x] `λ = Δ + log2(w) + 0.5 log2(1 / |n・d|)`。距離が 2 倍になると λ が 1 増える。
+    - [x] $\lambda = \Delta + \log_2 w + 0.5\log_2(1/\lvert\mathbf{n}\cdot\mathbf{d}\rvert)$。距離が 2 倍になると λ が 1 増える。
     - [x] 曲面の反射は広がり角が変わる。最初のヒットだけ曲率を持たせる。
     - [x] 強いデノイザーがあるならミップ 0 でも足りる。
 

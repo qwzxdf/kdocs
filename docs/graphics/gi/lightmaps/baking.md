@@ -34,7 +34,7 @@ tags:
 
 ### 1 テクセルの放射照度 {#texel}
 
-ライトマップの各テクセルは面上の 1 点（位置 `p`、法線 `n`）に対応します。その点に届く放射照度を半球上の方向を選びながら、モンテカルロで推定します。方向は余弦に比例した確率（pdf = `cos θ / π`）で選びます。拡散面の反射では BRDF（`ρ / π`）に余弦を掛けて pdf で割ると `ρ` だけが残るので、1 回のバウンスの重みは反射率そのものになります。そのため、次のような簡単な再帰で書けます。
+ライトマップの各テクセルは面上の 1 点（位置 `p`、法線 `n`）に対応します。その点に届く放射照度を半球上の方向を選びながら、モンテカルロで推定します。方向は余弦に比例した確率（$\mathrm{pdf} = \cos\theta/\pi$）で選びます。拡散面の反射では、BRDF（$\rho/\pi$）に余弦を掛けて pdf で割ると、$\dfrac{(\rho/\pi)\cos\theta}{\cos\theta/\pi} = \rho$ だけが残るので、1 回のバウンスの重みは反射率そのものになります。そのため、次のような簡単な再帰で書けます。
 
 ```cpp
 #include <algorithm>
@@ -190,11 +190,17 @@ int main() {
 }
 ```
 
-`CosineSampleHemisphere` は円盤に一様に点を取り（半径 `√u1`、角度 `2π u2`）、半球へ持ち上げます。`u1` から高さを `√(1 − u1)` とすると、方向の確率が余弦に比例します。`TracePath` は当たった面の発光 `emit` に反射率を掛けた次のバウンスを足します。`bounces` が 0 になったらそれ以上追いません。この例の面は球の内側（反射率と発光が一様）に限っていますが、実際のベイカーではここがシーンとの交差判定になります。
+`CosineSampleHemisphere` は円盤に一様に点を取り（半径 $\sqrt{u_1}$、角度 $2\pi u_2$）、半球へ持ち上げます。$u_1$ から高さを $\sqrt{1 - u_1}$ とすると、方向の確率が余弦に比例します。`TracePath` は当たった面の発光 `emit` に反射率を掛けた次のバウンスを足します。`bounces` が 0 になったらそれ以上追いません。この例の面は球の内側（反射率と発光が一様）に限っていますが、実際のベイカーではここがシーンとの交差判定になります。
 
 ### 検証：白い炉 {#furnace}
 
-この実装が正しいかを白い炉テストで確かめます。半径 10 の球の内側が一様に発光 `Le = 1` し、反射率 `ρ` で反射するとします。k 回までバウンスを追ったときの明るさは、等比級数の和で `Le × (1 − ρ^(k+1)) / (1 − ρ)` になるはずです。20 万本のパスで推定した結果と厳密な値を並べました。
+この実装が正しいかを白い炉テストで確かめます。半径 10 の球の内側が一様に発光 $L_e = 1$ し、反射率 $\rho$ で反射するとします。$k$ 回までバウンスを追ったときの明るさは、等比級数の和で次の式になるはずです。
+
+$$
+L = L_e\,(1 + \rho + \rho^2 + \cdots + \rho^k) = L_e\,\frac{1 - \rho^{k+1}}{1 - \rho}
+$$
+
+$L_e$ は面自身が出す光、$\rho$ は反射率（0 以上 1 未満）、$k$ は追うバウンスの回数（0 なら発光だけ）です。$k$ 回目の反射の寄与が $\rho^k$ 倍に弱まるので、足し合わせが等比級数になります。数値で追います。$\rho = 0.5$、$k = 4$ なら $(1 - 0.5^5)/(1-0.5) = 0.96875/0.5 = 1.9375$ で、下の表の値と一致します。$\rho = 0.8$、$k=6$ なら $(1 - 0.8^7)/0.2 \approx 3.951$ です。20 万本のパスで推定した結果と厳密な値を並べました。
 
 - ρ = 0.2、k = 0: 推定 1.0000、厳密 1.0000
 - ρ = 0.2、k = 3: 1.2480、1.2480
@@ -207,7 +213,13 @@ int main() {
 
 ### 1/√N で減る {#sqrt-n}
 
-推定値のばらつきはサンプル数 `N` の平方根に反比例して減ります。壁で半分が隠れた点（余弦重みでの見える割合が 0.5）を推定し、4000 回の試行で相対標準偏差を測りました。理論値は二項分布の `√((1 − p) / (p N))` で `p = 0.5` なら `√(1 / N)` です。
+推定値のばらつきはサンプル数 `N` の平方根に反比例して減ります。壁で半分が隠れた点（余弦重みでの見える割合が 0.5）を推定し、4000 回の試行で相対標準偏差を測りました。理論値は二項分布の次の式で、$p = 0.5$ なら $\sqrt{1/N}$ です。
+
+$$
+\frac{\sigma}{\mu} = \sqrt{\frac{1 - p}{p\,N}}
+$$
+
+$p$ は見える割合（0〜1）、$N$ はサンプル数、$\sigma/\mu$ は相対標準偏差（ばらつきの平均に対する割合）です。$N$ が 4 倍になると、$\sqrt{\cdot}$ の中が 1/4 になり、値は半分になります。$N=16$ で $0.25$、64 で $0.125$、256 で $0.0625$、16384 で約 $0.0078$ です。実測値（0.248、0.126、0.063、0.0077）はこれによく合います。
 
 <svg class="fig flow" viewBox="0 0 680 300" role="img" aria-label="ノイズとサンプル数"><defs><marker id="f1" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker></defs><text x="14" y="22" class="fig-title">サンプル数とノイズ</text><line x1="80" y1="250" x2="560" y2="250" stroke="currentColor" stroke-width="1.5"/><line x1="80" y1="250" x2="80" y2="60" stroke="currentColor" stroke-width="1.5"/><polyline fill="none" stroke="currentColor" stroke-dasharray="5 4" stroke-width="1.5" points="80.0,70.8 92.0,74.7 104.0,78.7 116.0,82.7 128.0,86.7 140.0,90.6 152.0,94.6 164.0,98.6 176.0,102.5 188.0,106.5 200.0,110.5 212.0,114.5 224.0,118.4 236.0,122.4 248.0,126.4 260.0,130.4 272.0,134.3 284.0,138.3 296.0,142.3 308.0,146.2 320.0,150.2 332.0,154.2 344.0,158.2 356.0,162.1 368.0,166.1 380.0,170.1 392.0,174.0 404.0,178.0 416.0,182.0 428.0,186.0 440.0,189.9 452.0,193.9 464.0,197.9 476.0,201.8 488.0,205.8 500.0,209.8 512.0,213.8 524.0,217.7 536.0,221.7 548.0,225.7 560.0,229.6"/><text x="394.43584569839567" y="150.84926089460544" text-anchor="start" style="font-size:12px;font-weight:400">理論 1/√N</text><polyline fill="none" stroke="#e5484d" stroke-width="2.5" points="80.0,71.2 176.0,102.4 272.0,134.0 368.0,166.0 464.0,198.5 560.0,230.3"/><circle cx="80.0" cy="71.2" r="4" fill="#e5484d"/><text x="86.0" y="63.159699952285536" text-anchor="start" style="font-size:11px;font-weight:700">0.2479</text><circle cx="176.0" cy="102.4" r="4" fill="#e5484d"/><text x="182.0" y="94.36538449708846" text-anchor="start" style="font-size:11px;font-weight:700">0.1255</text><circle cx="272.0" cy="134.0" r="4" fill="#e5484d"/><text x="278.0" y="125.9584975576775" text-anchor="start" style="font-size:11px;font-weight:700">0.0630</text><circle cx="368.0" cy="166.0" r="4" fill="#e5484d"/><text x="374.0" y="158.02587548120823" text-anchor="start" style="font-size:11px;font-weight:700">0.0313</text><circle cx="464.0" cy="198.5" r="4" fill="#e5484d"/><text x="470.0" y="190.53947946726225" text-anchor="start" style="font-size:11px;font-weight:700">0.0154</text><circle cx="560.0" cy="230.3" r="4" fill="#e5484d"/><text x="566.0" y="222.31486789846028" text-anchor="start" style="font-size:11px;font-weight:700">0.0077</text><text x="80.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">16</text><text x="176.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">64</text><text x="272.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">256</text><text x="368.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">1,024</text><text x="464.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">4,096</text><text x="560.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">16,384</text><text x="320.0" y="288" text-anchor="middle" style="font-size:12px;font-weight:400">サンプル数 N(1 テクセルあたり。対数軸)</text><text x="84" y="52" text-anchor="start" style="font-size:12px;font-weight:400">見える割合 0.5 の推定の相対標準偏差(対数軸)</text></svg>
 
@@ -234,7 +246,13 @@ int main() {
 
 ## バウンスの数 {#bounces}
 
-以前のページは「2〜3 バウンスで足りる」と書いていましたが、この値は反射率に依存します。反射率 ρ の閉じた空間で k 回までバウンスを追ったときの無限に反射した明るさに対する割合は `1 − ρ^(k+1)` です（先の白い炉テストの厳密値と一致します）。
+以前のページは「2〜3 バウンスで足りる」と書いていましたが、この値は反射率に依存します。反射率 ρ の閉じた空間で k 回までバウンスを追ったときの無限に反射した明るさに対する割合は次の式です（先の白い炉テストの厳密値と一致します）。
+
+$$
+\frac{\text{k 回まで}}{\text{無限回}} = 1 - \rho^{k+1}
+$$
+
+$\rho^{k+1}$ は、$k$ 回目以降に追わなかった分の残りです。たとえば $\rho=0.8$、$k=3$ なら $0.8^4 = 0.4096$ が残り、$1 - 0.4096 = 59.0\%$ しか集まりません。$\rho = 0.5$ なら $0.5^4 = 0.0625$ で、93.8 % です。
 
 <svg class="fig flow" viewBox="0 0 700 300" role="img" aria-label="バウンスの累計"><defs><marker id="f2" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker></defs><text x="14" y="22" class="fig-title">バウンス回数と明るさ</text><line x1="70" y1="250" x2="570" y2="250" stroke="currentColor" stroke-width="1.5"/><line x1="70" y1="250" x2="70" y2="60" stroke="currentColor" stroke-width="1.5"/><polyline fill="none" stroke="#2e9e5b" stroke-width="2.5" points="70.0,98.0 132.5,67.6 195.0,61.5 257.5,60.3 320.0,60.1 382.5,60.0 445.0,60.0 507.5,60.0 570.0,60.0"/><circle cx="70.0" cy="98.0" r="4" fill="#2e9e5b"/><text x="78.0" y="114.0" text-anchor="start" style="font-size:11px;font-weight:700">80.0%</text><circle cx="257.5" cy="60.3" r="4" fill="#2e9e5b"/><text x="265.5" y="52.304" text-anchor="start" style="font-size:11px;font-weight:700">99.8%</text><text x="576" y="64.00009727999998" text-anchor="start" style="font-size:11px;font-weight:700">ρ = 0.2</text><polyline fill="none" stroke="#4c8bf5" stroke-width="2.5" points="70.0,155.0 132.5,107.5 195.0,83.8 257.5,71.9 320.0,65.9 382.5,63.0 445.0,61.5 507.5,60.7 570.0,60.4"/><circle cx="70.0" cy="155.0" r="4" fill="#4c8bf5"/><text x="78.0" y="171.0" text-anchor="start" style="font-size:11px;font-weight:700">50.0%</text><circle cx="257.5" cy="71.9" r="4" fill="#4c8bf5"/><text x="265.5" y="63.875" text-anchor="start" style="font-size:11px;font-weight:700">93.8%</text><text x="576" y="64.37109375" text-anchor="start" style="font-size:11px;font-weight:700">ρ = 0.5</text><polyline fill="none" stroke="#e5484d" stroke-width="2.5" points="70.0,212.0 132.5,181.6 195.0,157.3 257.5,137.8 320.0,122.3 382.5,109.8 445.0,99.8 507.5,91.9 570.0,85.5"/><circle cx="70.0" cy="212.0" r="4" fill="#e5484d"/><text x="78.0" y="228.0" text-anchor="start" style="font-size:11px;font-weight:700">20.0%</text><circle cx="257.5" cy="137.8" r="4" fill="#e5484d"/><text x="265.5" y="129.824" text-anchor="start" style="font-size:11px;font-weight:700">59.0%</text><text x="576" y="89.50136832000001" text-anchor="start" style="font-size:11px;font-weight:700">ρ = 0.8</text><text x="70.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">0</text><text x="132.5" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">1</text><text x="195.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">2</text><text x="257.5" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">3</text><text x="320.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">4</text><text x="382.5" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">5</text><text x="445.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">6</text><text x="507.5" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">7</text><text x="570.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">8</text><text x="62" y="254" text-anchor="end" style="font-size:11px;font-weight:400">0%</text><text x="62" y="159.0" text-anchor="end" style="font-size:11px;font-weight:400">50%</text><text x="62" y="64.0" text-anchor="end" style="font-size:11px;font-weight:400">100%</text><text x="320.0" y="288" text-anchor="middle" style="font-size:12px;font-weight:400">バウンスの回数 k(0 = 光源から直接)</text><text x="74" y="52" text-anchor="start" style="font-size:12px;font-weight:400">無限に反射したときの明るさに対する割合 1 − ρ^(k+1)</text></svg>
 
@@ -254,13 +272,19 @@ int main() {
 
 ### 3 つの基底 {#basis}
 
-接空間（z が法線）に互いに直交する 3 本の単位ベクトルを置きます。z からの角度はどれも同じで、`acos(1/√3) = 54.74°` です。配置は次の値でこの配置は Valve の方式で知られているものと記憶していますが、一次資料では確かめていません。数えたのは性質のほうです。
+接空間（z が法線）に互いに直交する 3 本の単位ベクトルを置きます。z からの角度はどれも同じで、$\arccos(1/\sqrt{3}) = 54.74^\circ$ です。配置は次の値でこの配置は Valve の方式で知られているものと記憶していますが、一次資料では確かめていません。数えたのは性質のほうです。
 
 - 基底 0: (−0.4082, +0.7071, 0.5774)
 - 基底 1: (−0.4082, −0.7071, 0.5774)
 - 基底 2: (+0.8165, 0.0000, 0.5774)
 
-長さはどれも 1.0000 で、互いの内積は 0.0000（直交）、z からの角度は 54.74° でした。直交しているので法線 `n` に対して `(n·b0)² + (n·b1)² + (n·b2)² = |n|² = 1` が成り立ちます。3 つの内積がすべて正のときは重み `w_i = (n·b_i)²` の和がちょうど 1 で、正規化は要りません。
+長さはどれも 1.0000 で、互いの内積は 0.0000（直交）、z からの角度は 54.74° でした。直交しているので法線 `n` に対して 次の式が成り立ちます。
+
+$$
+(\mathbf{n}\cdot\mathbf{b}_0)^2 + (\mathbf{n}\cdot\mathbf{b}_1)^2 + (\mathbf{n}\cdot\mathbf{b}_2)^2 = \lVert\mathbf{n}\rVert^2 = 1
+$$
+
+$\mathbf{n}$ は法線（長さ 1）、$\mathbf{b}_i$ は 3 本の基底ベクトルです。直交する 3 本の基底で、$\mathbf{n}$ を分解したときの各成分の 2 乗の和は、元の長さの 2 乗に等しい、という関係です。3 つの内積がすべて正のときは重み $w_i = (\mathbf{n}\cdot\mathbf{b}_i)^2$ の和がちょうど 1 で、正規化は要りません。数値で追います。法線が $\mathbf{b}_0$ と同じなら重みは $(1, 0, 0)$、法線が $z$ 軸（$\mathbf{n}=(0,0,1)$）なら、どの内積も $1/\sqrt{3}\approx 0.577$ で、重みは $(1/3,\ 1/3,\ 1/3)$ です。
 
 <svg class="fig flow" viewBox="0 0 700 300" role="img" aria-label="基底の重み"><defs><marker id="f3" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker></defs><text x="14" y="22" class="fig-title">法線の向きと基底の重み</text><line x1="70" y1="250" x2="570" y2="250" stroke="currentColor" stroke-width="1.5"/><line x1="70" y1="250" x2="70" y2="60" stroke="currentColor" stroke-width="1.5"/><polyline fill="none" stroke="#e5484d" stroke-width="2.5" points="70.0,243.9 76.9,240.8 83.9,236.9 90.8,232.2 97.8,226.6 104.7,220.1 111.7,212.8 118.6,204.7 125.6,195.9 132.5,186.5 139.4,176.5 146.4,166.2 153.3,155.6 160.3,145.0 167.2,134.5 174.2,124.3 181.1,114.6 188.1,105.5 195.0,97.2 201.9,89.9 208.9,83.7 215.8,78.8 222.8,75.2 229.7,73.0 236.7,72.3 243.6,73.0 250.6,75.2 257.5,78.8 264.4,83.7 271.4,89.9 278.3,97.2 285.3,105.5 292.2,114.6 299.2,124.3 306.1,134.5 313.1,145.0 320.0,155.6 326.9,166.2 333.9,176.5 340.8,186.5 347.8,195.9 354.7,204.7 361.7,212.8 368.6,220.1 375.6,226.6 382.5,232.2 389.4,236.9 396.4,240.8 403.3,243.9 410.3,246.2 417.2,247.9 424.2,249.0 431.1,249.7 438.1,250.0 445.0,250.0 451.9,250.0 458.9,250.0 465.8,250.0 472.8,250.0 479.7,250.0 486.7,250.0 493.6,250.0 500.6,250.0 507.5,250.0 514.4,250.0 521.4,250.0 528.3,250.0 535.3,250.0 542.2,249.7 549.2,249.0 556.1,247.9 563.1,246.2 570.0,243.9"/><text x="576" y="225.5" text-anchor="start" style="font-size:11px;font-weight:700">基底 0</text><polyline fill="none" stroke="#4c8bf5" stroke-width="2.5" points="70.0,243.9 76.9,246.2 83.9,247.9 90.8,249.0 97.8,249.7 104.7,250.0 111.7,250.0 118.6,250.0 125.6,250.0 132.5,250.0 139.4,250.0 146.4,250.0 153.3,250.0 160.3,250.0 167.2,250.0 174.2,250.0 181.1,250.0 188.1,250.0 195.0,250.0 201.9,250.0 208.9,249.7 215.8,249.0 222.8,247.9 229.7,246.2 236.7,243.9 243.6,240.8 250.6,236.9 257.5,232.2 264.4,226.6 271.4,220.1 278.3,212.8 285.3,204.7 292.2,195.9 299.2,186.5 306.1,176.5 313.1,166.2 320.0,155.6 326.9,145.0 333.9,134.5 340.8,124.3 347.8,114.6 354.7,105.5 361.7,97.2 368.6,89.9 375.6,83.7 382.5,78.8 389.4,75.2 396.4,73.0 403.3,72.3 410.3,73.0 417.2,75.2 424.2,78.8 431.1,83.7 438.1,89.9 445.0,97.2 451.9,105.5 458.9,114.6 465.8,124.3 472.8,134.5 479.7,145.0 486.7,155.6 493.6,166.2 500.6,176.5 507.5,186.5 514.4,195.9 521.4,204.7 528.3,212.8 535.3,220.1 542.2,226.6 549.2,232.2 556.1,236.9 563.1,240.8 570.0,243.9"/><text x="576" y="197.0" text-anchor="start" style="font-size:11px;font-weight:700">基底 1</text><polyline fill="none" stroke="#2e9e5b" stroke-width="2.5" points="70.0,72.3 76.9,73.0 83.9,75.2 90.8,78.8 97.8,83.7 104.7,89.9 111.7,97.2 118.6,105.5 125.6,114.6 132.5,124.3 139.4,134.5 146.4,145.0 153.3,155.6 160.3,166.2 167.2,176.5 174.2,186.5 181.1,195.9 188.1,204.7 195.0,212.8 201.9,220.1 208.9,226.6 215.8,232.2 222.8,236.9 229.7,240.8 236.7,243.9 243.6,246.2 250.6,247.9 257.5,249.0 264.4,249.7 271.4,250.0 278.3,250.0 285.3,250.0 292.2,250.0 299.2,250.0 306.1,250.0 313.1,250.0 320.0,250.0 326.9,250.0 333.9,250.0 340.8,250.0 347.8,250.0 354.7,250.0 361.7,250.0 368.6,250.0 375.6,249.7 382.5,249.0 389.4,247.9 396.4,246.2 403.3,243.9 410.3,240.8 417.2,236.9 424.2,232.2 431.1,226.6 438.1,220.1 445.0,212.8 451.9,204.7 458.9,195.9 465.8,186.5 472.8,176.5 479.7,166.2 486.7,155.6 493.6,145.0 500.6,134.5 507.5,124.3 514.4,114.6 521.4,105.5 528.3,97.2 535.3,89.9 542.2,83.7 549.2,78.8 556.1,75.2 563.1,73.0 570.0,72.3"/><text x="576" y="168.5" text-anchor="start" style="font-size:11px;font-weight:700">基底 2</text><text x="70.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">0°</text><text x="195.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">90°</text><text x="320.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">180°</text><text x="445.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">270°</text><text x="570.0" y="268" text-anchor="middle" style="font-size:11px;font-weight:400">360°</text><text x="62" y="254" text-anchor="end" style="font-size:11px;font-weight:400">0.0</text><text x="62" y="159.0" text-anchor="end" style="font-size:11px;font-weight:400">0.5</text><text x="62" y="64.0" text-anchor="end" style="font-size:11px;font-weight:400">1.0</text><text x="320.0" y="288" text-anchor="middle" style="font-size:12px;font-weight:400">法線の向き(傾き 40° のまま、方位角を回す)</text><text x="74" y="52" text-anchor="start" style="font-size:12px;font-weight:400">各基底の重み w = saturate(n·b)²</text></svg>
 
@@ -288,7 +312,7 @@ int main() {
 
 ### 継ぎ目の黒い線と余白 {#padding}
 
-UV2 のチャート（面のまとまり）の間に余白が足りないと双線形補間で隣のチャートの色が混ざり、遠くから見たときに黒い線が出ます。ミップ k では 1 テクセルが元の `2^k` テクセルに相当します。補間の範囲は 1 テクセルなので、ミップ k で色が漏れないためには元の解像度で `2^k` テクセル以上の余白が必要です。
+UV2 のチャート（面のまとまり）の間に余白が足りないと双線形補間で隣のチャートの色が混ざり、遠くから見たときに黒い線が出ます。ミップ $k$ では 1 テクセルが元の $2^k$ テクセルに相当します。補間の範囲は 1 テクセルなので、ミップ $k$ で色が漏れないためには元の解像度で $2^k$ テクセル以上の余白が必要です。たとえばミップ 3 なら $2^3 = 8$ テクセルです。
 
 - ミップ 0: 1 テクセル
 - ミップ 1: 2

@@ -11,7 +11,7 @@ SSR は画面に写っている物だけを映せて、反射プローブは画�
 数字は C++（`g++ -std=c++23 -Wall -Wextra`）で数えました。HLSL は `fxc`（`ps_5_0`）に通しましたが、描画した結果は確かめていません。旧ページは同じ節が 2 回重なっていたので 1 つにまとめ「カメラに向かう反射」の係数の符号が逆に読める式を、`R・V` の式に直しました。下の参考資料は**今回は読んでいません**。信頼度の各係数の値（0.75、0.6 など）は自分で決めた一例で、資料の値ではありません。
 
 !!! tip "ポイント"
-    - 合成は `結果 = SSR × a + プローブ × (1 − a) × w + 空 × (1 − a) × (1 − w)` です。a は SSR の信頼度、w はローカル プローブの有効な割合です。3 つの重みの合計は a と w のどの組み合わせでも 1 です（確かめた最大の誤差は 2.2e-16）。
+    - 合成は $\text{結果} = \text{SSR}\, a + \text{プローブ}\,(1-a)\,w + \text{空}\,(1-a)(1-w)$ です。a は SSR の信頼度、w はローカル プローブの有効な割合です。3 つの重みの合計は a と w のどの組み合わせでも 1 です（確かめた最大の誤差は 2.2e-16）。
     - 信頼度は 4 つの要因の積です。画面の端、レイの長さカメラへ戻る向き粗さのどれかが 0 ならその画素はプローブに任せます。
     - 端のフェードは中心から 0.75 より外側で効きます。1920 画素の横幅なら左右それぞれ 240 画素（全体の 25%）がフェードの帯になります。
     - 色の差が 20% あるときフェードの幅が 1 画素だと 1 画素で 20% 変わり、240 画素だと 1 画素あたり 0.083% です。継ぎ目を目立たなくするには幅を広げます。
@@ -29,13 +29,30 @@ SSR は今のフレームの画面から色を拾うので、動く物も映り�
 
 ## 3 段階のフォールバック {#three-tier}
 
+最終的な反射は、3 つの色を次の式で混ぜたものです。
+
+$$
+\text{結果} = \text{SSR}\times a + \text{プローブ}\times(1-a)\,w + \text{空}\times(1-a)(1-w)
+$$
+
+記号は次のとおりです。
+
+- $a$: SSR の信頼度です。0〜1 で、1 なら SSR を完全に信じます（0 なら使いません）。
+- $w$: ローカル プローブが有効な割合です。0〜1 で、プローブの範囲の外なら 0、範囲の中心なら 1 です。
+- $\text{SSR}$、$\text{プローブ}$、$\text{空}$: 3 つの方法で求めた、反射の色（RGB）です。
+- $(1-a)$: SSR で埋まらなかった、残りの割合です。
+- $(1-a)w$: 残りのうち、プローブに任せる分です。
+- $(1-a)(1-w)$: 残りのうち、プローブも効かず、空に任せる分です。
+
+読み方は、「SSR で足りない分をプローブで埋め、それでも足りない分を空で埋める」です。数値で追います。$a = 0.5$、$w = 0.6$ なら、重みは SSR が $0.5$、プローブが $0.5\times 0.6 = 0.3$、空が $0.5\times 0.4 = 0.2$ で、合計は 1 です。
+
 重みは 3 段階です。
 
 1. SSR: 信頼度 a。画面内で近距離の最も正確な反射です。
-2. ローカル プローブ: 残りの `(1 − a)` のうちプローブが有効な割合 w。
-3. 空: 残りの `(1 − a)(1 − w)`。プローブの範囲外では空のキューブ マップを使います。
+2. ローカル プローブ: 残りの $(1 - a)$ のうちプローブが有効な割合 $w$。
+3. 空: 残りの $(1 - a)(1 - w)$。プローブの範囲外では空のキューブ マップを使います。
 
-重みの合計は `a + (1 − a)w + (1 − a)(1 − w) = a + (1 − a) = 1` でどの組み合わせでも 1 です。a と w を 0.1 刻みで全部試した最大の誤差は、2.2e-16 でした。
+重みの合計は $a + (1 - a)w + (1 - a)(1 - w) = a + (1 - a) = 1$ でどの組み合わせでも 1 です。a と w を 0.1 刻みで全部試した最大の誤差は、2.2e-16 でした。
 
 <svg class="fig flow" viewBox="0 0 700 300" role="img" aria-label="3 段階の重み"><defs><marker id="f1" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker></defs><text x="14" y="22" class="fig-title">フォールバックの重み</text><line x1="70" y1="250" x2="590" y2="250" stroke="currentColor" stroke-width="1.5"/><line x1="70" y1="250" x2="70" y2="60" stroke="currentColor" stroke-width="1.5"/><rect x="100" y="60.0" width="60" height="190.0" fill="rgba(76,139,245,0.55)" stroke="currentColor"/><text x="130" y="159.0" text-anchor="middle" style="font-size:11px;font-weight:700">1.00</text><text x="130" y="266" text-anchor="middle" style="font-size:11px;font-weight:400">a=1</text><text x="130" y="280" text-anchor="middle" style="font-size:11px;font-weight:400">w=1</text><rect x="198" y="155.0" width="60" height="95.0" fill="rgba(76,139,245,0.55)" stroke="currentColor"/><text x="228" y="206.5" text-anchor="middle" style="font-size:11px;font-weight:700">0.50</text><rect x="198" y="60.0" width="60" height="95.0" fill="rgba(229,170,40,0.60)" stroke="currentColor"/><text x="228" y="111.5" text-anchor="middle" style="font-size:11px;font-weight:700">0.50</text><text x="228" y="266" text-anchor="middle" style="font-size:11px;font-weight:400">a=0.5</text><text x="228" y="280" text-anchor="middle" style="font-size:11px;font-weight:400">w=1</text><rect x="296" y="155.0" width="60" height="95.0" fill="rgba(76,139,245,0.55)" stroke="currentColor"/><text x="326" y="206.5" text-anchor="middle" style="font-size:11px;font-weight:700">0.50</text><rect x="296" y="60.0" width="60" height="95.0" fill="rgba(46,158,91,0.55)" stroke="currentColor"/><text x="326" y="111.5" text-anchor="middle" style="font-size:11px;font-weight:700">0.50</text><text x="326" y="266" text-anchor="middle" style="font-size:11px;font-weight:400">a=0.5</text><text x="326" y="280" text-anchor="middle" style="font-size:11px;font-weight:400">w=0</text><rect x="394" y="60.0" width="60" height="190.0" fill="rgba(229,170,40,0.60)" stroke="currentColor"/><text x="424" y="159.0" text-anchor="middle" style="font-size:11px;font-weight:700">1.00</text><text x="424" y="266" text-anchor="middle" style="font-size:11px;font-weight:400">a=0</text><text x="424" y="280" text-anchor="middle" style="font-size:11px;font-weight:400">w=1</text><rect x="492" y="60.0" width="60" height="190.0" fill="rgba(46,158,91,0.55)" stroke="currentColor"/><text x="522" y="159.0" text-anchor="middle" style="font-size:11px;font-weight:700">1.00</text><text x="522" y="266" text-anchor="middle" style="font-size:11px;font-weight:400">a=0</text><text x="522" y="280" text-anchor="middle" style="font-size:11px;font-weight:400">w=0</text><text x="586" y="66" text-anchor="end" style="font-size:12px;font-weight:700">青: SSR  黄: プローブ  緑: 空</text><text x="62" y="254" text-anchor="end" style="font-size:11px;font-weight:400">0</text><text x="62" y="159.0" text-anchor="end" style="font-size:11px;font-weight:400">0.5</text><text x="62" y="64" text-anchor="end" style="font-size:11px;font-weight:400">1</text><text x="74" y="52" text-anchor="start" style="font-size:12px;font-weight:400">重みの合計は常に 1</text></svg>
 
@@ -53,7 +70,13 @@ SSR は今のフレームの画面から色を拾うので、動く物も映り�
 
 ### 画面の端 {#edge}
 
-レイが当たった点が画面の端に近いとそのすぐ外側の情報が欠けています。当たった点の uv の中心からの距離（0〜1）を `d` として、`1 − saturate((d − 0.75) / 0.25)` で下げます。
+レイが当たった点が画面の端に近いとそのすぐ外側の情報が欠けています。当たった点の uv の中心からの距離（0〜1）を $d$ として、次の式で下げます。
+
+$$
+\mathrm{edge} = 1 - \mathrm{saturate}\!\left(\frac{d - 0.75}{0.25}\right)
+$$
+
+$d$ は $2\times\lvert uv - 0.5\rvert$（縦横の大きい方）で、中心で 0、端で 1 です。$d \le 0.75$ では 1 のままで、0.75 から 1.0 の間で、直線的に 0 へ下がります。
 
 - uv.x = 0.875 まで: 係数 1.000
 - 0.900: 0.800
@@ -65,7 +88,7 @@ SSR は今のフレームの画面から色を拾うので、動く物も映り�
 
 ### レイの長さ {#distance}
 
-レイが長いほど画面の遠くを拾うことになり精度も落ちます。`1 − saturate(長さ / 最大距離)` で下げます。最大距離 50 m なら 5 m で 0.90、25 m で 0.50、45 m で 0.10 です。
+レイが長いほど画面の遠くを拾うことになり精度も落ちます。$1 - \mathrm{saturate}(\text{長さ}/\text{最大距離})$ で下げます。最大距離 50 m なら 5 m で 0.90、25 m で 0.50、45 m で 0.10 です。
 
 ### カメラへ戻る向き {#facing}
 

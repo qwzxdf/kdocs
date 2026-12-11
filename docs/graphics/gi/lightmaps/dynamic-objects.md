@@ -42,7 +42,13 @@ Valve はキャラクターを世界になじませるために方向のある�
 
 <svg class="fig flow" viewBox="0 0 720 232" role="img" aria-label="Ambient Cube の評価"><defs><marker id="do-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/></marker></defs><text x="10" y="18" text-anchor="start" font-size="12" fill="currentColor">Ambient Cube: 6 面の色を、法線の二乗で重み付けして足す</text><rect x="130" y="70" width="140" height="140" fill="rgba(148,163,184,0.18)" stroke="#94a3b8"/><circle cx="270" cy="140" r="8" fill="#e5aa28"/><text x="284" y="144" text-anchor="start" font-size="11" fill="currentColor">+x</text><circle cx="130" cy="140" r="8" fill="#4c8bf5"/><text x="116" y="144" text-anchor="end" font-size="11" fill="currentColor">-x</text><circle cx="200" cy="70" r="8" fill="#4caf7a"/><text x="200" y="56" text-anchor="middle" font-size="11" fill="currentColor">+y</text><circle cx="200" cy="210" r="8" fill="#e05a4f"/><text x="200" y="234" text-anchor="middle" font-size="11" fill="currentColor">-y</text><line x1="200" y1="140" x2="254.0" y2="68.0" stroke="currentColor" stroke-width="2" marker-end="url(#do-a)"/><text x="262.0" y="68.0" text-anchor="start" font-size="11" fill="currentColor">n = (0.6, 0.8)</text><text x="400" y="80" text-anchor="start" font-size="12" fill="currentColor">重み: nx² = 0.36(+x の色)</text><text x="400" y="102" text-anchor="start" font-size="12" fill="currentColor">      ny² = 0.64(+y の色)</text><text x="400" y="130" text-anchor="start" font-size="12" fill="currentColor">色 = 0.36 × (+x) + 0.64 × (+y)</text><text x="400" y="162" text-anchor="start" font-size="11" fill="currentColor">nx² + ny² + nz² = 1 なので、重みの合計は 1</text><text x="400" y="184" text-anchor="start" font-size="11" fill="currentColor">(3 次元では、z も同様に ± の 2 色から選ぶ)</text></svg>
 
-評価は法線の各成分の二乗で 6 色を重み付けして足すだけです。`nx² + ny² + nz² = 1` なので重みの合計は 1 になります。Valve のリストでは頂点シェーダーで 6 命令、画素シェーダーで 11 命令です。
+評価は法線の各成分の二乗で 6 色を重み付けして足すだけです。
+
+$$
+E(\mathbf{n}) = n_x^2\, C_x + n_y^2\, C_y + n_z^2\, C_z
+$$
+
+$\mathbf{n}=(n_x,n_y,n_z)$ は長さ 1 の法線、$C_x$ は $n_x$ の符号に応じて選んだ $+X$ か $-X$ の色（$C_y$、$C_z$ も同じ）です。$n_x^2 + n_y^2 + n_z^2 = 1$ なので重みの合計は 1 になり、6 色がすべて同じなら、どの向きでもその色になります。読み方は、「法線が向いている 3 面の色を、向きの強さ（2 乗）で混ぜる」です。たとえば $\mathbf{n} = (0.6,\ 0.8,\ 0)$ なら、重みは $0.36$（X の面）と $0.64$（Y の面）です。Valve のリストでは頂点シェーダーで 6 命令、画素シェーダーで 11 命令です。
 
 ```hlsl
 // 動く物体の間接光: Valve の Ambient Cube（Source Engine、Half-Life 2）を中心にした、完成形。
@@ -130,9 +136,9 @@ void SmoothCubesCS(uint3 id : SV_DispatchThreadID) {
 
 Ambient Cube は間接光だけです。局所のライトからの直接光は別に足します。Valve の対象ハードウェアでは画素シェーダー 2.0 で最大 2 つの局所ライトを、画素ごとか頂点ごとに計算します。重要な 2 つを超えるライトは非局所とみなし、Ambient Cube に混ぜます。より新しいハードウェアでは 2 つのライトに Phong の鏡面項（Fresnel 付き）も足します。
 
-局所ライトの拡散には Half Lambert を使います。`dot(n, l)` を 0.5 倍して 0.5 を足し、二乗します。-1〜1 の値が 0〜1 になりライトの裏側でも形が保たれます。物理的ではありませんが実装が簡単で、知覚の効果が大きいと書かれています。
+局所ライトの拡散には Half Lambert を使います。$\mathbf{n}\cdot\mathbf{l}$ を 0.5 倍して 0.5 を足し、二乗します（$\bigl(0.5\,(\mathbf{n}\cdot\mathbf{l}) + 0.5\bigr)^2$）。たとえば内積が $-1$（真裏）なら 0、0 なら 0.25、1 なら 1 です。-1〜1 の値が 0〜1 になりライトの裏側でも形が保たれます。物理的ではありませんが実装が簡単で、知覚の効果が大きいと書かれています。
 
-Ambient Cube に局所ライトを足す式は、資料にありません。上のコード（`AddLightToCube`）は 6 面に `色 × max(±軸・l, 0)` を足す私の近似です。軸の方向ではそのライトの正しいランバート値と一致し、軸の間では近似になります。
+Ambient Cube に局所ライトを足す式は、資料にありません。上のコード（`AddLightToCube`）は 6 面に $\text{色}\times\max(\pm\text{軸}\cdot\mathbf{l},\ 0)$ を足す私の近似です。軸の方向ではそのライトの正しいランバート値と一致し、軸の間では近似になります。
 
 ```hlsl
 // ================= ③ 局所ライト =================
