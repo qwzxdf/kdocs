@@ -88,7 +88,9 @@ PBR の式は鏡面と拡散の比率をフレネル `F` で決めます（`kS =
 
 ここまでを 1 つの式にまとめたものが、レンダリング方程式です。
 
-<div class="formula">Lo(p, ωo) ＝ Le(p, ωo) ＋ ∫ fr(p, ωi, ωo) · Li(p, ωi) · (N · ωi) dωi</div>
+$$
+L_o(p,\omega_o) = L_e(p,\omega_o) + \int_{\Omega} f_r(p,\omega_i,\omega_o)\, L_i(p,\omega_i)\, (\mathbf{N}\cdot\omega_i)\, d\omega_i
+$$
 
 - Lo(p, ωo): 点 p から、方向 ωo（カメラ）へ出る光＝ピクセルの色
 - Le: 物体自身が発する光（発光。エミッシブ）
@@ -142,7 +144,9 @@ PBR の式は鏡面と拡散の比率をフレネル `F` で決めます（`kS =
 
 PBR の標準の BRDF は**拡散**と鏡面の和です。
 
-<div class="formula">fr ＝ kD · (albedo / π) ＋ kS · ( D · G · F ) / ( 4 · (N·L) · (N·V) )</div>
+$$
+f_r = k_D \cdot \frac{\mathrm{albedo}}{\pi} + k_S \cdot \frac{D \cdot G \cdot F}{4\,(\mathbf{N}\cdot\mathbf{L})(\mathbf{N}\cdot\mathbf{V})}
+$$
 
 - kD · albedo / π: 拡散（ランバート）。`/π` は半球で積分したときエネルギーを超えないための係数
 - kS · D·G·F / (4 (N·L)(N·V)): 鏡面（Cook-Torrance）。分母の 4 (N·L)(N·V) は、微小面の向きから実際の光の経路に直す係数
@@ -153,7 +157,9 @@ PBR の標準の BRDF は**拡散**と鏡面の和です。
 
 GGX（Trowbridge-Reitz）は、現在の標準です。ハイライトのすそが長い（中心が鋭く、周りになだらかに広がる）のが実際の材質と合います。
 
-<div class="formula">D(h) ＝ α² / ( π · ( (N·H)² · (α² − 1) + 1 )² )　　　α ＝ roughness²</div>
+$$
+D(h) = \frac{\alpha^2}{\pi\left((\mathbf{N}\cdot\mathbf{H})^2(\alpha^2-1)+1\right)^2} \qquad \alpha = \mathrm{roughness}^2
+$$
 
 - `N·H`: 法線とハーフベクトルの一致の度合い（1 で一致）
 - `α = roughness²`: 粗さを二乗する（見た目の変化が均等になる。Disney の方式）
@@ -164,7 +170,9 @@ GGX（Trowbridge-Reitz）は、現在の標準です。ハイライトのすそ�
 
 微小な凸凹で入る光が隣の山に隠れ（シャドウイング）、出る光が隠れる（マスキング）ことを表します。入る側と出る側を別々に計算して、掛け合わせます（Smith）。
 
-<div class="formula">G ＝ G1(N·L) · G1(N·V)　　　G1(x) ＝ x / ( x · (1 − k) + k )　　　k ＝ (roughness + 1)² / 8（直接光）</div>
+$$
+G = G_1(\mathbf{N}\cdot\mathbf{L})\, G_1(\mathbf{N}\cdot\mathbf{V}) \qquad G_1(x) = \frac{x}{x(1-k)+k} \qquad k = \frac{(\mathrm{roughness}+1)^2}{8}\ \text{（直接光）}
+$$
 
 - `N·V` / `N·L` が小さい（浅い角度）: `G1` が小さくなる（光が遮られやすい）
 - roughness が大きい: 全体に遮られやすい
@@ -174,7 +182,9 @@ GGX（Trowbridge-Reitz）は、現在の標準です。ハイライトのすそ�
 
 フレネルは「浅い角度で見るほど反射が強くなる」現象です。水面を真上から見ると透けますが、遠くの水面は空を鏡のように映します。
 
-<div class="formula">F ＝ F0 ＋ ( 1 − F0 ) · ( 1 − (H·V) )⁵</div>
+$$
+F = F_0 + (1-F_0)\,\bigl(1-(\mathbf{H}\cdot\mathbf{V})\bigr)^5
+$$
 
 <svg class="fig" viewBox="0 0 679 250" role="img" aria-label="フレネル反射率の曲線">
 <defs><marker id="pc" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="currentColor"/></marker></defs>
@@ -379,7 +389,9 @@ float4 PSMain(VsOutput input) : SV_TARGET {
 
 鏡面は積分が視線に依存するのでさらに2 つに分けて、事前計算します（split-sum 近似、Epic Games）。
 
-<div class="formula">鏡面の間接光 ≈ prefiltered(R, roughness) × ( F0 · A + B )</div>
+$$
+\text{鏡面の間接光} \approx \mathrm{prefiltered}(R,\mathrm{roughness}) \times (F_0 A + B)
+$$
 
 | 部分 | 事前計算 | 引き方 |
 | --- | --- | --- |

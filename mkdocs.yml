@@ -68,6 +68,9 @@ plugins:
   - tags
 
 extra_javascript:
+  - https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js
+  - https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js
+  - javascripts/katex-init.js
   - javascripts/godbolt.js
   - javascripts/spoiler.js
   - javascripts/home.js
@@ -85,6 +88,7 @@ extra_css:
   - stylesheets/extra.css
   - stylesheets/anim.css
   - stylesheets/code.css
+  - https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css
 
 markdown_extensions:
   - abbr
@@ -100,6 +104,8 @@ markdown_extensions:
       slugify: !!python/object/apply:pymdownx.slugs.slugify
         kwds:
           case: lower
+  - pymdownx.arithmatex:
+      generic: true
   - pymdownx.details
   - pymdownx.highlight:
       anchor_linenums: true
