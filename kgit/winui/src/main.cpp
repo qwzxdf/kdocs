@@ -502,6 +502,9 @@ struct VList {
       if (!suppress && i >= 0 && onSelect) onSelect(i);
     });
     if (itemStyle) lv.ItemContainerStyle(itemStyle);
+    // 行の出入りで ふわっと出る遷移（Entrance・AddDelete・Reposition）を 使わない
+    if (auto t = lv.ItemContainerTransitions()) t.Clear();
+    lv.Transitions(nullptr);
     // 行の入れ物（ContentControl）だけを XAML で作り、中身は見えるときにコードで作る
     lv.ItemTemplate(Markup::XamlReader::Load(
         L"<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>"
@@ -6099,6 +6102,8 @@ static Ctl::Grid BuildUi() {
     G.cfilesPane.Width(280);
     G.cfilesPane.HorizontalAlignment(HorizontalAlignment::Left);
     G.cfilesPane.Visibility(Visibility::Collapsed);
+    G.cfilesPane.Transitions(nullptr);
+    if (auto t = G.cfilesPane.ChildrenTransitions()) t.Clear();
     AddRow(G.cfilesPane, true);
     AddRow(G.cfilesPane, true);
     AddRow(G.cfilesPane, false);
