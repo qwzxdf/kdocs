@@ -628,8 +628,7 @@ static void ApplyData(const std::shared_ptr<RepoData>& d, bool full, int seq) {
       it = there ? std::next(it) : seen.erase(it);
     }
     if (!conflict && !fresh.empty() && g_suppressAutoStage) {
-      g_lastFresh = fresh;
-      for (const auto& p : fresh) seen.insert(p);
+      g_lastFresh = fresh;  // 見た印は付けない（警告で止まったり 失敗したりしても 次の更新で チェックが入る）
     } else if (!conflict && !fresh.empty() && !G.busy) {
       for (const auto& p : fresh) seen.insert(p);
       Cmd c = {"add", "--"};
