@@ -12,10 +12,10 @@ K-ChildAttach は、この手作業をなくす Visual Studio 用の拡張です
 
 ## ダウンロード
 
-!!! warning "初版（0.1.0）です"
-    ビルドが通ることまでは確かめましたが、実際のソリューションでの動作確認は、まだ十分ではありません。うまく付かないときは、出力ウィンドウの「K-ChildAttach」のログを見てください。
+!!! warning "まだ動作確認が十分ではありません（0.1.1）"
+    日本語版の Visual Studio 2026 で、C# の Editor から起動した C++ の子プロセスにアタッチできることは確かめました。ほかの構成での確認は、まだ十分ではありません。うまく付かないときは、出力ウィンドウの「K-ChildAttach」のログを見てください。
 
-<p><a class="md-button md-button--primary" href="K-ChildAttach-0.1.0.vsix" download>K-ChildAttach 0.1.0 をダウンロード（.vsix、約 18 KB）</a></p>
+<p><a class="md-button md-button--primary" href="K-ChildAttach-0.1.1.vsix" download>K-ChildAttach 0.1.1 をダウンロード（.vsix、約 19 KB）</a></p>
 
 Visual Studio 2022 と 2026 で動きます（Windows の x64）。ダウンロードした `.vsix` をダブルクリックして、画面の指示に従ってインストールし、Visual Studio を再起動します。アンインストールは、拡張機能の管理から行います。
 
@@ -68,3 +68,10 @@ Visual Studio には、子プロセスの作成を知らせるイベントがあ
 
 - [C# 連携](../csharp/index.md)
 - [K-CppUltimateAssist](../kcppassist/index.md)
+
+## 変更履歴
+
+| 版 | 内容 |
+|---|---|
+| 0.1.1 | ネイティブのエンジン名を指定したアタッチが「値が有効な範囲にありません」で失敗することがあったため、失敗したときは Visual Studio の自動選択にする。成功した方法を、出力ウィンドウに書く |
+| 0.1.0 | 初版 |

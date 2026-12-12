@@ -17,7 +17,7 @@ namespace KChildAttach
     /// デバッグの開始・終了は IVsDebuggerEvents で知り、子プロセスの検出は ChildWatcher が行う。
     /// </summary>
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
-    [InstalledProductRegistration("K-ChildAttach", "デバッグ中のプロセスが起動した子プロセスに、自動でアタッチする", "0.1.0")]
+    [InstalledProductRegistration("K-ChildAttach", "デバッグ中のプロセスが起動した子プロセスに、自動でアタッチする", "0.1.1")]
     [ProvideMenuResource("Menus.ctmenu", 1)]
     [ProvideOptionPage(typeof(OptionsPage), "K-ChildAttach", "全般", 0, 0, true)]
     [ProvideAutoLoad(VSConstants.UICONTEXT.SolutionExists_string, PackageAutoLoadFlags.BackgroundLoad)]
@@ -140,9 +140,19 @@ namespace KChildAttach
                     if (p.ProcessID != pid) continue;
                     // ネイティブは「Native」だけを指定する(自動選択だと、親と同じ .NET のデバッガーを選ぶことがある)。
                     // .NET のプロセスは、VS に自動で選ばせる
-                    if (managed) p.Attach();
-                    else ((EnvDTE80.Process2)p).Attach2(new object[] { "Native" });
-                    return null;
+                    if (managed) { p.Attach(); return null; }
+
+                    // エンジン名は VS の表示言語で変わることがある(日本語版は「ネイティブ」)。
+                    // "Native" が「値が有効な範囲にありません」で失敗したので、名前を順に試し、最後は VS の自動選択にする
+                    var errors = new List<string>();
+                    foreach (string engine in new[] { "Native", "ネイティブ", "Native Code" })
+                    {
+                        try { ((EnvDTE80.Process2)p).Attach2(new object[] { engine }); Log("エンジン「" + engine + "」でアタッチしました。"); return null; }
+                        catch (Exception ex) { errors.Add(engine + ": " + ex.Message); }
+                    }
+                    try { p.Attach(); Log("エンジンを自動選択してアタッチしました。(" + string.Join(" / ", errors) + ")"); return null; }
+                    catch (Exception ex) { errors.Add("自動選択: " + ex.Message); }
+                    return string.Join(" / ", errors);
                 }
                 return "プロセスの一覧に見つかりません(すでに終了した可能性)";
             }

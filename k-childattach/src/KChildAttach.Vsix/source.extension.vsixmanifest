@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Id="KChildAttach.79b96a93-eebf-47e4-a188-4a661bf4b47c" Version="0.1.0" Language="en-US" Publisher="qwzxdf" />
+    <Identity Id="KChildAttach.79b96a93-eebf-47e4-a188-4a661bf4b47c" Version="0.1.1" Language="en-US" Publisher="qwzxdf" />
     <DisplayName>K-ChildAttach</DisplayName>
     <Description xml:space="preserve">Automatically attaches the Visual Studio debugger to child processes of the debuggee (for example a native C++ exe started from a C# app).</Description>
     <License>LICENSE.txt</License>
