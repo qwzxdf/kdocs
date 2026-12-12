@@ -2402,9 +2402,10 @@ static void FillChangeMenu(Ctl::MenuFlyout m, const FileChange& f, int row = -1)
   }, L""));
 }
 
+static bool fs_conflicted(int idx) { return G.data.status.files[(size_t)idx].conflicted; }
 static UIElement ChangeRow(int i) {
   int code = G.cIdx[(size_t)i];
-  if (code < 0) {  // グループの見出し（競合・ステージ済み・変更）
+  if (code < 0) {  // グループの見出し（競合だけ）
     int n = 0;
     for (size_t k = (size_t)i + 1; k < G.cIdx.size() && G.cIdx[k] >= 0; ++k) ++n;
     static const wchar_t* names[3] = {L"競合を解決する", L"ステージ済み（コミットされる）", L"変更（まだコミットされない）"};
@@ -2802,18 +2803,19 @@ static void RebuildChanges() {
     last = h; has = true;
   }
   G.cIdx.clear();
-  // 競合 → ステージ済み → 変更 の順に、見出しを付けて並べる（見出しは負の値）
-  for (int grp = 0; grp < 3; ++grp) {
+  // 競合だけ 見出しを付けて先頭に置く（見出しは負の値）。ほかは 1 つの一覧にして ファイル名の順に並べる
+  // （チェックの有無で 並べ替えない。チェックが入っているものが コミットされる）
+  for (int grp = 0; grp < 2; ++grp) {
     std::vector<int> part;
     for (int i = 0; i < (int)fs.size(); ++i) {
       const auto& f = fs[(size_t)i];
-      int g = f.conflicted ? 0 : f.staged() ? 1 : 2;
+      int g = f.conflicted ? 0 : 1;
       if (g != grp) continue;
       if (G.cFilter.empty() || Lower(f.path).find(G.cFilter) != std::string::npos) part.push_back(i);
     }
     if (part.empty()) continue;
     std::stable_sort(part.begin(), part.end(), [&](int a, int b) { return fs[(size_t)a].path < fs[(size_t)b].path; });
-    G.cIdx.push_back(-(grp + 1));
+    if (grp == 0) G.cIdx.push_back(-1);
     G.cIdx.insert(G.cIdx.end(), part.begin(), part.end());
   }
   int sel = -1;
@@ -3638,13 +3640,6 @@ static void UpdateToolbar() {
     else { big = "フェッチ " + remote; sub = G.lastFetch ? "最終 フェッチ：" + kgit::FormatRelTime(G.lastFetch) : std::string("まだ フェッチ していません"); }
   }
   G.syncMode = mode;
-  {  // 押す必要があるとき（プル・プッシュ）だけ 色を塗る。フェッチは ふつうのボタン
-    static int lastStyleMode = -1;
-    if (lastStyleMode != (mode == 0 ? 0 : 1)) {
-      lastStyleMode = mode == 0 ? 0 : 1;
-      if (auto sty = ResStyle(mode == 0 ? L"DefaultButtonStyle" : L"AccentButtonStyle")) G.syncBtn.Style(sty);
-    }
-  }
   G.syncIcon.Glyph(glyph);
   G.syncMain.Text(H(big));
   G.syncSub.Text(H(sub));
