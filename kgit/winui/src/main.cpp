@@ -617,7 +617,9 @@ static void ApplyData(const std::shared_ptr<RepoData>& d, bool full, int seq) {
     std::vector<std::string> fresh;
     for (const auto& f : G.data.status.files) {
       if (f.conflicted) conflict = true;
-      if (seen.insert(f.path).second && (f.unstaged() || f.untracked())) fresh.push_back(f.path);
+      // 見たことの印は、あとで付ける（処理中や競合中に付けると、チェックが入らないまま 二度と入れ直されない）
+      if (!seen.count(f.path) && (f.unstaged() || f.untracked())) fresh.push_back(f.path);
+      else if (!seen.count(f.path)) seen.insert(f.path);  // すでにステージ済みなど 入れる必要がないもの
     }
     // 一覧から消えた（コミットされた・戻した）ファイルは、忘れる。あとでまた変えたら、新しい変更として扱う
     for (auto it = seen.begin(); it != seen.end();) {
@@ -627,7 +629,9 @@ static void ApplyData(const std::shared_ptr<RepoData>& d, bool full, int seq) {
     }
     if (!conflict && !fresh.empty() && g_suppressAutoStage) {
       g_lastFresh = fresh;
-    } else if (!conflict && !fresh.empty()) {
+      for (const auto& p : fresh) seen.insert(p);
+    } else if (!conflict && !fresh.empty() && !G.busy) {
+      for (const auto& p : fresh) seen.insert(p);
       Cmd c = {"add", "--"};
       for (const auto& p : fresh) c.push_back(p);
       if (fresh.size() > 200) c = {"add", "-A"};
