@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
-ROOTS = [BASE / "src", BASE / "winui" / "src"]  # ImGui 版と WinUI 版の両方
+ROOTS = [BASE / "src", BASE / "winui" / "src"]  # 共有の git.cpp と WinUI 版
 COMMA = "、"
 
 

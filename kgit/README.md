@@ -1,6 +1,6 @@
 # KGit
 
-起動が速い、日本語の Git クライアント（C++23 / Dear ImGui / Direct3D 11）。kdocs には、まだ公開していない。
+起動が速い、日本語の Git クライアント（C++23 / WinUI 3）。kdocs には、まだ公開していない。
 
 - 各操作（Fetch・Pull・Push・ブランチ・マージ・リベース・スタッシュなど）の横の「？」で、自然な日本語の説明と、実際に実行される git コマンドが出る
 - コミットとプッシュを 1 ボタンで行える
@@ -13,10 +13,10 @@
 ## ビルド
 
 ```powershell
-.\build.ps1        # build/default/kgit.exe ができる
+.\winui\build.ps1   # winui/build/kgit_winui.exe ができる
 ```
 
-Visual Studio（C++）と、PATH 上の git が要る。ImGui（v1.93.0-docking）は `third_party/imgui` に入れてある。
+Visual Studio（C++）と、PATH 上の git が要る。初回は `winui/deps` の NuGet 復元が要る。共有の `src/git.cpp` を使う。
 
 ## 設定
 
@@ -32,7 +32,7 @@ Visual Studio（C++）と、PATH 上の git が要る。ImGui（v1.93.0-docking�
 
 - 変更・履歴（コミットグラフつき）・差分（空白を無視）・コミット（amend、コミットして Push）・ブランチ（作成・マージ・削除・タグ）・スタッシュ・競合の解決・クローン・ignore の管理・自動 Fetch / Pull・ドラッグ＆ドロップでの追加
 - ショートカット: Ctrl+Enter でコミット、F5 で読み直し、Ctrl+O でフォルダーを開く、Ctrl+F で絞り込み、Ctrl+, で設定
-- 起動は約 200ms（ImGui 版は約 37ms）。実行には Windows App Runtime 1.8 が必要です
+- 起動は約 200ms。実行には Windows App Runtime 1.8 が必要です
 - git・ファイルの読み書き・差分の解析は、すべてワーカー スレッドで行います
 
 ### 自動同期の通知と、文字コード・改行の変換（WinUI 3 版）
