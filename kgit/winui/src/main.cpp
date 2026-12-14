@@ -588,6 +588,8 @@ static int g_changeSel = -1, g_histSel = -1;  // 左の一覧で 選ばれてい
 static bool g_refreshPending = false, g_refreshFull = false;  // 処理中に 変更が来たら 終わったあとで 読み直す（取りこぼさない）
 static bool g_suppressAutoStage = false;                       // コミット前の確認では 新しいファイルを自動でステージせず g_lastFresh に控える
 static std::vector<std::string> g_lastFresh;
+static std::vector<std::string> g_forgetSeen;  // 次の RunOp が終わったとき 見た印を消すファイル（コミットに入れたもの）
+static bool g_forgetSeenAll = false;
 static void KickNumstat();
 static void KickHistStats();
 static void KickAvatars();
@@ -725,6 +727,13 @@ static void RunOp(const std::string& label, std::vector<Cmd> cmds, bool full, st
        if (G.log.size() > 300) G.log.erase(G.log.begin(), G.log.begin() + 100);
        if (gen != G.gen) return;
        if (*fetched) G.lastFetch = (long long)time(nullptr);
+       {  // コミットに入れたファイルは 見た印を忘れる（プッシュ中などに また変わっても「新しい変更」として チェックが入る）
+         auto& seen = G.seenPaths[CurPath()];
+         if (g_forgetSeenAll) seen.clear();
+         for (const auto& p : g_forgetSeen) seen.erase(p);
+         g_forgetSeen.clear();
+         g_forgetSeenAll = false;
+       }
        ApplyData(data, full, seq);
        if (g_refreshPending) { bool f = g_refreshFull; g_refreshPending = g_refreshFull = false; LoadCur(f); }
        auto hook = std::move(g_failHook);
@@ -880,6 +889,15 @@ static void DoCommit(bool andPush) {
   else { c.push_back("-m"); c.push_back(sum); }
   if (!sum.empty() && !body.empty()) { c.push_back("-m"); c.push_back(body); }
   if (anyChange || amend) cmds.push_back(c);  // 変更がないときは（マージだけのとき）コミットを作らない
+  g_forgetSeen.clear();
+  g_forgetSeenAll = false;
+  if (anyChange || amend) {  // このコミットに入るファイル（ステージ済み + 新しく見つけたもの。全部ステージするときは すべて）
+    if (!anyStaged) g_forgetSeenAll = true;
+    else {
+      for (const auto& f : G.data.status.files) if (f.staged()) g_forgetSeen.push_back(f.path);
+      for (const auto& f : freshFiles) g_forgetSeen.push_back(f);
+    }
+  }
   bool merge = g_mergeMode && andPush;
   g_mergeMode = false;
   if (andPush) {
