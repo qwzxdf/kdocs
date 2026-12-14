@@ -872,6 +872,11 @@ static void DoCommit(bool andPush) {
     if (handled) return;
   }
   std::vector<Cmd> cmds;
+  if (anyStaged) {  // ステージしたあとに また変わったファイル（MM）は 最新の内容で ステージし直す（しないと 古い内容だけが入り 新しい分が 変更として残る）
+    Cmd a = {"add", "--"};
+    for (const auto& f : G.data.status.files) if (f.staged() && f.unstaged()) a.push_back(f.path);
+    if (a.size() > 2) cmds.push_back(a);
+  }
   if (anyStaged && !freshFiles.empty()) {  // 新しく見つかったファイルも 同じコミットに入れる（新しい変更は 初めからチェック済みの扱い）
     Cmd a = {"add", "--"};
     for (const auto& f : freshFiles) a.push_back(f);
