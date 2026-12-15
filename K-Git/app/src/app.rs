@@ -49,6 +49,8 @@ pub enum MenuAct {
     FilterHistory,
     ToggleTheme,
     Help(&'static str),
+    /// ブランチ（リポジトリ）を公開する
+    Publish,
 }
 
 /// 実行する git の命令の並び（最初に失敗した所で止まる）。
@@ -73,6 +75,8 @@ pub enum PromptKind {
     Stash,
     BranchAt(String),
     TagAt(String),
+    /// リモートの URL を登録して、今のブランチを公開する
+    Publish,
 }
 
 pub enum Dialog {
@@ -688,9 +692,48 @@ impl KGit {
     pub fn push_cmd(&self) -> Vec<String> {
         match &self.data {
             // 追跡先がまだ無いブランチは、origin に作って追跡させる
-            Some(d) if d.status.upstream.is_empty() && !d.status.detached => g(&["push", "-u", "origin", &d.status.branch]),
+            Some(d) if (d.status.upstream.is_empty() || d.status.gone) && !d.status.detached => g(&["push", "-u", &self.remote_name(), &d.status.branch]),
             _ => g(&["push"]),
         }
+    }
+
+    /// 公開・取得に使うリモートの名前（origin があれば origin）。
+    pub fn remote_name(&self) -> String {
+        match &self.data {
+            Some(d) if d.remotes.iter().any(|r| r == "origin") => "origin".into(),
+            Some(d) if !d.remotes.is_empty() => d.remotes[0].clone(),
+            _ => "origin".into(),
+        }
+    }
+
+    /// 今のブランチが、まだリモートにないか（公開できる状態か）。
+    pub fn can_publish_branch(&self) -> bool {
+        self.data.as_ref().is_some_and(|d| {
+            let s = &d.status;
+            (s.upstream.is_empty() || s.gone) && !s.detached && !s.no_commits && !d.remotes.is_empty()
+        })
+    }
+
+    /// 公開する。リモートがなければ URL を聞いて登録し、あれば今のブランチを送る。
+    pub fn publish(&mut self, cx: &mut Context<Self>) {
+        let Some(d) = &self.data else { return };
+        if d.status.no_commits {
+            self.dialog = Some(Dialog::Info { title: "公開できません".into(), body: "まだコミットがありません。最初のコミットを作ってから公開してください。".into() });
+        } else if d.status.detached {
+            self.dialog = Some(Dialog::Info { title: "公開できません".into(), body: "ブランチの上にいません（HEAD が分離しています）。ブランチを作るか切り替えてから公開してください。".into() });
+        } else if d.remotes.is_empty() {
+            self.open_prompt(
+                "リポジトリを公開",
+                "リモートの URL（GitHub などで先に空のリポジトリを作り、その URL を貼ります。例: https://github.com/名前/リポジトリ.git）",
+                PromptKind::Publish,
+                "",
+                cx,
+            );
+        } else {
+            let c = self.push_cmd();
+            self.run_ops("ブランチを公開", vec![c], cx);
+        }
+        cx.notify();
     }
 
     pub fn pull_cmd(&self) -> Vec<String> {
@@ -712,7 +755,10 @@ impl KGit {
     /// ツールバーの主ボタン: 遅れていれば Pull、進んでいれば Push、そうでなければ Fetch。
     pub fn primary_sync(&mut self, cx: &mut Context<Self>) {
         let (ahead, behind, has_up) = self.data.as_ref().map(|d| (d.status.ahead, d.status.behind, !d.status.upstream.is_empty())).unwrap_or((0, 0, false));
-        if behind > 0 && has_up {
+        let no_remote = self.data.as_ref().is_some_and(|d| d.remotes.is_empty());
+        if no_remote || self.can_publish_branch() {
+            self.publish(cx)
+        } else if behind > 0 && has_up {
             self.pull(cx)
         } else if ahead > 0 || (!has_up && self.data.as_ref().is_some_and(|d| !d.status.no_commits && !d.remotes.is_empty())) {
             self.push(cx)
@@ -728,6 +774,7 @@ impl KGit {
             MenuAct::Clone => self.open_clone(cx),
             MenuAct::Settings => self.dialog = Some(Dialog::Settings),
             MenuAct::Quit => cx.quit(),
+            MenuAct::Publish => self.publish(cx),
             MenuAct::Fetch => self.fetch(cx),
             MenuAct::Pull => self.pull(cx),
             MenuAct::Push => self.push(cx),
@@ -831,6 +878,10 @@ impl KGit {
             PromptKind::BranchAt(h) => self.run_ops("ブランチを作成", vec![g(&["switch", "-c", &v, &h])], cx),
             PromptKind::NewTag => self.run_ops("タグを作成", vec![g(&["tag", &v])], cx),
             PromptKind::TagAt(h) => self.run_ops("タグを作成", vec![g(&["tag", &v, &h])], cx),
+            PromptKind::Publish => {
+                let branch = self.data.as_ref().map(|d| d.status.branch.clone()).unwrap_or_default();
+                self.run_ops("リポジトリを公開", vec![g(&["remote", "add", "origin", &v]), g(&["push", "-u", "origin", &branch])], cx)
+            }
             PromptKind::Stash => self.run_ops("スタッシュ", vec![g(&["stash", "push", "-u", "-m", &v])], cx),
         }
         cx.notify();

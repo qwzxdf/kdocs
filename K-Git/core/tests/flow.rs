@@ -206,3 +206,25 @@ fn push_rejected_then_rebase_integrates() {
     assert!(a.join("i.txt").exists());
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn publish_adds_remote_then_pushes_with_upstream() {
+    let d = init("publish");
+    std::fs::write(d.join("a.txt"), "x\n").unwrap();
+    ok(&d, &["add", "-A"]);
+    ok(&d, &["commit", "-m", "first"]);
+    let bare = tmp("publish-bare");
+    ok(&bare, &["init", "--bare", "-q"]);
+    let before = load_repo(&d, 10, true).unwrap();
+    assert!(before.remotes.is_empty());
+    ok(&d, &["remote", "add", "origin", bare.to_str().unwrap()]);
+    let branch = before.status.branch.clone();
+    ok(&d, &["push", "-u", "origin", &branch]);
+    let after = load_repo(&d, 10, true).unwrap();
+    assert_eq!(after.remotes, vec!["origin".to_string()]);
+    assert_eq!(after.status.upstream, format!("origin/{branch}"));
+    // 新しいブランチは、追跡先がないので「公開できる」状態
+    ok(&d, &["switch", "-c", "topic"]);
+    let t = load_repo(&d, 10, true).unwrap();
+    assert!(t.status.upstream.is_empty());
+}
