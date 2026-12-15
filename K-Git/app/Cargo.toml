@@ -1,0 +1,11 @@
+[package]
+name = "kgit"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+kgit-core = { path = "../core" }
+gpui = "=0.3.0"
+gpui_platform = "=0.3.0"
+unicode-segmentation = "1"
