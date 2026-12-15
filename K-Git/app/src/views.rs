@@ -300,14 +300,16 @@ impl KGit {
         let c = div()
             .id(id)
             .w(px(w))
-            .h(px(54.))
+            .h(px(48.))
             .flex_none()
             .flex()
             .items_center()
             .gap_3()
             .px_4()
             .rounded_lg()
-            .bg(panel())
+            .bg(if enabled { panel() } else { bg() })
+            .border_1()
+            .border_color(border())
             .child(div().w(px(22.)).text_size(px(18.)).text_color(if enabled { fg() } else { dim() }).child(icon.to_string()))
             .child(
                 div()
@@ -411,9 +413,29 @@ impl KGit {
             .child(div().flex_1())
             .child(
                 div()
+                    .id("t-bell")
+                    .w(px(40.))
+                    .h(px(36.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_lg()
+                    .bg(panel_hi())
+                    .cursor_pointer()
+                    .hover(|s| s.bg(hover()))
+                    .text_size(px(15.))
+                    .child("🔔")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let body = this.log.as_ref().map(|(_, t)| t.clone()).unwrap_or_else(|| "通知はありません".into());
+                        this.dialog = Some(Dialog::Info { title: "通知".into(), body });
+                        cx.notify();
+                    })),
+            )
+            .child(
+                div()
                     .id("t-gear")
-                    .w(px(44.))
-                    .h(px(40.))
+                    .w(px(40.))
+                    .h(px(36.))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -450,13 +472,11 @@ impl KGit {
         let idle = self.busy.is_none();
         Some(
             div()
-                .mx_3()
                 .flex_none()
                 .flex()
                 .flex_col()
                 .gap_2()
                 .p_4()
-                .rounded_md()
                 .bg(warn_bg())
                 .child(
                     div()
