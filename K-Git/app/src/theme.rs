@@ -46,7 +46,7 @@ macro_rules! color {
 color!(bg, 0x161616, 0xf3f3f3);
 color!(panel, 0x1e1e1e, 0xffffff);
 color!(panel_hi, 0x272727, 0xf6f6f6);
-color!(hover, 0x2d2d2d, 0xeaeaea);
+color!(hover, 0x3b3b3b, 0xe2e2e2);
 color!(select, 0x26393b, 0xd9eef0);
 color!(border, 0x2c2c2c, 0xe0e0e0);
 color!(input_bg, 0x272727, 0xfbfbfb);
