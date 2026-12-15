@@ -16,6 +16,7 @@ DefaultGroupName={#AppName}
 UninstallDisplayIcon={app}\{#UiExe}
 OutputDir=Output
 OutputBaseFilename=K-Study-Setup-{#AppVersion}
+SetupIconFile=..\assets\kstudy.ico
 Compression=lzma2/max
 SolidCompression=yes
 PrivilegesRequired=lowest

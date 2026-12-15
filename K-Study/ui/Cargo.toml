@@ -11,3 +11,6 @@ gpui_platform = "0.3.0"
 kstudy-store = { path = "../store" }
 kstudy-tracker = { path = "../tracker" }
 kstudy-sync = { path = "../sync" }
+
+[build-dependencies]
+winresource = "0.1"

@@ -15,15 +15,23 @@ fn main() {
     use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
     use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
-    /// 色つきの丸いアイコン（32×32）。画像ファイルを持たず、コードで描く。
+    /// 常駐のアイコン（32×32）: アプリのアイコンの右下に、状態の色の点を重ねる。
+    /// 土台は `assets/make_icon.py` が作る生の RGBA（32×32×4 バイト）。
     fn icon(rgb: (u8, u8, u8)) -> Icon {
+        const BASE: &[u8] = include_bytes!("../../../assets/tray32.rgba");
         let n = 32i32;
-        let mut px = Vec::with_capacity((n * n * 4) as usize);
+        let mut px = BASE.to_vec();
+        // 右下の点: 中心 (24, 24)、半径 7.5。白い縁を 1.5 だけつけて、青い背景でも見えるようにする
         for y in 0..n {
             for x in 0..n {
-                let (dx, dy) = (x * 2 - (n - 1), y * 2 - (n - 1));
-                let inside = dx * dx + dy * dy <= (n - 2) * (n - 2);
-                px.extend_from_slice(&[rgb.0, rgb.1, rgb.2, if inside { 255 } else { 0 }]);
+                let (dx, dy) = (x as f32 - 24.0, y as f32 - 24.0);
+                let d = (dx * dx + dy * dy).sqrt();
+                let i = ((y * n + x) * 4) as usize;
+                if d <= 6.0 {
+                    px[i..i + 4].copy_from_slice(&[rgb.0, rgb.1, rgb.2, 255]);
+                } else if d <= 7.5 {
+                    px[i..i + 4].copy_from_slice(&[255, 255, 255, 255]);
+                }
             }
         }
         Icon::from_rgba(px, n as u32, n as u32).expect("アイコン")
