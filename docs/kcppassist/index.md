@@ -866,7 +866,7 @@ vcpkg が見つからないと、窓に入れ方の案内が出ます。
 
 ## ソースコードと更新履歴
 
-ソースは [GitHub](https://github.com/qwzxdf/kdocs/tree/main/k-cppassist) にあります（MIT ライセンス）。
+ソースは [GitHub](https://github.com/qwzxdf/kdocs/tree/main/K-CppAssist) にあります（MIT ライセンス）。
 
 | バージョン | 内容 |
 | --- | --- |

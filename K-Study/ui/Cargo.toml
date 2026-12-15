@@ -1,0 +1,13 @@
+[package]
+name = "kstudy-ui"
+description = "K-Study: 画面（GPUI）。SQLite を読んで、時間・グラフ・目標・教材を表示する"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+gpui = "0.3.0"
+gpui_platform = "0.3.0"
+kstudy-store = { path = "../store" }
+kstudy-tracker = { path = "../tracker" }
+kstudy-sync = { path = "../sync" }

@@ -1,0 +1,23 @@
+[package]
+name = "kstudy-tracker"
+description = "K-Study: 前面のウィンドウとキー入力の時刻を監視して、勉強時間を数える常駐部分"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+kstudy-core = { path = "../core" }
+kstudy-store = { path = "../store" }
+kstudy-sync = { path = "../sync" }
+tray-icon = "0.28.0"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_System_StationsAndDesktops",
+    "Win32_Security",
+    "Win32_System_Threading",
+    "Win32_System_Time",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_WindowsAndMessaging",
+] }

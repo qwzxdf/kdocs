@@ -3,7 +3,7 @@
 
 使い方: python tools/make_cbuffer_fig.py
 出力: 2 枚の <svg> を標準出力に出す(md には、そのまま貼る)。
-座標は、DXC(-Od -Fc)の逆アセンブリで確かめた値(k-hlsl/tests/CBufferTest が突き合わせている)。
+座標は、DXC(-Od -Fc)の逆アセンブリで確かめた値(K-HLSL/tests/CBufferTest が突き合わせている)。
 """
 import sys
 from xml.sax.saxutils import escape

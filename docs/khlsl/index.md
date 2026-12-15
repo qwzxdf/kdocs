@@ -111,7 +111,7 @@ Visual Studio を起動した直後に自動で開かれるファイルは、切
 
 ## ソースコードと更新履歴
 
-ソースは [GitHub](https://github.com/qwzxdf/kdocs/tree/main/k-hlsl) にあります（MIT ライセンス）。色付けが Viasfora と VS の C++ に合っているかを確かめる比較テストも、同じ場所にあります。
+ソースは [GitHub](https://github.com/qwzxdf/kdocs/tree/main/K-HLSL) にあります（MIT ライセンス）。色付けが Viasfora と VS の C++ に合っているかを確かめる比較テストも、同じ場所にあります。
 
 | 版 | 内容 |
 | --- | --- |

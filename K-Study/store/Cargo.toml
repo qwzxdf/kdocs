@@ -1,0 +1,10 @@
+[package]
+name = "kstudy-store"
+description = "K-Study: 勉強セッションの保存（SQLite）と集計"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+rusqlite = { version = "0.44", features = ["bundled"] }
+uuid = { version = "1", features = ["v4"] }

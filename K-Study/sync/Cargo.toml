@@ -1,0 +1,16 @@
+[package]
+name = "kstudy-sync"
+description = "K-Study: サーバーとの同期・GitHub ログイン・フレンドのクライアント"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+kstudy-store = { path = "../store" }
+reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "json", "rustls"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+
+[dev-dependencies]
+kstudy-server = { path = "../server" }
+tokio = { version = "1.54.2", features = ["full"] }

@@ -1,0 +1,8 @@
+[package]
+name = "kstudy-core"
+description = "K-Study: 勉強時間を数える状態機械（OS に依存しない純粋なロジック）"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]

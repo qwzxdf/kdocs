@@ -1,6 +1,6 @@
 ﻿# K-CppUltimateAssist release script: bump version in every place, test, build, publish to docs, commit, push, install.
 #
-#   powershell -File k-cppassist\tools\release.ps1 -Version 0.35.0 -NoteFile note.txt
+#   powershell -File K-CppAssist\tools\release.ps1 -Version 0.35.0 -NoteFile note.txt
 #
 # note.txt: UTF-8 text. The changelog row text (without the leading "| x.y.z |" and the trailing "|").
 # Options: -NoTest  -NoPush  -NoInstall  -NoCommit
@@ -12,7 +12,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
-$kroot = Split-Path -Parent $PSScriptRoot            # ...\k-cppassist
+$kroot = Split-Path -Parent $PSScriptRoot            # ...\K-CppAssist
 $repo = Split-Path -Parent $kroot                    # repository root
 $src = Join-Path $kroot 'src\KCppAssist.Vsix'
 $docsDir = Join-Path $repo 'docs\kcppassist'
@@ -86,12 +86,12 @@ if ($LASTEXITCODE -ne 0) { throw 'check_docs failed' }
 # 5. commit and push
 if (-not $NoCommit)
 {
-    & git -C $repo add -A 'docs/kcppassist' 'k-cppassist'
+    & git -C $repo add -A 'docs/kcppassist' 'K-CppAssist'
     $msg = "K-CppUltimateAssist ${Version}: " + $note.Substring(0, [math]::Min(60, $note.Length)) + "`n`nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
     $msgFile = Join-Path ([IO.Path]::GetTempPath()) 'kcppassist-release-msg.txt'
     Write-Text $msgFile $msg
     # commit only these paths (other files may already be staged for unrelated work)
-    & git -C $repo commit -q -F $msgFile -- 'docs/kcppassist' 'k-cppassist'
+    & git -C $repo commit -q -F $msgFile -- 'docs/kcppassist' 'K-CppAssist'
     if ($LASTEXITCODE -ne 0) { throw 'commit failed' }
     if (-not $NoPush) { & git -C $repo push -q origin main; if ($LASTEXITCODE -ne 0) { throw 'push failed' } }
 }

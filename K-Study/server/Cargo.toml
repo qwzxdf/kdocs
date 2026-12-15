@@ -1,0 +1,23 @@
+[package]
+name = "kstudy-server"
+description = "K-Study: 同期とフレンド機能のサーバー"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+async-stream = "0.3.6"
+axum = "0.8.9"
+futures-core = "0.3.34"
+hex = "0.4.3"
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+tokio = { version = "1.54.2", features = ["full"] }
+uuid = { version = "1.29.3", features = ["v4"] }
+
+[dev-dependencies]
+http-body-util = "0.1.5"
+tower = "0.5.3"

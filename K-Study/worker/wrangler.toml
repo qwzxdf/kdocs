@@ -1,0 +1,10 @@
+name = "kstudy"
+main = "src/index.ts"
+compatibility_date = "2026-06-01"
+
+# 作り方は README.md。`wrangler d1 create kstudy` が出す database_id を、下に貼る。
+[[d1_databases]]
+binding = "DB"
+database_name = "kstudy"
+database_id = "1a50b9bb-38ab-4469-9e07-04c39d606b09"
+migrations_dir = "migrations"
