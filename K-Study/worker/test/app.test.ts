@@ -23,7 +23,7 @@ function d1(sqlite: DatabaseSync): Db {
 
 function newEnv(): Env {
   const sqlite = new DatabaseSync(":memory:");
-  for (const f of ["0001_init.sql", "0002_keys.sql"]) sqlite.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), "utf8"));
+  for (const f of ["0001_init.sql", "0002_keys.sql", "0003_presence_live.sql"]) sqlite.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), "utf8"));
   return {
     DB: d1(sqlite),
     // トークンが "gh-<数字>" なら、その数字の GitHub ユーザーとして通す
@@ -147,6 +147,18 @@ test("フレンドには合計と状態だけが見える", async () => {
   // 生のセッションの情報（プロジェクト名など）は含まれない
   assert.equal(f[0].project, undefined);
   assert.equal(f[0].sessions, undefined);
+});
+
+test("友達の画面には、いま計測中の時間と打鍵数が足される", async () => {
+  const env = newEnv();
+  const { t1, t2 } = await makeFriends(env);
+  const now = Date.now();
+  await call(env, "PUT", "/sessions", t2, { sessions: [sess("a", now - 1000, 600_000, now, 400)] });
+  await call(env, "PUT", "/presence", t2, { state: "active", live_ms: 90_000, live_keys: 120 });
+  const { v: f } = await call(env, "GET", `/friends?today=${now - 3_600_000}&week=${now - 7 * 86_400_000}`, t1);
+  assert.equal(f[0].today_ms, 690_000); // 保存済み 10 分 + 計測中 1 分半
+  assert.equal(f[0].today_keys, 520); // 400 + 120
+  assert.equal(f[0].live_ms, undefined); // 内訳は見せない
 });
 
 test("状態を一度も送っていない友達はオフライン", async () => {

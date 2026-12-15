@@ -7,15 +7,27 @@ use std::time::{Duration, Instant};
 use kstudy_store::Store;
 use kstudy_sync::Client;
 
-/// 計測の状態と、その状態になった時刻。トレイ側が書いて、同期のスレッドが読む。
-pub type SharedState = Arc<Mutex<(String, i64)>>;
+/// 友達に見せる、いまの様子。トレイ側が書いて、同期のスレッドが読む。
+#[derive(Debug, Clone, Default)]
+pub struct Presence {
+    /// "active" / "thinking" / "idle"
+    pub state: String,
+    /// その状態になった時刻。
+    pub since: i64,
+    /// いま計測中のセッションの時間（ミリ秒）と打鍵数。まだ保存されていない分。
+    pub live_ms: i64,
+    pub live_keys: i64,
+}
+
+pub type SharedState = Arc<Mutex<Presence>>;
 
 pub fn new_shared() -> SharedState {
-    Arc::new(Mutex::new(("idle".to_string(), 0)))
+    Arc::new(Mutex::new(Presence { state: "idle".into(), ..Default::default() }))
 }
 
 /// 同期のスレッドを始める。
-/// - 状態が変わったら、すぐ送る。変わらなくても 45 秒おきに送る（生存確認。サーバーは 90 秒で離席扱いにする）。
+/// - 状態が変わったら、すぐ送る。計測中は 10 秒おき（友達の画面で、時間と打鍵数が増えていくため）、止まっているときは 45 秒おきに送る
+///   （生存確認。サーバーは 90 秒で離席扱いにする）。
 /// - セッションの同期は、60 秒おき。
 pub fn spawn(db_path: String, shared: SharedState) {
     std::thread::spawn(move || {
@@ -32,13 +44,14 @@ pub fn spawn(db_path: String, shared: SharedState) {
             };
             let client = Client::new(&url, &token);
 
-            let (state, since) = shared.lock().map(|g| g.clone()).unwrap_or_default();
+            let pr = shared.lock().map(|g| g.clone()).unwrap_or_default();
+            let every = if pr.state == "idle" { 45 } else { 10 };
             let due = match &last_sent {
-                Some((s, at)) => *s != state || at.elapsed() >= Duration::from_secs(45),
+                Some((s, at)) => *s != pr.state || at.elapsed() >= Duration::from_secs(every),
                 None => true,
             };
-            if due && client.put_presence(&state, since).is_ok() {
-                last_sent = Some((state, Instant::now()));
+            if due && client.put_presence(&pr.state, pr.since, pr.live_ms, pr.live_keys).is_ok() {
+                last_sent = Some((pr.state, Instant::now()));
             }
             if last_sync.elapsed() >= Duration::from_secs(60) {
                 last_sync = Instant::now();

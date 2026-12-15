@@ -160,16 +160,16 @@ async function pullSessions(env: Env, req: Request, url: URL) {
 /** 自分の状態を送る。状態が変わったときと、定期の生存確認で呼ぶ。 */
 async function putPresence(env: Env, req: Request) {
   const uid = await auth(env.DB, req);
-  const { state, since_ms } = await body<{ state: string; since_ms?: number }>(req);
+  const { state, since_ms, live_ms, live_keys } = await body<{ state: string; since_ms?: number; live_ms?: number; live_keys?: number }>(req);
   if (!["active", "thinking", "idle"].includes(state)) throw new HttpError(400);
   const now = Date.now();
   await env.DB
     .prepare(
-      `INSERT INTO presence(user_id,state,since_ms,seen_ms) VALUES(?1,?2,?3,?4)
+      `INSERT INTO presence(user_id,state,since_ms,seen_ms,live_ms,live_keys) VALUES(?1,?2,?3,?4,?5,?6)
        ON CONFLICT(user_id) DO UPDATE SET
-         since_ms = CASE WHEN state=?2 THEN since_ms ELSE ?3 END, state=?2, seen_ms=?4`,
+         since_ms = CASE WHEN state=?2 THEN since_ms ELSE ?3 END, state=?2, seen_ms=?4, live_ms=?5, live_keys=?6`,
     )
-    .bind(uid, state, num(since_ms) > 0 ? num(since_ms) : now, now)
+    .bind(uid, state, num(since_ms) > 0 ? num(since_ms) : now, now, Math.max(0, num(live_ms)), Math.max(0, num(live_keys)))
     .run();
   return noContent();
 }
@@ -248,17 +248,29 @@ async function listFriends(env: Env, req: Request, url: URL) {
     .prepare(
       `SELECT u.id AS user_id,u.name,u.avatar_url,
               COALESCE(p.state,'offline') AS state,COALESCE(p.since_ms,0) AS since_ms,COALESCE(p.seen_ms,0) AS seen_ms,
+              COALESCE(p.live_ms,0) AS live_ms,COALESCE(p.live_keys,0) AS live_keys,
               COALESCE((SELECT SUM(counted_ms) FROM sessions s WHERE s.user_id=u.id AND s.deleted=0 AND s.start_ms>=?2),0) AS today_ms,
+              COALESCE((SELECT SUM(keys) FROM sessions s WHERE s.user_id=u.id AND s.deleted=0 AND s.start_ms>=?2),0) AS today_keys,
               COALESCE((SELECT SUM(counted_ms) FROM sessions s WHERE s.user_id=u.id AND s.deleted=0 AND s.start_ms>=?3),0) AS week_ms
        FROM friendships f JOIN users u ON u.id=f.friend_id
        LEFT JOIN presence p ON p.user_id=u.id
        WHERE f.owner_id=?1 AND f.status='accepted' ORDER BY u.name`,
     )
     .bind(me, today, week)
-    .all<{ user_id: number; name: string; avatar_url: string; state: string; since_ms: number; seen_ms: number; today_ms: number; week_ms: number }>();
+    .all<{ user_id: number; name: string; avatar_url: string; state: string; since_ms: number; seen_ms: number; live_ms: number; live_keys: number; today_ms: number; today_keys: number; week_ms: number }>();
   const now = Date.now();
   return json(
-    results.map(({ seen_ms, ...f }) => ({ ...f, state: now - seen_ms <= OFFLINE_AFTER_MS ? f.state : "offline" })),
+    results.map(({ seen_ms, live_ms, live_keys, ...f }) => {
+      const alive = now - seen_ms <= OFFLINE_AFTER_MS;
+      // いま計測中の分（まだ保存されていない）は、オンラインのときだけ足す
+      return {
+        ...f,
+        state: alive ? f.state : "offline",
+        today_ms: f.today_ms + (alive ? live_ms : 0),
+        today_keys: f.today_keys + (alive ? live_keys : 0),
+        week_ms: f.week_ms + (alive ? live_ms : 0),
+      };
+    }),
   );
 }
 

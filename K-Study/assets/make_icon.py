@@ -19,19 +19,31 @@ def art() -> Image.Image:
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     img.paste(grad, (0, 0), mask)
 
-    # 白い「K」: 縦の棒と、2 本の斜めの線（端は丸める）
     d = ImageDraw.Draw(img)
-    w = 128
     white = (255, 255, 255, 255)
+    # 上半分: 白い「K」（縦の棒と、2 本の斜めの線。端は丸める）
+    w = 96
 
     def stroke(p, q):
         d.line([p, q], fill=white, width=w)
         for c in (p, q):
             d.ellipse([c[0] - w / 2, c[1] - w / 2, c[0] + w / 2, c[1] + w / 2], fill=white)
 
-    stroke((350, 270), (350, 754))       # 縦の棒
-    stroke((358, 520), (664, 270))       # 上の腕
-    stroke((470, 438), (680, 754))       # 下の足
+    stroke((372, 190), (372, 520))
+    stroke((378, 372), (610, 190))
+    stroke((470, 322), (640, 520))
+
+    # 下半分: 開いた本。左右のページは、外側が上がった形。真ん中（背）に細い溝を残す
+    cy = 640
+    left = [(512, cy + 30), (512, cy + 270), (190, cy + 215), (190, cy - 15), (330, cy - 20), (512, cy + 30)]
+    right = [(512, cy + 30), (512, cy + 270), (834, cy + 215), (834, cy - 15), (694, cy - 20), (512, cy + 30)]
+    d.polygon([(x - 14, y) for x, y in left], fill=white)
+    d.polygon([(x + 14, y) for x, y in right], fill=white)
+    # ページの罫線（青）: 左右に 2 本ずつ
+    ink = (18, 98, 186, 255)
+    for k, dy in enumerate((70, 125)):
+        d.line([(250, cy + dy), (470, cy + dy + 22)], fill=ink, width=14)
+        d.line([(774, cy + dy), (554, cy + dy + 22)], fill=ink, width=14)
     return img
 
 

@@ -35,6 +35,37 @@ pub fn weekday(day: i64) -> i64 {
     (day + 3).rem_euclid(7)
 }
 
+/// 1970-01-01 からの日数 → （年、月、日）。うるう年も含めた、普通のカレンダー（Howard Hinnant の方法）。
+pub fn civil_from_days(z: i64) -> (i32, u32, u32) {
+    let z = z + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    let y = (yoe + era * 400 + if m <= 2 { 1 } else { 0 }) as i32;
+    (y, m, d)
+}
+
+/// （年、月、日）→ 1970-01-01 からの日数。
+pub fn days_from_civil(y: i32, m: u32, d: u32) -> i64 {
+    let y = y as i64 - if m <= 2 { 1 } else { 0 };
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let mp = if m > 2 { m as i64 - 3 } else { m as i64 + 9 };
+    let doy = (153 * mp + 2) / 5 + d as i64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// その月の日数。
+pub fn month_len(y: i32, m: u32) -> u32 {
+    let (ny, nm) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
+    (days_from_civil(ny, nm, 1) - days_from_civil(y, m, 1)) as u32
+}
+
 pub fn load(store: &Store, now_ms: i64, tz: i64) -> Overview {
     let today = (now_ms + tz).div_euclid(DAY_MS);
     let day_start = |d: i64| d * DAY_MS - tz;
@@ -177,5 +208,20 @@ mod tests {
             assert_eq!(last[today_wd + 1], -1);
         }
         assert!(o.total_ms >= o.today_ms);
+    }
+
+    #[test]
+    fn 日付と日数の変換は往復できる() {
+        assert_eq!(civil_from_days(0), (1970, 1, 1));
+        assert_eq!(days_from_civil(2026, 12, 16), 20_803);
+        for z in [-800, -1, 0, 59, 60, 11_016, 19_782, 20_803, 30_000] {
+            let (y, m, d) = civil_from_days(z);
+            assert_eq!(days_from_civil(y, m, d), z);
+        }
+        assert_eq!(month_len(2024, 2), 29); // うるう年
+        assert_eq!(month_len(2026, 2), 28);
+        assert_eq!(month_len(2026, 12), 31);
+        // 2026-12-16 は水曜日（月曜 = 0）
+        assert_eq!(weekday(days_from_civil(2026, 12, 16)), 2);
     }
 }

@@ -114,7 +114,11 @@ pub struct Friend {
     /// "active" / "thinking" / "idle" / "offline"
     pub state: String,
     pub since_ms: i64,
+    /// 今日の勉強時間。計測中の分を含む。
     pub today_ms: i64,
+    /// 今日の打鍵数。計測中の分を含む。古いサーバーでは 0。
+    #[serde(default)]
+    pub today_keys: i64,
     pub week_ms: i64,
 }
 
@@ -247,8 +251,11 @@ impl Client {
     }
 
     /// 自分の状態を送る。`state` は "active" / "thinking" / "idle"。
-    pub fn put_presence(&self, state: &str, since_ms: i64) -> Result<()> {
-        self.send_empty(self.http.put(format!("{}/presence", self.base)).bearer_auth(&self.token).json(&serde_json::json!({ "state": state, "since_ms": since_ms })))
+    /// `live_ms` と `live_keys` は、いま計測中のセッションの時間と打鍵数（友達の画面で、リアルタイムに増やすため）。
+    pub fn put_presence(&self, state: &str, since_ms: i64, live_ms: i64, live_keys: i64) -> Result<()> {
+        self.send_empty(self.http.put(format!("{}/presence", self.base)).bearer_auth(&self.token).json(
+            &serde_json::json!({ "state": state, "since_ms": since_ms, "live_ms": live_ms, "live_keys": live_keys }),
+        ))
     }
 
     /// フレンド一覧。`today` と `week` は、今日と今週の始まり（UNIX ミリ秒）。
@@ -375,7 +382,7 @@ mod tests {
         let now = 5_000_000_000_000i64;
         friend_store.upsert_session(&session(now - 1_000, 600_000), now).unwrap();
         friend.sync_once(&friend_store).unwrap();
-        friend.put_presence("active", now - 60_000).unwrap();
+        friend.put_presence("active", now - 60_000, 0, 0).unwrap();
 
         let list = me.friends(now - 3_600_000, now - 86_400_000 * 7).unwrap();
         assert_eq!(list.len(), 1);

@@ -13,7 +13,7 @@ mod data;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, App, Bounds, ClipboardItem, Stateful, Context, Div, FontWeight, Hsla, IntoElement, Render, SharedString, Window, WindowAppearance,
+    AnyElement, Animation, AnimationExt, App, Bounds, ClipboardItem, Stateful, Context, Div, FontWeight, Hsla, IntoElement, Render, SharedString, Window, WindowAppearance,
     WindowBounds, WindowOptions, div, prelude::*, pulsating_between, px, rgb, size,
 };
 use gpui_platform::application;
@@ -57,6 +57,7 @@ const ICON_FONT: &str = "Segoe MDL2 Assets";
 enum Page {
     Home,
     Stats,
+    Calendar,
     Goals,
     Materials,
     Friends,
@@ -64,9 +65,10 @@ enum Page {
 }
 
 /// （ページ、名前、Segoe MDL2 Assets のアイコン）
-const PAGES: [(Page, &str, &str); 6] = [
+const PAGES: [(Page, &str, &str); 7] = [
     (Page::Home, "ホーム", "\u{E80F}"),
     (Page::Stats, "統計", "\u{E9D2}"),
+    (Page::Calendar, "カレンダー", "\u{E787}"),
     (Page::Goals, "目標", "\u{E7C1}"),
     (Page::Materials, "教材", "\u{E8F1}"),
     (Page::Friends, "フレンド", "\u{E716}"),
@@ -96,6 +98,9 @@ struct App2 {
     home_days: usize,
     /// 比較で見る数字（0 = 勉強時間、1 = 打鍵数）。
     metric: usize,
+    /// カレンダーで見ている月（年、月）と、選んでいる日（1970-01-01 からの日数）。
+    cal_month: (i32, u32),
+    cal_sel: i64,
     /// 今日の打鍵数（保存済みの分。計測中の分は、`live` から足す）。
     today_keys: i64,
     /// 直近 7 日の打鍵数（古い順、最後が今日）。開発者モードの「自分」の行に使う。
@@ -199,6 +204,27 @@ impl App2 {
                             me.keys[n - 1 - i] = *k;
                         }
                     }
+                }
+            }
+        }
+    }
+
+    /// 開発者モード: 仮の友達が「いま勉強している」ように、毎秒、時間と打鍵数を増やす。
+    fn simulate_dev_friends(&self) {
+        if !self.dev_mode {
+            return;
+        }
+        let tick = self.ticks as i64;
+        if let Ok(mut c) = self.dev_cloud.lock() {
+            for f in c.friends.iter_mut() {
+                if f.name == "ren" && tick % 25 == 0 {
+                    f.state = if f.state == "active" { "thinking".into() } else { "active".into() };
+                }
+                if f.state == "active" {
+                    f.today_ms += 1000;
+                    f.today_keys += 2 + (tick * 7 + f.user_id) % 4;
+                } else if f.state == "thinking" {
+                    f.today_ms += 1000;
                 }
             }
         }
@@ -343,6 +369,7 @@ impl Render for App2 {
         let content = match self.page {
             Page::Home => self.home(cx),
             Page::Stats => self.stats(cx),
+            Page::Calendar => self.calendar(cx),
             Page::Goals => self.goals(cx),
             Page::Materials => self.materials(cx),
             Page::Friends => self.friends(cx),
@@ -422,8 +449,53 @@ impl App2 {
                 .child(today)
                 .child(small("連続", format!("{} 日", o.streak), "途切れさせない".into(), p.sub))
                 .child(small("今週", hm(this_week_ms), diff_text, if diff >= 0 && o.last_week_ms > 0 { p.good } else { p.sub })))
+            .child(self.home_friends())
             .child(self.bars())
             .child(self.home_compare(_cx))
+    }
+
+    /// ホームの「友達はいま」: 友達がいま勉強中か、今日の時間と打鍵数（10 秒おきに更新）。
+    fn home_friends(&self) -> Div {
+        let p = self.pal;
+        let c = self.cloud_now().lock().map(|g| g.clone()).unwrap();
+        let mut card_ = card(p).flex().flex_col().gap_2().child(caption(p, "友達はいま"));
+        if c.friends.is_empty() {
+            let hint = if matches!(c.phase, cloud::Phase::LoggedIn) { "友達を追加すると、いま勉強しているかが、ここに出ます" } else { "フレンドのページでログインすると、友達のいまが、ここに出ます" };
+            return card_.child(t(hint, 12.0, p.sub));
+        }
+        // 勉強中の人を上に
+        let mut friends = c.friends.clone();
+        let rank = |s: &str| match s { "active" => 0, "thinking" => 1, "idle" => 2, _ => 3 };
+        friends.sort_by_key(|f| rank(&f.state));
+        for f in &friends {
+            let (label, color) = match f.state.as_str() {
+                "active" => ("入力中", p.good),
+                "thinking" => ("思考中", 0xE5AA28), // 注目の黄
+                "idle" => ("離席中", p.sub),
+                _ => ("オフライン", p.sub),
+            };
+            let live = f.state == "active" || f.state == "thinking";
+            let dot: AnyElement = if f.state == "active" {
+                // 入力中の人は、点を点滅させる
+                div().size(px(8.0)).rounded_full().bg(rgb(color)).with_animation(
+                    SharedString::from(format!("fdot-{}", f.user_id)),
+                    Animation::new(Duration::from_millis(1200)).repeat().with_easing(pulsating_between(0.3, 1.0)),
+                    |el, v| el.opacity(v),
+                ).into_any_element()
+            } else {
+                div().size(px(8.0)).rounded_full().bg(rgb(if live { color } else { p.track })).into_any_element()
+            };
+            card_ = card_.child(
+                div().flex().items_center().gap_3()
+                    .child(div().w(px(10.0)).flex().justify_center().child(dot))
+                    .child(div().w(px(90.0)).text_size(px(13.0)).text_color(rgb(p.text)).child(f.name.clone()))
+                    .child(div().w(px(70.0)).text_size(px(12.0)).text_color(rgb(color)).child(label))
+                    .child(div().flex_1().flex().justify_end().gap_4()
+                        .child(t(if f.today_ms > 0 { format!("今日 {}", hm(f.today_ms)) } else { "今日 —".to_string() }, 12.0, p.text))
+                        .child(t(format!("{} 打鍵", group_digits(f.today_keys)), 12.0, p.sub))),
+            );
+        }
+        card_
     }
 
     /// 友達との比較の行を作る: （名前、自分か、合計）。新しい側から `days` 日ぶんを足す。自分には、計測中の分も足す。
@@ -857,6 +929,125 @@ impl App2 {
         page
     }
 
+    /// カレンダー: 月ごとの表に、日ごとの勉強時間を出す。日を押すと、その日のセッションが下に出る。
+    fn calendar(&self, cx: &mut Context<Self>) -> Div {
+        let p = self.pal;
+        let day_ms = 86_400_000i64;
+        let (y, m) = self.cal_month;
+        let first = data::days_from_civil(y, m, 1);
+        let len = data::month_len(y, m) as i64;
+        let today = (now_ms() + self.tz).div_euclid(day_ms);
+        let start = |d: i64| d * day_ms - self.tz;
+        let totals = self.store.daily_totals(start(first), start(first + len), self.tz).unwrap_or_default();
+        let keys = self.store.daily_keys(start(first), start(first + len), self.tz).unwrap_or_default();
+        // 今日のセル: 保存済みの分に、計測中の分を足す
+        let at = |d: i64| totals.iter().find(|t| t.day == d).map_or(0, |t| t.counted_ms) + if d == today { self.live_ms() } else { 0 };
+        let keys_at = |d: i64| keys.iter().find(|k| k.0 == d).map_or(0, |k| k.1) + if d == today { self.live_keys() } else { 0 };
+
+        let month_total: i64 = (first..first + len).map(at).sum();
+        let days_studied = (first..first + len).filter(|d| at(*d) >= 60_000).count();
+        let best = (first..first + len).map(|d| (at(d), d)).max().filter(|b| b.0 > 0);
+
+        // 月の切り替え
+        let nav = |id: &'static str, label: &'static str, delta: i32| {
+            button(p, id, label, false).on_click(cx.listener(move |this, _, _, cx| {
+                let (y, m) = this.cal_month;
+                let idx = y * 12 + (m as i32 - 1) + delta;
+                this.cal_month = (idx.div_euclid(12), (idx.rem_euclid(12) + 1) as u32);
+                cx.notify();
+            }))
+        };
+        let head = div().flex().items_center().justify_between()
+            .child(div().flex().items_center().gap_3()
+                .child(nav("cal-prev", "＜", -1))
+                .child(t(format!("{} 年 {} 月", y, m), 16.0, p.text).font_weight(FontWeight::SEMIBOLD))
+                .child(nav("cal-next", "＞", 1)))
+            .child(button(p, "cal-today", "今日", false).on_click(cx.listener(move |this, _, _, cx| {
+                let (y, m, _) = data::civil_from_days(today);
+                this.cal_month = (y, m);
+                this.cal_sel = today;
+                cx.notify();
+            })));
+
+        // 月のまとめ
+        let summary = div().flex().gap_3()
+            .child(card(p).flex_1().flex().flex_col().gap_1().child(caption(p, "この月の合計")).child(t(hm(month_total), 18.0, p.text).font_weight(FontWeight::SEMIBOLD)))
+            .child(card(p).flex_1().flex().flex_col().gap_1().child(caption(p, "勉強した日")).child(t(format!("{} 日", days_studied), 18.0, p.text).font_weight(FontWeight::SEMIBOLD)))
+            .child(card(p).flex_1().flex().flex_col().gap_1().child(caption(p, "1 日あたり")).child(t(hm(if days_studied > 0 { month_total / days_studied as i64 } else { 0 }), 18.0, p.text).font_weight(FontWeight::SEMIBOLD)))
+            .child(card(p).flex_1().flex().flex_col().gap_1().child(caption(p, "いちばん長い日"))
+                .child(t(best.map_or("—".to_string(), |b| format!("{}日 {}", data::civil_from_days(b.1).2, hm(b.0))), 18.0, p.text).font_weight(FontWeight::SEMIBOLD)));
+
+        // 曜日の見出し + 週ごとの行
+        let mut grid = div().flex().flex_col().gap(px(4.0));
+        let mut wk = div().flex().gap(px(4.0));
+        for name in ["月", "火", "水", "木", "金", "土", "日"] {
+            wk = wk.child(div().flex_1().min_w(px(0.0)).p_2().border_1().border_color(rgb(p.surface)).flex().justify_center().child(t(name, 11.0, p.sub)));
+        }
+        grid = grid.child(wk);
+        let lead = data::weekday(first);
+        let cells = lead + len;
+        let rows = (cells + 6) / 7;
+        for r in 0..rows {
+            let mut line = div().flex().gap(px(4.0));
+            for c in 0..7 {
+                let idx = r * 7 + c;
+                let d = first + idx - lead;
+                if idx < lead || idx >= cells {
+                    line = line.child(div().flex_1().min_w(px(0.0)).h(px(64.0)).p_2().border_1().border_color(rgb(p.surface)));
+                    continue;
+                }
+                let ms = at(d);
+                let selected = d == self.cal_sel;
+                let border = if selected { p.accent } else if d == today { p.sub } else { p.stroke };
+                let mut cell = div().id(SharedString::from(format!("day-{d}"))).flex_1().min_w(px(0.0)).overflow_hidden().h(px(64.0)).cursor_pointer()
+                    .flex().flex_col().justify_between().p_2().rounded_md()
+                    .bg(rgb(p.surface)).border_1().border_color(rgb(border))
+                    .child(div().flex().justify_between()
+                        .child(t(format!("{}", data::civil_from_days(d).2), 11.0, if d == today { p.accent } else { p.sub }))
+                        .child(if ms > 0 { t(hm(ms), 11.0, p.text) } else { div() }))
+                    // 色の帯: 長く勉強した日ほど濃い
+                    .child(div().h(px(5.0)).w_full().rounded_full().bg(rgb(p.heat[data::heat_level(ms)])))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.cal_sel = d;
+                        cx.notify();
+                    }));
+                if selected {
+                    cell = cell.border_2();
+                }
+                line = line.child(cell);
+            }
+            grid = grid.child(line);
+        }
+
+        // 選んだ日の詳しい中身
+        let sel = self.cal_sel;
+        let sessions = self.store.sessions_between(start(sel), start(sel + 1)).unwrap_or_default();
+        let (_, sm, sd) = data::civil_from_days(sel);
+        let clock = |ms: i64| {
+            let t = (ms + self.tz).rem_euclid(day_ms) / 60_000;
+            format!("{:02}:{:02}", t / 60, t % 60)
+        };
+        let mut detail = group(p);
+        if sessions.is_empty() {
+            detail = detail.child(row(p, "この日の記録はありません", "", ""));
+        }
+        for s in &sessions {
+            let project = if s.project.is_empty() { "（プロジェクト名なし）".to_string() } else { s.project.clone() };
+            let sub = format!("{}〜{}　{}", clock(s.start_ms), clock(s.end_ms), if s.keys > 0 { format!("打鍵 {}", group_digits(s.keys)) } else { String::new() });
+            detail = detail.child(row(p, &project, &sub, hm(s.counted_ms)));
+        }
+        let day_total = at(sel);
+        let day_title = format!("{} 月 {} 日　合計 {}　打鍵 {}", sm, sd, hm(day_total), group_digits(keys_at(sel)));
+
+        div().flex().flex_col().gap_4()
+            .child(self.title("カレンダー", "日ごとの勉強時間です。日を押すと、その日の中身が出ます"))
+            .child(head)
+            .child(summary)
+            .child(card(p).child(grid))
+            .child(caption(p, &day_title))
+            .child(detail)
+    }
+
     fn settings(&self, cx: &mut Context<Self>) -> Div {
         let p = self.pal;
         // 計測のしきい値（入力中・思考中・余白・AI の倍率）は、固定。画面からは変えられない。
@@ -925,6 +1116,8 @@ fn main() {
     let start_tab = arg_num("--tab").unwrap_or(0).min(2);
     let start_ftab = arg_num("--ftab").unwrap_or(0).min(1); // フレンドのタブ（0 一覧、1 比較）
     let start_days = match arg_num("--days") { Some(1) => 1, Some(30) => 30, _ => 7 };
+    let start_sel_back = arg_num("--sel").unwrap_or(0) as i64; // 見た目の確認用: カレンダーで、今日から何日前を選ぶか
+    let win_height = arg_num("--height").unwrap_or(620) as f32; // 見た目の確認用: 窓の高さ
     let tz = kstudy_tracker::win::tz_offset_ms();
     let db_path = if demo { String::new() } else { kstudy_tracker::default_db_path() };
     let store = if demo { data::demo_store(now_ms(), tz) } else { Store::open(&db_path).expect("データベースを開けません") };
@@ -939,13 +1132,17 @@ fn main() {
     }
 
     application().run(move |cx: &mut App| {
-        let bounds = Bounds::centered(None, size(px(940.0), px(620.0)), cx);
+        let bounds = Bounds::centered(None, size(px(940.0), px(win_height)), cx);
         let store = store;
         cx.open_window(
             WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() },
             move |_, cx| {
                 let view = cx.new(|_| {
-                    let mut app = App2 { overview: Overview::default(), store, page: start_page, stats_tab: start_tab, tz, pal: LIGHT, db: db_path.clone(), cloud: cloud_state.clone(), ticks: 0, autostart: false, friends_tab: start_ftab, compare_days: start_days, home_days: 7, metric: 0, today_keys: 0, week_keys: vec![0; 7], live: None, dev_mode: start_dev, dev_cloud: cloud::demo(), started: std::time::Instant::now() };
+                    let mut app = App2 { overview: Overview::default(), store, page: start_page, stats_tab: start_tab, tz, pal: LIGHT, db: db_path.clone(), cloud: cloud_state.clone(), ticks: 0, autostart: false, friends_tab: start_ftab, compare_days: start_days, home_days: 7, metric: 0, cal_month: (0, 1), cal_sel: 0, today_keys: 0, week_keys: vec![0; 7], live: None, dev_mode: start_dev, dev_cloud: cloud::demo(), started: std::time::Instant::now() };
+                    let today = (now_ms() + tz).div_euclid(86_400_000);
+                    let (y, m, _) = data::civil_from_days(today);
+                    app.cal_month = (y, m);
+                    app.cal_sel = today - start_sel_back;
                     app.reload();
                     app.read_live();
                     app.refresh_compare();
@@ -961,13 +1158,16 @@ fn main() {
                         if this.ticks % 5 == 0 {
                             this.reload();
                         }
-                        // ホームとフレンドの画面を開いている間は、30 秒おきに読み直す。
-                        if matches!(this.page, Page::Friends | Page::Home) && this.ticks % 30 == 0 {
-                            if this.page == Page::Friends {
+                        // ホームとフレンドの画面を開いている間は、友達の様子を 10 秒おき、比較を 30 秒おきに読み直す。
+                        if matches!(this.page, Page::Friends | Page::Home) {
+                            if this.ticks % 10 == 0 {
                                 this.refresh_friends();
                             }
-                            this.refresh_compare();
+                            if this.ticks % 30 == 0 {
+                                this.refresh_compare();
+                            }
                         }
+                        this.simulate_dev_friends();
                         cx.notify();
                     }).is_err() {
                         break;

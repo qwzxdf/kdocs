@@ -180,6 +180,11 @@ fn main() {
                 State::Idle => "idle",
             };
             kstudy_tracker::write_live(name, live as i64, engine.live_keys(), now as i64);
+            // 友達に送る分も、同じ値に更新する
+            if let Ok(mut g) = shared.lock() {
+                g.live_ms = live as i64;
+                g.live_keys = engine.live_keys();
+            }
         }
         if state != last_state {
             last_state = state;
@@ -189,7 +194,10 @@ fn main() {
                     State::Thinking => "thinking",
                     State::Idle => "idle",
                 };
-                *g = (name.to_string(), now as i64);
+                {
+                    g.state = name.to_string();
+                    g.since = now as i64;
+                }
             }
             let _ = tray.set_icon(Some(icon(color(state))));
             state_item.set_text(match state {

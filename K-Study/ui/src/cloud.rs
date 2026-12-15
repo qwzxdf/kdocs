@@ -180,21 +180,22 @@ pub fn logout(db: String, shared: Shared) {
 
 /// 見た目の確認用の例（`--demo`）。
 pub fn demo() -> Shared {
-    let f = |id, name: &str, state: &str, today, week| Friend {
+    let f = |id, name: &str, state: &str, today, keys, week| Friend {
         user_id: id,
         name: name.into(),
         avatar_url: String::new(),
         state: state.into(),
         since_ms: 0,
         today_ms: today,
+        today_keys: keys,
         week_ms: week,
     };
     Arc::new(Mutex::new(Cloud {
         phase: Phase::LoggedIn,
         friends: vec![
-            f(1, "mika", "active", 5_400_000, 22_000_000),
-            f(2, "ren", "thinking", 3_100_000, 14_500_000),
-            f(3, "sota", "offline", 0, 9_800_000),
+            f(1, "mika", "active", 5_400_000, 6_120, 22_000_000),
+            f(2, "ren", "thinking", 3_100_000, 3_480, 14_500_000),
+            f(3, "sota", "offline", 0, 0, 9_800_000),
         ],
         requests: vec![FriendRequest { user_id: 9, name: "haruka".into() }],
         invite: Some("7F3A9C21".into()),
