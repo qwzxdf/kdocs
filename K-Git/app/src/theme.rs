@@ -125,3 +125,28 @@ color!(hunk_bg, 0x232b2c, 0xe3f2f3);
 color!(warn, 0xe9c46a, 0x9a6700);
 color!(warn_bg, 0x2f2511, 0xfff8c5);
 color!(flyout, 0x2b2b2b, 0xfcfcfc);
+
+/// 構文の色（VS Dark+ / Light+ に近い色）。
+pub fn tok_color(t: crate::syntax::Tok) -> Rgba {
+    use crate::syntax::Tok::*;
+    let light = LIGHT.load(Ordering::Relaxed);
+    hex(match (t, light) {
+        (Plain, _) => return fg(),
+        (Keyword, false) => 0x569cd6,
+        (Keyword, true) => 0x0000ff,
+        (Control, false) => 0xc586c0,
+        (Control, true) => 0xaf00db,
+        (Type, false) => 0x4ec9b0,
+        (Type, true) => 0x267f99,
+        (Func, false) => 0xdcdcaa,
+        (Func, true) => 0x795e26,
+        (Str, false) => 0xce9178,
+        (Str, true) => 0xa31515,
+        (Num, false) => 0xb5cea8,
+        (Num, true) => 0x098658,
+        (Comment, false) => 0x6a9955,
+        (Comment, true) => 0x008000,
+        (Preproc, false) => 0x9b9b9b,
+        (Preproc, true) => 0x6f6f6f,
+    })
+}

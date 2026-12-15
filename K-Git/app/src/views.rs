@@ -835,10 +835,27 @@ impl KGit {
                     .into_any_element()
             };
         }
+        if self.side_by_side {
+            let rows = pair_lines(&self.diff);
+            return uniform_list(
+                "diff-sbs",
+                rows.len(),
+                cx.processor(move |this, range: Range<usize>, _w, _cx| {
+                    let ext = ext_of(&this.diff_title);
+                    range.map(|i| sbs_row(&this.diff, rows[i], i, &ext)).collect::<Vec<_>>()
+                }),
+            )
+            .track_scroll(&self.diff_scroll)
+            .flex_1()
+            .into_any_element();
+        }
         uniform_list(
             "diff",
             self.diff.len(),
-            cx.processor(|this, range: Range<usize>, _w, _cx| range.map(|i| diff_row(&this.diff[i], i)).collect::<Vec<_>>()),
+            cx.processor(|this, range: Range<usize>, _w, _cx| {
+                let ext = ext_of(&this.diff_title);
+                range.map(|i| diff_row(&this.diff[i], i, &ext)).collect::<Vec<_>>()
+            }),
         )
         .track_scroll(&self.diff_scroll)
         .flex_1()
@@ -872,7 +889,10 @@ impl KGit {
             .h_full()
             .flex()
             .flex_col()
-            .child(head.child(button("ws", "☼ 空白を無視", true).bg(if ws { select() } else { panel_hi() }).on_click(cx.listener(|this, _, _, cx| this.toggle_ws(cx)))))
+            .child(head.child(button("sbs", "⇄ 左右に並べる", true).bg(if self.side_by_side { select() } else { panel_hi() }).on_click(cx.listener(|this, _, _, cx| {
+                this.side_by_side = !this.side_by_side;
+                cx.notify();
+            }))).child(button("ws", "☼ 空白を無視", true).bg(if ws { select() } else { panel_hi() }).on_click(cx.listener(|this, _, _, cx| this.toggle_ws(cx)))))
             .child(self.diff_body(cx))
     }
 
@@ -1187,6 +1207,10 @@ impl KGit {
                     .children((ta > 0).then(|| div().text_size(px(12.)).text_color(add_fg()).child(format!("+{ta}"))))
                     .children((td > 0).then(|| div().text_size(px(12.)).text_color(del_fg()).child(format!("−{td}"))))
                     .child(div().flex_1())
+                    .child(button("sbs", "⇄ 左右に並べる", true).bg(if self.side_by_side { select() } else { panel_hi() }).on_click(cx.listener(|this, _, _, cx| {
+                        this.side_by_side = !this.side_by_side;
+                        cx.notify();
+                    })))
                     .child(button("ws", "☼ 空白を無視", true).bg(if ws { select() } else { panel_hi() }).on_click(cx.listener(|this, _, _, cx| this.toggle_ws(cx)))),
             )
             .child(
@@ -1720,15 +1744,33 @@ impl KGit {
     }
 }
 
-fn diff_row(l: &DiffLine, i: usize) -> Stateful<Div> {
-    let (b, f) = match l.kind {
+fn ext_of(path: &str) -> String {
+    path.rsplit_once('.').map(|x| x.1.to_ascii_lowercase()).unwrap_or_default()
+}
+
+/// コードの 1 行を、構文の色で分けて並べる。
+fn code_line(ext: &str, text: &str, base: Rgba) -> Div {
+    let mut d = div().flex().flex_none().whitespace_nowrap();
+    for (s, t) in crate::syntax::highlight(ext, text) {
+        d = d.child(div().text_color(if t == crate::syntax::Tok::Plain { base } else { tok_color(t) }).child(s));
+    }
+    d
+}
+
+fn diff_colors(k: DiffKind) -> (Rgba, Rgba) {
+    match k {
         DiffKind::Add => (add_bg(), add_fg()),
         DiffKind::Del => (del_bg(), del_fg()),
         DiffKind::Hunk => (hunk_bg(), accent()),
         DiffKind::Note => (panel(), dim()),
         DiffKind::Context => (panel(), fg()),
-    };
+    }
+}
+
+fn diff_row(l: &DiffLine, i: usize, ext: &str) -> Stateful<Div> {
+    let (b, f) = diff_colors(l.kind);
     let no = |n: u32| if n == 0 { String::new() } else { n.to_string() };
+    let body = if matches!(l.kind, DiffKind::Hunk | DiffKind::Note) { div().text_color(f).whitespace_nowrap().child(l.text.clone()) } else { code_line(ext, &l.text, fg()) };
     div()
         .id(i)
         .h(px(20.))
@@ -1749,7 +1791,73 @@ fn diff_row(l: &DiffLine, i: usize) -> Stateful<Div> {
             DiffKind::Del => "-",
             _ => "",
         }))
-        .child(div().text_color(f).whitespace_nowrap().child(l.text.clone()))
+        .child(body)
+}
+
+/// 左右に並べる 1 行分（差分の行の番号。None は空欄）。`full` は、見出し（@@）や注記で、左右にまたがる。
+#[derive(Clone, Copy)]
+struct SbsRow {
+    left: Option<usize>,
+    right: Option<usize>,
+    full: Option<usize>,
+}
+
+/// 削除の連なりと、そのすぐ後ろの追加の連なりを、同じ高さに並べる。
+fn pair_lines(d: &[DiffLine]) -> Vec<SbsRow> {
+    let mut rows = Vec::new();
+    let mut i = 0;
+    while i < d.len() {
+        match d[i].kind {
+            DiffKind::Hunk | DiffKind::Note => {
+                rows.push(SbsRow { left: None, right: None, full: Some(i) });
+                i += 1;
+            }
+            DiffKind::Context => {
+                rows.push(SbsRow { left: Some(i), right: Some(i), full: None });
+                i += 1;
+            }
+            _ => {
+                let (mut dels, mut adds) = (Vec::new(), Vec::new());
+                while i < d.len() && d[i].kind == DiffKind::Del {
+                    dels.push(i);
+                    i += 1;
+                }
+                while i < d.len() && d[i].kind == DiffKind::Add {
+                    adds.push(i);
+                    i += 1;
+                }
+                for k in 0..dels.len().max(adds.len()) {
+                    rows.push(SbsRow { left: dels.get(k).copied(), right: adds.get(k).copied(), full: None });
+                }
+            }
+        }
+    }
+    rows
+}
+
+fn sbs_half(d: &[DiffLine], idx: Option<usize>, left: bool, ext: &str) -> Div {
+    let half = div().flex_1().min_w_0().h_full().flex().overflow_hidden();
+    let Some(i) = idx else { return half.bg(panel_hi()).opacity(0.6) };
+    let l = &d[i];
+    let (b, _) = diff_colors(l.kind);
+    let n = if left { l.old_no } else { l.new_no };
+    half.bg(b)
+        .child(div().w(px(3.)).flex_none().bg(match l.kind {
+            DiffKind::Add => add_fg(),
+            DiffKind::Del => del_fg(),
+            _ => rgba(0x00000000).into(),
+        }))
+        .child(div().w(px(46.)).flex_none().text_right().pr_2().text_color(dim()).child(if n == 0 { String::new() } else { n.to_string() }))
+        .child(code_line(ext, &l.text, fg()))
+}
+
+fn sbs_row(d: &[DiffLine], r: SbsRow, i: usize, ext: &str) -> Stateful<Div> {
+    let row = div().id(("sbs", i)).h(px(20.)).w_full().flex().font_family("Consolas").text_size(px(13.));
+    if let Some(f) = r.full {
+        let (b, c) = diff_colors(d[f].kind);
+        return row.bg(b).text_color(c).whitespace_nowrap().pl_4().child(d[f].text.clone());
+    }
+    row.child(sbs_half(d, r.left, true, ext)).child(div().w_px().flex_none().bg(border())).child(sbs_half(d, r.right, false, ext))
 }
 
 fn commit_row(c: &Commit, i: usize, lanes: usize, sel: bool, stats: (u32, u32)) -> Stateful<Div> {

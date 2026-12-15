@@ -160,6 +160,8 @@ pub struct KGit {
     pub desc: Entity<Editor>,
     pub amend: bool,
     pub ignore_ws: bool,
+    /// 差分を左右に並べて見せる
+    pub side_by_side: bool,
     pub pop: Option<Pop>,
     pub last_fetch: Option<i64>,
     pub file_filter: Entity<TextInput>,
@@ -212,6 +214,7 @@ impl KGit {
             desc,
             amend: false,
             ignore_ws: false,
+            side_by_side: std::env::var_os("KGIT_SBS").is_some(),
             pop: None,
             last_fetch: None,
             file_filter,

@@ -5,6 +5,7 @@ mod app;
 mod editor;
 mod help;
 mod input;
+mod syntax;
 mod theme;
 mod toast;
 mod views;
