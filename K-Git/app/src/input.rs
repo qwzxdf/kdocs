@@ -75,7 +75,7 @@ pub struct TextInput {
     pub focus_handle: FocusHandle,
     pub content: SharedString,
     pub placeholder: SharedString,
-    selected_range: Range<usize>,
+    pub selected_range: Range<usize>,
     selection_reversed: bool,
     marked_range: Option<Range<usize>>,
     last_layout: Option<ShapedLine>,

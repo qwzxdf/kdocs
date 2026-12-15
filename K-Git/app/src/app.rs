@@ -1,0 +1,1208 @@
+//! 画面の状態と、git への操作。
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use gpui::{AppContext, AsyncApp, Context, Entity, PathPromptOptions, Subscription, UniformListScrollHandle, WeakEntity};
+use kgit_core::conflict::{self, Choice, Segment};
+use kgit_core::encoding::{self, EncOptions, EncReport, Kind};
+use kgit_core::parse::{self, parse_diff};
+use kgit_core::settings::{self, Settings};
+use kgit_core::sync::sync_all;
+use kgit_core::{CommitDetail, DiffLine, RepoData, run_git};
+
+use crate::editor::{Editor, EditorEvent};
+use crate::input::TextInput;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Tab {
+    Changes,
+    History,
+}
+
+/// 開いているメニュー・ドロップダウン。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Pop {
+    Menu(usize),
+    Repo,
+    Branch,
+}
+
+/// メニューの項目。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum MenuAct {
+    OpenFolder,
+    Clone,
+    Settings,
+    Quit,
+    Fetch,
+    Pull,
+    Push,
+    Reload,
+    Encoding,
+    NewBranch,
+    Branches,
+    NewTag,
+    StashNow,
+    Stashes,
+    ShowChanges,
+    ShowHistory,
+    FilterHistory,
+    ToggleTheme,
+    Help(&'static str),
+}
+
+/// 実行する git の命令の並び（最初に失敗した所で止まる）。
+#[derive(Clone)]
+pub struct Act {
+    pub label: String,
+    pub cmds: Vec<Vec<String>>,
+}
+
+pub fn g(args: &[&str]) -> Vec<String> {
+    args.iter().map(|s| s.to_string()).collect()
+}
+
+pub fn act(label: &str, cmds: Vec<Vec<String>>) -> Act {
+    Act { label: label.into(), cmds }
+}
+
+#[derive(Clone)]
+pub enum PromptKind {
+    NewBranch,
+    NewTag,
+    Stash,
+    BranchAt(String),
+    TagAt(String),
+}
+
+pub enum Dialog {
+    Prompt { title: String, label: String, input: Entity<TextInput>, kind: PromptKind },
+    Confirm { title: String, body: String, buttons: Vec<(String, Act)> },
+    Info { title: String, body: String },
+    Settings,
+    /// ブランチ・タグの管理
+    Branches,
+    /// スタッシュの一覧
+    Stashes,
+    Encoding { opts: EncOptions, report: Option<EncReport>, applied: bool },
+    Clone { url: Entity<TextInput>, dir: Entity<TextInput> },
+}
+
+/// 右側に出すもの。
+pub enum Right {
+    Diff,
+    Edit(EditState),
+    Conflict(ConflictState),
+}
+
+pub struct EditState {
+    pub path: String,
+    pub editor: Entity<Editor>,
+    pub crlf: bool,
+    pub bom: bool,
+}
+
+pub struct ConflictState {
+    pub path: String,
+    pub segs: Vec<Segment>,
+    pub editor: Entity<Editor>,
+    pub crlf: bool,
+    pub swapped: bool,
+}
+
+pub struct KGit {
+    pub settings: Settings,
+    pub cur: Option<usize>,
+    pub data: Option<RepoData>,
+    pub error: Option<String>,
+    pub tab: Tab,
+    pub sel_file: Option<(String, bool)>,
+    pub diff: Vec<DiffLine>,
+    pub diff_title: String,
+    pub right: Right,
+    pub sel_commit: Option<String>,
+    pub detail: Option<CommitDetail>,
+    pub filter: Entity<TextInput>,
+    pub filtered: Vec<usize>,
+    /// コミットのタイトル
+    pub msg: Entity<TextInput>,
+    /// コミットの説明
+    pub desc: Entity<Editor>,
+    pub amend: bool,
+    pub ignore_ws: bool,
+    pub pop: Option<Pop>,
+    pub last_fetch: Option<i64>,
+    pub file_filter: Entity<TextInput>,
+    pub log: Option<(bool, String)>,
+    pub busy: Option<String>,
+    pub generation: u64,
+    pub diff_scroll: UniformListScrollHandle,
+    pub history_scroll: UniformListScrollHandle,
+    pub dialog: Option<Dialog>,
+    pub open_conflict_after: bool,
+    pub subs: Vec<Subscription>,
+    pub last_sync: Instant,
+    pub pending_focus: bool,
+}
+
+impl KGit {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let settings = settings::load();
+        let msg = cx.new(|cx| TextInput::new(cx, "コミット タイトル"));
+        let desc = cx.new(|cx| Editor::plain(cx, "説明"));
+        let file_filter = cx.new(|cx| TextInput::new(cx, "ファイル名で絞り込み（Ctrl+F）"));
+        let filter = cx.new(|cx| TextInput::new(cx, "履歴を絞り込む（Ctrl+F）"));
+        let cur = if settings.repos.is_empty() { None } else { Some(settings.active.min(settings.repos.len() - 1)) };
+        // 動作確認用: KGIT_TAB で、最初に開くタブを選べる
+        let tab = match std::env::var("KGIT_TAB").as_deref() {
+            Ok("history") => Tab::History,
+            _ => Tab::Changes,
+        };
+        let mut this = Self {
+            settings,
+            cur,
+            data: None,
+            error: None,
+            tab,
+            sel_file: None,
+            diff: Vec::new(),
+            diff_title: String::new(),
+            right: Right::Diff,
+            sel_commit: None,
+            detail: None,
+            filter,
+            filtered: Vec::new(),
+            msg,
+            desc,
+            amend: false,
+            ignore_ws: false,
+            pop: None,
+            last_fetch: None,
+            file_filter,
+            log: None,
+            busy: None,
+            generation: 0,
+            diff_scroll: UniformListScrollHandle::new(),
+            history_scroll: UniformListScrollHandle::new(),
+            dialog: None,
+            open_conflict_after: std::env::var_os("KGIT_OPEN_CONFLICT").is_some(),
+            subs: Vec::new(),
+            last_sync: Instant::now(),
+            pending_focus: false,
+        };
+        crate::theme::set_light(match this.settings.theme {
+            1 => true,
+            2 => false,
+            _ => crate::theme::system_is_light(),
+        });
+        // 動作確認用: KGIT_OPEN で、起動時にメニューやダイアログを開く
+        match std::env::var("KGIT_OPEN").as_deref() {
+            Ok("repo") => this.pop = Some(Pop::Repo),
+            Ok("branch") => this.pop = Some(Pop::Branch),
+            Ok("menu") => this.pop = Some(Pop::Menu(1)),
+            Ok("branches") => this.dialog = Some(Dialog::Branches),
+            Ok("stashes") => this.dialog = Some(Dialog::Stashes),
+            Ok("settings") => this.dialog = Some(Dialog::Settings),
+            _ => {}
+        }
+        if let Some(arg) = std::env::args().nth(1).filter(|a| !a.starts_with("--")) {
+            this.add_repo_path(PathBuf::from(arg));
+        }
+        this.reload(cx, true);
+        if this.settings.fetch_on_open {
+            this.sync_background(cx, false);
+        }
+        // 外で変更されたぶんを拾うために状態を読み直す（10 秒ごと）。設定の間隔で、裏で Fetch / Pull もする。
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            loop {
+                cx.background_executor().timer(Duration::from_secs(10)).await;
+                let ok = this
+                    .update(cx, |this, cx| {
+                        if this.busy.is_none() {
+                            this.reload(cx, false);
+                        }
+                        let m = this.settings.auto_minutes as u64;
+                        if m > 0 && this.last_sync.elapsed() >= Duration::from_secs(m * 60) {
+                            this.sync_background(cx, true);
+                        }
+                    })
+                    .is_ok();
+                if !ok {
+                    break;
+                }
+            }
+        })
+        .detach();
+        this
+    }
+
+    pub fn repo(&self) -> Option<PathBuf> {
+        self.cur.and_then(|i| self.settings.repos.get(i)).map(|r| PathBuf::from(&r.path))
+    }
+
+    pub fn save_settings(&self) {
+        settings::save(&self.settings);
+    }
+
+    // ------------------------------------------------------------ リポジトリの一覧
+
+    pub fn add_repo_path(&mut self, p: PathBuf) {
+        let p = p.canonicalize().unwrap_or(p);
+        let s = p.to_string_lossy().trim_start_matches(r"\\?\").to_string();
+        let i = match self.settings.repos.iter().position(|r| r.path == s) {
+            Some(i) => i,
+            None => {
+                self.settings.repos.push(settings::RepoEntry { path: s, auto_sync: true });
+                self.settings.repos.len() - 1
+            }
+        };
+        self.cur = Some(i);
+        self.settings.active = i;
+        self.save_settings();
+    }
+
+    pub fn select_repo(&mut self, i: usize, cx: &mut Context<Self>) {
+        self.cur = Some(i);
+        self.settings.active = i;
+        self.save_settings();
+        self.data = None;
+        self.sel_file = None;
+        self.diff.clear();
+        self.right = Right::Diff;
+        self.sel_commit = None;
+        self.detail = None;
+        self.reload(cx, true);
+    }
+
+    pub fn remove_repo(&mut self, i: usize, cx: &mut Context<Self>) {
+        self.settings.repos.remove(i);
+        self.settings.active = 0;
+        self.save_settings();
+        self.cur = if self.settings.repos.is_empty() { None } else { Some(0) };
+        self.data = None;
+        self.error = None;
+        self.diff.clear();
+        self.right = Right::Diff;
+        self.reload(cx, true);
+    }
+
+    pub fn pick_folder(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Git リポジトリのフォルダーを選ぶ".into()),
+        });
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            if let Ok(Ok(Some(paths))) = rx.await {
+                if let Some(p) = paths.into_iter().next() {
+                    this.update(cx, |this, cx| {
+                        this.add_repo_path(p);
+                        this.select_repo(this.cur.unwrap_or(0), cx);
+                    })
+                    .ok();
+                }
+            }
+        })
+        .detach();
+    }
+
+    pub fn toggle_auto_sync(&mut self, i: usize) {
+        if let Some(r) = self.settings.repos.get_mut(i) {
+            r.auto_sync = !r.auto_sync;
+        }
+        self.save_settings();
+    }
+
+    // ------------------------------------------------------------ 読み込み
+
+    pub fn reload(&mut self, cx: &mut Context<Self>, full: bool) {
+        let Some(path) = self.repo() else {
+            cx.notify();
+            return;
+        };
+        self.generation += 1;
+        let generation = self.generation;
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let p = path.clone();
+            let r = cx.background_spawn(async move { parse::load_repo(&p, 400, full) }).await;
+            this.update(cx, |this, cx| {
+                if this.generation != generation {
+                    return;
+                }
+                match r {
+                    Ok(mut d) => {
+                        this.error = None;
+                        if !full {
+                            // 軽い読み込みのときは、履歴・ブランチを前のまま残す
+                            if let Some(old) = this.data.take() {
+                                d.commits = old.commits;
+                                d.max_lanes = old.max_lanes;
+                                d.branches = old.branches;
+                                d.stashes = old.stashes;
+                                d.remotes = old.remotes;
+                            }
+                        }
+                        if let Some((p, staged)) = this.sel_file.clone() {
+                            let alive = d.status.files.iter().any(|f| {
+                                f.path == p && (if staged { f.staged() } else { f.unstaged() || f.untracked() || f.conflicted })
+                            });
+                            if !alive && matches!(this.right, Right::Diff) {
+                                this.sel_file = None;
+                                this.diff.clear();
+                            }
+                        }
+                        let first_conflict = d.status.files.iter().find(|f| f.conflicted).map(|f| f.path.clone());
+                        this.data = Some(d);
+                        if std::mem::take(&mut this.open_conflict_after) {
+                            if let Some(p) = first_conflict {
+                                this.tab = Tab::Changes;
+                                this.open_conflict(p, cx);
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        this.data = None;
+                        this.error = Some(e);
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub fn show_file_diff(&mut self, path: String, staged: bool, cx: &mut Context<Self>) {
+        let Some(repo) = self.repo() else { return };
+        let ws = self.ignore_ws;
+        let no_commits = self.data.as_ref().is_some_and(|d| d.status.no_commits);
+        let untracked = self.data.as_ref().is_some_and(|d| d.status.files.iter().any(|f| f.path == path && f.untracked()));
+        self.right = Right::Diff;
+        self.sel_file = Some((path.clone(), staged));
+        self.diff_title = path.clone();
+        cx.notify();
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let p = path.clone();
+            let lines = cx
+                .background_spawn(async move {
+                    let r = if untracked {
+                        if p.ends_with('/') {
+                            return vec![note("フォルダーです。追加すると、中のファイルが一覧に出ます")];
+                        }
+                        run_git(&repo, &["diff", "--no-index", "--no-ext-diff", "--", "NUL", &p])
+                    } else {
+                        // ステージ済みと未ステージをまとめて、HEAD との差を見せる
+                        let mut a = vec!["diff", "--no-ext-diff"];
+                        if ws {
+                            a.push("-w");
+                        }
+                        if no_commits {
+                            a.push("--cached");
+                        } else {
+                            a.push("HEAD");
+                        }
+                        a.push("--");
+                        a.push(&p);
+                        run_git(&repo, &a)
+                    };
+                    parse_diff(&r.out, 5000)
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                if this.sel_file.as_ref().is_some_and(|(p, s)| *p == path && *s == staged) {
+                    this.diff = lines;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub fn show_commit(&mut self, hash: String, cx: &mut Context<Self>) {
+        let Some(repo) = self.repo() else { return };
+        self.sel_commit = Some(hash.clone());
+        self.detail = None;
+        self.diff.clear();
+        cx.notify();
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let h = hash.clone();
+            let d = cx.background_spawn(async move { parse::load_commit_detail(&repo, &h) }).await;
+            this.update(cx, |this, cx| {
+                if this.sel_commit.as_deref() == Some(hash.as_str()) {
+                    this.detail = d;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub fn show_commit_file(&mut self, path: String, cx: &mut Context<Self>) {
+        let (Some(repo), Some(d)) = (self.repo(), self.detail.clone()) else { return };
+        let ws = self.ignore_ws;
+        self.diff_title = path.clone();
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let lines = cx
+                .background_spawn(async move {
+                    let base = if d.parent.is_empty() { "4b825dc642cb6eb9a060e54bf8d69288fbee4904".to_string() } else { d.parent.clone() };
+                    let mut a = vec!["diff", "--no-ext-diff"];
+                    if ws {
+                        a.push("-w");
+                    }
+                    a.extend([base.as_str(), d.hash.as_str(), "--", path.as_str()]);
+                    let r = run_git(&repo, &a);
+                    parse_diff(&r.out, 5000)
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                this.diff = lines;
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub fn toggle_ws(&mut self, cx: &mut Context<Self>) {
+        self.ignore_ws = !self.ignore_ws;
+        if matches!(self.right, Right::Diff) {
+            if let Some((p, s)) = self.sel_file.clone() {
+                self.show_file_diff(p, s, cx);
+            } else if self.detail.is_some() && !self.diff_title.is_empty() {
+                let t = self.diff_title.clone();
+                self.show_commit_file(t, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// チェックボックス: ステージ済みなら解除し、そうでなければステージする。
+    pub fn toggle_file(&mut self, path: &str, cx: &mut Context<Self>) {
+        let staged_only = self.data.as_ref().is_some_and(|d| d.status.files.iter().any(|f| f.path == path && f.staged() && !f.unstaged() && !f.untracked()));
+        if staged_only {
+            self.unstage(path, cx)
+        } else {
+            self.stage(path, cx)
+        }
+    }
+
+    pub fn toggle_all(&mut self, cx: &mut Context<Self>) {
+        let all = self.data.as_ref().is_some_and(|d| !d.status.files.is_empty() && d.status.files.iter().filter(|f| !f.conflicted).all(|f| f.staged() && !f.unstaged() && !f.untracked()));
+        if all {
+            let no_commits = self.data.as_ref().is_some_and(|d| d.status.no_commits);
+            let c = if no_commits { g(&["rm", "--cached", "-r", "-q", "."]) } else { g(&["reset", "-q"]) };
+            self.run_ops("すべてステージ解除", vec![c], cx);
+        } else {
+            self.stage_all(cx);
+        }
+    }
+
+    pub fn show_stash(&mut self, reference: String, cx: &mut Context<Self>) {
+        let Some(repo) = self.repo() else { return };
+        self.diff_title = reference.clone();
+        self.right = Right::Diff;
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let lines = cx
+                .background_spawn(async move {
+                    let r = run_git(&repo, &["stash", "show", "-p", "--include-untracked", "--no-ext-diff", &reference]);
+                    parse_diff(&r.out, 5000)
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                this.diff = lines;
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    // ------------------------------------------------------------ 操作
+
+    /// git の命令を順に実行する。最初に失敗した所で止まり、終わったら読み直す。
+    pub fn run_ops(&mut self, label: &str, cmds: Vec<Vec<String>>, cx: &mut Context<Self>) {
+        self.run_ops_then(label, cmds, cx, |_, _, _| {});
+    }
+
+    pub fn run_ops_then(
+        &mut self,
+        label: &str,
+        cmds: Vec<Vec<String>>,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut KGit, &Result<String, String>, &mut Context<KGit>) + 'static,
+    ) {
+        let Some(repo) = self.repo() else { return };
+        if self.busy.is_some() {
+            return;
+        }
+        self.busy = Some(label.to_string());
+        let label = label.to_string();
+        cx.notify();
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let result = cx
+                .background_spawn(async move {
+                    let mut last = String::new();
+                    for c in cmds {
+                        let a: Vec<&str> = c.iter().map(String::as_str).collect();
+                        let r = run_git(&repo, &a);
+                        if !r.ok() {
+                            let e = if r.err.trim().is_empty() { r.out } else { format!("{}\n{}", r.err.trim(), r.out.trim()) };
+                            return Err(e.trim().to_string());
+                        }
+                        last = format!("{}{}", r.out.trim(), r.err.trim());
+                    }
+                    Ok(last)
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                this.busy = None;
+                this.log = Some(match &result {
+                    Ok(o) => (true, if o.is_empty() { format!("{label}: 完了") } else { format!("{label}: {}", first_lines(o, 3)) }),
+                    Err(e) => (false, format!("{label}に失敗: {}", first_lines(e, 6))),
+                });
+                // 競合などで止まったときは、競合の解決画面を開く
+                this.open_conflict_after = result.is_err();
+                this.reload(cx, true);
+                if let Some((p, s)) = this.sel_file.clone() {
+                    if matches!(this.right, Right::Diff) {
+                        this.show_file_diff(p, s, cx);
+                    }
+                }
+                then(this, &result, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub fn run_act(&mut self, a: Act, cx: &mut Context<Self>) {
+        self.dialog = None;
+        if !a.cmds.is_empty() {
+            self.run_ops(&a.label, a.cmds, cx);
+        }
+        cx.notify();
+    }
+
+    pub fn confirm(&mut self, title: &str, body: &str, ok: Act, cx: &mut Context<Self>) {
+        self.dialog = Some(Dialog::Confirm { title: title.into(), body: body.into(), buttons: vec![(ok.label.clone(), ok)] });
+        cx.notify();
+    }
+
+    pub fn stage(&mut self, path: &str, cx: &mut Context<Self>) {
+        self.run_ops("ステージ", vec![g(&["add", "--", path])], cx);
+    }
+
+    pub fn unstage(&mut self, path: &str, cx: &mut Context<Self>) {
+        let no_commits = self.data.as_ref().is_some_and(|d| d.status.no_commits);
+        let cmd = if no_commits { g(&["rm", "--cached", "-q", "--", path]) } else { g(&["restore", "--staged", "--", path]) };
+        self.run_ops("ステージ解除", vec![cmd], cx);
+    }
+
+    pub fn stage_all(&mut self, cx: &mut Context<Self>) {
+        self.run_ops("すべてステージ", vec![g(&["add", "-A"])], cx);
+    }
+
+    pub fn discard(&mut self, path: &str, cx: &mut Context<Self>) {
+        let untracked = self.data.as_ref().is_some_and(|d| d.status.files.iter().any(|f| f.path == path && f.untracked()));
+        let cmd = if untracked { g(&["clean", "-f", "-d", "--", path]) } else { g(&["restore", "--source=HEAD", "--staged", "--worktree", "--", path]) };
+        let body = format!("「{path}」の変更を捨てて、直前のコミットの状態に戻します。元に戻せません。");
+        self.confirm("変更を破棄", &body, act("破棄", vec![cmd]), cx);
+    }
+
+    pub fn ignore(&mut self, path: &str, cx: &mut Context<Self>) {
+        let Some(repo) = self.repo() else { return };
+        let f = repo.join(".gitignore");
+        let mut s = std::fs::read_to_string(&f).unwrap_or_default();
+        if !s.is_empty() && !s.ends_with('\n') {
+            s.push('\n');
+        }
+        s += &format!("/{}\n", path.trim_end_matches('/'));
+        let ok = std::fs::write(&f, s).is_ok();
+        self.log = Some((ok, if ok { format!("{path} を .gitignore に追加しました") } else { ".gitignore を書けませんでした".into() }));
+        self.reload(cx, true);
+    }
+
+    pub fn commit(&mut self, push: bool, cx: &mut Context<Self>) {
+        let title = self.msg.read(cx).text().trim().to_string();
+        let body = self.desc.read(cx).text().trim().to_string();
+        let m = if body.is_empty() { title } else if title.is_empty() { body } else { format!("{title}\n\n{body}") };
+        if m.is_empty() && !self.amend {
+            self.log = Some((false, "コミットメッセージを入力してください".into()));
+            cx.notify();
+            return;
+        }
+        let st = self.data.as_ref().map(|d| d.status.clone());
+        let has_staged = st.as_ref().is_some_and(|s| s.files.iter().any(|f| f.staged()));
+        let mut cmds: Vec<Vec<String>> = Vec::new();
+        if !has_staged && self.settings.stage_all_if_empty && !self.amend {
+            // ステージが空なら、すべての変更を入れる
+            cmds.push(g(&["add", "-A"]));
+        }
+        let mut c = g(&["commit"]);
+        if self.amend {
+            c.push("--amend".into());
+            if m.is_empty() {
+                c.push("--no-edit".into());
+            }
+        }
+        if !m.is_empty() {
+            c.push("-m".into());
+            c.push(m);
+        }
+        cmds.push(c);
+        if push {
+            cmds.push(self.push_cmd());
+            if self.amend {
+                // 修正したコミットは、Push 済みなら履歴が変わるので、安全な強制 Push にする
+                if let Some(l) = cmds.last_mut() {
+                    l.insert(1, "--force-with-lease".into());
+                }
+            }
+        }
+        let label = if push { "コミットして Push" } else { "コミット" };
+        let was_push = push;
+        self.run_ops_then(label, cmds, cx, move |this, r, cx| match r {
+            Ok(_) => {
+                this.msg.update(cx, |t, cx| t.clear(cx));
+                this.desc.update(cx, |e, cx| e.set_text("", cx));
+                this.amend = false;
+            }
+            Err(e) => {
+                if was_push {
+                    this.offer_integrate(e, cx);
+                }
+            }
+        });
+    }
+
+    pub fn push_cmd(&self) -> Vec<String> {
+        match &self.data {
+            // 追跡先がまだ無いブランチは、origin に作って追跡させる
+            Some(d) if d.status.upstream.is_empty() && !d.status.detached => g(&["push", "-u", "origin", &d.status.branch]),
+            _ => g(&["push"]),
+        }
+    }
+
+    pub fn pull_cmd(&self) -> Vec<String> {
+        match self.settings.pull_mode {
+            1 => g(&["pull", "--rebase"]),
+            2 => g(&["pull", "--no-rebase", "--no-edit"]),
+            _ => g(&["pull", "--ff-only"]),
+        }
+    }
+
+    pub fn fetch(&mut self, cx: &mut Context<Self>) {
+        self.run_ops_then("Fetch", vec![g(&["fetch", "--all", "--prune"])], cx, |this, r, _| {
+            if r.is_ok() {
+                this.last_fetch = Some(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0));
+            }
+        });
+    }
+
+    /// ツールバーの主ボタン: 遅れていれば Pull、進んでいれば Push、そうでなければ Fetch。
+    pub fn primary_sync(&mut self, cx: &mut Context<Self>) {
+        let (ahead, behind, has_up) = self.data.as_ref().map(|d| (d.status.ahead, d.status.behind, !d.status.upstream.is_empty())).unwrap_or((0, 0, false));
+        if behind > 0 && has_up {
+            self.pull(cx)
+        } else if ahead > 0 || (!has_up && self.data.as_ref().is_some_and(|d| !d.status.no_commits && !d.remotes.is_empty())) {
+            self.push(cx)
+        } else {
+            self.fetch(cx)
+        }
+    }
+
+    pub fn do_menu(&mut self, a: MenuAct, cx: &mut Context<Self>) {
+        self.pop = None;
+        match a {
+            MenuAct::OpenFolder => self.pick_folder(cx),
+            MenuAct::Clone => self.open_clone(cx),
+            MenuAct::Settings => self.dialog = Some(Dialog::Settings),
+            MenuAct::Quit => cx.quit(),
+            MenuAct::Fetch => self.fetch(cx),
+            MenuAct::Pull => self.pull(cx),
+            MenuAct::Push => self.push(cx),
+            MenuAct::Reload => self.reload(cx, true),
+            MenuAct::Encoding => self.open_encoding(cx),
+            MenuAct::NewBranch => self.open_prompt("ブランチを作成", "新しいブランチの名前（今の位置から作って、切り替えます）", PromptKind::NewBranch, "", cx),
+            MenuAct::Branches => self.dialog = Some(Dialog::Branches),
+            MenuAct::NewTag => self.open_prompt("タグを作成", "タグの名前", PromptKind::NewTag, "", cx),
+            MenuAct::StashNow => self.open_prompt("スタッシュ", "メモ（あとで見分けるための名前）", PromptKind::Stash, "作業中", cx),
+            MenuAct::Stashes => self.dialog = Some(Dialog::Stashes),
+            MenuAct::ShowChanges => {
+                self.tab = Tab::Changes;
+                self.right = Right::Diff;
+            }
+            MenuAct::ShowHistory => self.tab = Tab::History,
+            MenuAct::FilterHistory => {
+                self.tab = Tab::History;
+                self.pending_focus = true;
+            }
+            MenuAct::ToggleTheme => {
+                self.settings.theme = (self.settings.theme + 1) % 3;
+                crate::theme::set_light(match self.settings.theme {
+                    1 => true,
+                    2 => false,
+                    _ => crate::theme::system_is_light(),
+                });
+                self.save_settings();
+            }
+            MenuAct::Help(k) => {
+                let (t, b, c) = crate::help::help(k);
+                self.dialog = Some(Dialog::Info { title: t.into(), body: format!("{b}\n\n実行される命令: {c}") });
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn pull(&mut self, cx: &mut Context<Self>) {
+        let c = self.pull_cmd();
+        self.run_ops("Pull", vec![c], cx);
+    }
+
+    pub fn push(&mut self, cx: &mut Context<Self>) {
+        let c = self.push_cmd();
+        self.run_ops_then("Push", vec![c], cx, |this, r, cx| {
+            if let Err(e) = r {
+                this.offer_integrate(e, cx);
+            }
+        });
+    }
+
+    /// Push が「リモートのほうが新しい」で拒否されたら、取り込む方法を選んでもらう。
+    pub fn offer_integrate(&mut self, err: &str, cx: &mut Context<Self>) {
+        let rejected = err.contains("rejected") || err.contains("non-fast-forward") || err.contains("fetch first");
+        if !rejected {
+            return;
+        }
+        let push = self.push_cmd();
+        self.dialog = Some(Dialog::Confirm {
+            title: "Push が拒否されました".into(),
+            body: "リモートに、手元にない新しいコミットがあります。取り込んでから Push しなおします。取り込み方を選んでください。競合したときは、1 ファイルずつ解決する画面が開きます。".into(),
+            buttons: vec![
+                ("リベースで取り込む".into(), act("リベースして Push", vec![g(&["pull", "--rebase"]), push.clone()])),
+                ("マージで取り込む".into(), act("マージして Push", vec![g(&["pull", "--no-rebase", "--no-edit"]), push])),
+            ],
+        });
+        cx.notify();
+    }
+
+    pub fn switch(&mut self, name: &str, cx: &mut Context<Self>) {
+        self.run_ops("ブランチを切り替え", vec![g(&["switch", name])], cx);
+    }
+
+    pub fn switch_remote(&mut self, remote_name: &str, cx: &mut Context<Self>) {
+        let local = remote_name.split_once('/').map(|(_, b)| b).unwrap_or(remote_name);
+        self.run_ops("リモートのブランチを取得", vec![g(&["switch", "-c", local, "--track", remote_name])], cx);
+    }
+
+    pub fn open_prompt(&mut self, title: &str, label: &str, kind: PromptKind, initial: &str, cx: &mut Context<Self>) {
+        let init = initial.to_string();
+        let input = cx.new(|cx| {
+            let mut t = TextInput::new(cx, "");
+            t.content = init.into();
+            t.selected_range = t.content.len()..t.content.len();
+            t
+        });
+        self.dialog = Some(Dialog::Prompt { title: title.into(), label: label.into(), input, kind });
+        self.pending_focus = true;
+        cx.notify();
+    }
+
+    pub fn submit_prompt(&mut self, cx: &mut Context<Self>) {
+        let Some(Dialog::Prompt { input, kind, .. }) = &self.dialog else { return };
+        let v = input.read(cx).text().trim().to_string();
+        if v.is_empty() {
+            return;
+        }
+        let kind = kind.clone();
+        self.dialog = None;
+        match kind {
+            PromptKind::NewBranch => self.run_ops("ブランチを作成", vec![g(&["switch", "-c", &v])], cx),
+            PromptKind::BranchAt(h) => self.run_ops("ブランチを作成", vec![g(&["switch", "-c", &v, &h])], cx),
+            PromptKind::NewTag => self.run_ops("タグを作成", vec![g(&["tag", &v])], cx),
+            PromptKind::TagAt(h) => self.run_ops("タグを作成", vec![g(&["tag", &v, &h])], cx),
+            PromptKind::Stash => self.run_ops("スタッシュ", vec![g(&["stash", "push", "-u", "-m", &v])], cx),
+        }
+        cx.notify();
+    }
+
+    pub fn delete_branch(&mut self, name: &str, cx: &mut Context<Self>) {
+        let body = format!("ブランチ「{name}」を削除します。「削除」は、マージ済みのときだけ消します。まだマージしていない変更ごと消すには「強制削除」を選びます（元に戻せません）。");
+        self.dialog = Some(Dialog::Confirm {
+            title: "ブランチを削除".into(),
+            body,
+            buttons: vec![
+                ("削除".into(), act("ブランチを削除", vec![g(&["branch", "-d", name])])),
+                ("強制削除".into(), act("ブランチを強制削除", vec![g(&["branch", "-D", name])])),
+            ],
+        });
+        cx.notify();
+    }
+
+    pub fn delete_tag(&mut self, name: &str, cx: &mut Context<Self>) {
+        let body = format!("タグ「{name}」を手元から削除します（リモートのタグは消しません）。");
+        self.confirm("タグを削除", &body, act("タグを削除", vec![g(&["tag", "-d", name])]), cx);
+    }
+
+    pub fn delete_remote_branch(&mut self, name: &str, cx: &mut Context<Self>) {
+        let Some((remote, b)) = name.split_once('/') else { return };
+        let body = format!("リモート「{remote}」のブランチ「{b}」を削除します。ほかの人にも影響します。");
+        self.confirm("リモートのブランチを削除", &body, act("リモートのブランチを削除", vec![g(&["push", remote, "--delete", b])]), cx);
+    }
+
+    pub fn merge(&mut self, name: &str, cx: &mut Context<Self>) {
+        let cur = self.data.as_ref().map(|d| d.status.branch.clone()).unwrap_or_default();
+        let body = format!("「{name}」を、今のブランチ「{cur}」に取り込みます（マージ）。競合したときは、解決する画面が開きます。");
+        self.confirm("マージ", &body, act("マージ", vec![g(&["merge", "--no-edit", name])]), cx);
+    }
+
+    pub fn rebase_onto(&mut self, name: &str, cx: &mut Context<Self>) {
+        let cur = self.data.as_ref().map(|d| d.status.branch.clone()).unwrap_or_default();
+        let body = format!("今のブランチ「{cur}」のコミットを、「{name}」の先頭へ付け替えます（リベース）。履歴が書き換わります。Push 済みのブランチには使わないでください。");
+        self.confirm("リベース", &body, act("リベース", vec![g(&["rebase", name])]), cx);
+    }
+
+    pub fn push_tag(&mut self, name: &str, cx: &mut Context<Self>) {
+        self.run_ops("タグを Push", vec![g(&["push", "origin", &format!("refs/tags/{name}")])], cx);
+    }
+
+    pub fn stash_apply(&mut self, r: &str, pop: bool, cx: &mut Context<Self>) {
+        self.run_ops(if pop { "スタッシュを取り出し" } else { "スタッシュを適用" }, vec![g(&["stash", if pop { "pop" } else { "apply" }, r])], cx);
+    }
+
+    pub fn stash_drop(&mut self, r: &str, cx: &mut Context<Self>) {
+        let body = format!("スタッシュ「{r}」を削除します。元に戻せません。");
+        self.confirm("スタッシュを削除", &body, act("スタッシュを削除", vec![g(&["stash", "drop", r])]), cx);
+    }
+
+    pub fn cherry_pick(&mut self, h: &str, cx: &mut Context<Self>) {
+        let body = format!("コミット {} を、今のブランチにコピーします（チェリーピック）。", &h[..h.len().min(8)]);
+        self.confirm("チェリーピック", &body, act("チェリーピック", vec![g(&["cherry-pick", h])]), cx);
+    }
+
+    pub fn revert(&mut self, h: &str, cx: &mut Context<Self>) {
+        let body = format!("コミット {} の変更を打ち消す、新しいコミットを作ります（リバート）。", &h[..h.len().min(8)]);
+        self.confirm("リバート", &body, act("リバート", vec![g(&["revert", "--no-edit", h])]), cx);
+    }
+
+    /// 作業の途中（リベース・マージ・チェリーピック・リバート）を続ける・中止する。
+    pub fn continue_or_abort(&mut self, abort: bool, cx: &mut Context<Self>) {
+        let Some(st) = self.data.as_ref().map(|d| d.status.clone()) else { return };
+        let (name, cmd) = if st.rebasing {
+            ("リベース", if abort { g(&["rebase", "--abort"]) } else { g(&["rebase", "--continue"]) })
+        } else if st.merging {
+            ("マージ", if abort { g(&["merge", "--abort"]) } else { g(&["commit", "--no-edit"]) })
+        } else if st.picking {
+            ("チェリーピック", if abort { g(&["cherry-pick", "--abort"]) } else { g(&["cherry-pick", "--continue"]) })
+        } else {
+            ("リバート", if abort { g(&["revert", "--abort"]) } else { g(&["revert", "--continue"]) })
+        };
+        let label = format!("{name}を{}", if abort { "中止" } else { "続ける" });
+        if abort {
+            let body = format!("{name}を中止して、始める前の状態に戻します。");
+            self.confirm(&label, &body, act(&label, vec![cmd]), cx);
+        } else {
+            self.run_ops(&label, vec![cmd], cx);
+        }
+    }
+
+    pub fn skip_rebase(&mut self, cx: &mut Context<Self>) {
+        self.run_ops("このコミットを飛ばす", vec![g(&["rebase", "--skip"])], cx);
+    }
+
+    // ------------------------------------------------------------ クローン
+
+    pub fn open_clone(&mut self, cx: &mut Context<Self>) {
+        let url = cx.new(|cx| TextInput::new(cx, "https://github.com/ユーザー/リポジトリ.git"));
+        let base = if self.settings.clone_dir.is_empty() {
+            std::env::var("USERPROFILE").map(|u| format!(r"{u}\Documents\GitHub")).unwrap_or_default()
+        } else {
+            self.settings.clone_dir.clone()
+        };
+        let dir = cx.new(|cx| {
+            let mut t = TextInput::new(cx, "置き場所");
+            t.content = base.clone().into();
+            t.selected_range = t.content.len()..t.content.len();
+            t
+        });
+        self.dialog = Some(Dialog::Clone { url, dir });
+        self.pending_focus = true;
+        cx.notify();
+    }
+
+    pub fn do_clone(&mut self, cx: &mut Context<Self>) {
+        let Some(Dialog::Clone { url, dir }) = &self.dialog else { return };
+        let url = url.read(cx).text().trim().to_string();
+        let base = dir.read(cx).text().trim().to_string();
+        if url.is_empty() || base.is_empty() {
+            return;
+        }
+        let name = url.trim_end_matches('/').rsplit(['/', ':']).next().unwrap_or("repo").trim_end_matches(".git").to_string();
+        let dest = Path::new(&base).join(&name);
+        self.dialog = None;
+        self.busy = Some("クローン".into());
+        self.settings.clone_dir = base.clone();
+        cx.notify();
+        let d2 = dest.clone();
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let r = cx
+                .background_spawn(async move {
+                    let _ = std::fs::create_dir_all(&base);
+                    let r = run_git(Path::new(&base), &["clone", "--", &url, &d2.to_string_lossy()]);
+                    if r.ok() { Ok(()) } else { Err(r.err.trim().to_string()) }
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                this.busy = None;
+                match r {
+                    Ok(()) => {
+                        this.log = Some((true, format!("クローンしました: {}", dest.display())));
+                        this.add_repo_path(dest);
+                        this.select_repo(this.cur.unwrap_or(0), cx);
+                    }
+                    Err(e) => {
+                        this.log = Some((false, format!("クローンに失敗: {}", first_lines(&e, 5))));
+                        cx.notify();
+                    }
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    // ------------------------------------------------------------ 直接編集
+
+    pub fn start_edit(&mut self, path: String, cx: &mut Context<Self>) {
+        let Some(repo) = self.repo() else { return };
+        let bytes = match std::fs::read(repo.join(&path)) {
+            Ok(b) => b,
+            Err(e) => {
+                self.log = Some((false, format!("ファイルを読めませんでした: {e}")));
+                cx.notify();
+                return;
+            }
+        };
+        match encoding::decode(&bytes) {
+            Ok((kind, text)) if matches!(kind, Kind::Utf8 | Kind::Utf8Bom) => {
+                let crlf = text.contains("\r\n");
+                let ed = cx.new(|cx| Editor::new(cx, &text.replace("\r\n", "\n")));
+                self.subscribe_editor(&ed, cx);
+                self.right = Right::Edit(EditState { path, editor: ed, crlf, bom: kind == Kind::Utf8Bom });
+                self.pending_focus = true;
+            }
+            _ => {
+                self.log = Some((false, "UTF-8 のテキストファイルだけ編集できます".into()));
+            }
+        }
+        cx.notify();
+    }
+
+    fn subscribe_editor(&mut self, ed: &Entity<Editor>, cx: &mut Context<Self>) {
+        let s = cx.subscribe(ed, |this, _, ev: &EditorEvent, cx| match ev {
+            EditorEvent::Save => this.save_editor(cx),
+        });
+        self.subs.push(s);
+    }
+
+    pub fn save_editor(&mut self, cx: &mut Context<Self>) {
+        let Some(repo) = self.repo() else { return };
+        match &self.right {
+            Right::Edit(st) => {
+                let mut t = st.editor.read(cx).text().to_string();
+                if st.crlf {
+                    t = t.replace('\n', "\r\n");
+                }
+                let mut bytes = Vec::new();
+                if st.bom {
+                    bytes.extend([0xEF, 0xBB, 0xBF]);
+                }
+                bytes.extend(t.into_bytes());
+                let path = st.path.clone();
+                let ok = std::fs::write(repo.join(&path), bytes).is_ok();
+                self.log = Some((ok, if ok { format!("{path} を保存しました") } else { "保存できませんでした".into() }));
+                if ok {
+                    if let Right::Edit(st) = &self.right {
+                        st.editor.update(cx, |e, _| e.dirty = false);
+                    }
+                    self.reload(cx, false);
+                }
+            }
+            Right::Conflict(_) => self.save_conflict(cx),
+            Right::Diff => {}
+        }
+        cx.notify();
+    }
+
+    pub fn close_right(&mut self, cx: &mut Context<Self>) {
+        self.right = Right::Diff;
+        self.diff.clear();
+        self.sel_file = None;
+        cx.notify();
+    }
+
+    // ------------------------------------------------------------ 競合の解決
+
+    pub fn open_conflict(&mut self, path: String, cx: &mut Context<Self>) {
+        let Some(repo) = self.repo() else { return };
+        let rebasing = self.data.as_ref().is_some_and(|d| d.status.rebasing);
+        let text = match std::fs::read(repo.join(&path)) {
+            Ok(b) => match encoding::decode(&b) {
+                Ok((_, t)) => t,
+                Err(_) => String::from_utf8_lossy(&b).into_owned(),
+            },
+            Err(_) => String::new(),
+        };
+        let crlf = text.contains("\r\n");
+        let mut segs = conflict::parse(&text.replace("\r\n", "\n"));
+        if rebasing {
+            // リベース中は、ours が取り込み先で、theirs が自分のコミット。画面では「手元」が自分のものになるよう入れ替える
+            for s in &mut segs {
+                if let Segment::Conflict { ours, theirs, ours_label, theirs_label, .. } = s {
+                    std::mem::swap(ours, theirs);
+                    std::mem::swap(ours_label, theirs_label);
+                }
+            }
+        }
+        let built = conflict::build(&segs);
+        let ed = cx.new(|cx| Editor::new(cx, &built));
+        self.subscribe_editor(&ed, cx);
+        self.sel_file = Some((path.clone(), false));
+        self.right = Right::Conflict(ConflictState { path, segs, editor: ed, crlf, swapped: rebasing });
+        self.pending_focus = true;
+        cx.notify();
+    }
+
+    pub fn resolve_choice(&mut self, idx: usize, c: Choice, cx: &mut Context<Self>) {
+        if let Right::Conflict(st) = &mut self.right {
+            let mut n = 0;
+            for s in &mut st.segs {
+                if let Segment::Conflict { choice, .. } = s {
+                    if n == idx {
+                        *choice = c;
+                    }
+                    n += 1;
+                }
+            }
+            let t = conflict::build(&st.segs);
+            st.editor.update(cx, |e, cx| e.set_text(&t, cx));
+        }
+        cx.notify();
+    }
+
+    /// ファイル全体を、片方の版にする（中身の競合マーカーがない、削除と変更の競合などにも使う）。
+    pub fn resolve_whole(&mut self, path: &str, ours: bool, cx: &mut Context<Self>) {
+        let swapped = matches!(&self.right, Right::Conflict(st) if st.swapped);
+        let side = if ours != swapped { "--ours" } else { "--theirs" };
+        let p = path.to_string();
+        self.right = Right::Diff;
+        self.run_ops("ファイル全体を採用", vec![g(&["checkout", side, "--", &p]), g(&["add", "--", &p])], cx);
+    }
+
+    pub fn save_conflict(&mut self, cx: &mut Context<Self>) {
+        let Some(repo) = self.repo() else { return };
+        let Right::Conflict(st) = &self.right else { return };
+        let mut t = st.editor.read(cx).text().to_string();
+        if t.lines().any(|l| l.starts_with("<<<<<<<") || l.starts_with(">>>>>>>") || l == "=======") {
+            self.log = Some((false, "競合のマーカーが残っています。すべて解決してから保存してください".into()));
+            cx.notify();
+            return;
+        }
+        if st.crlf {
+            t = t.replace('\n', "\r\n");
+        }
+        let path = st.path.clone();
+        if std::fs::write(repo.join(&path), t).is_err() {
+            self.log = Some((false, "保存できませんでした".into()));
+            cx.notify();
+            return;
+        }
+        self.right = Right::Diff;
+        self.sel_file = None;
+        self.run_ops("解決済みにする", vec![g(&["add", "--", &path])], cx);
+    }
+
+    // ------------------------------------------------------------ 文字コード・改行
+
+    pub fn open_encoding(&mut self, cx: &mut Context<Self>) {
+        self.dialog = Some(Dialog::Encoding { opts: EncOptions::default(), report: None, applied: false });
+        cx.notify();
+    }
+
+    pub fn run_encoding(&mut self, apply: bool, cx: &mut Context<Self>) {
+        let (Some(repo), Some(Dialog::Encoding { opts, .. })) = (self.repo(), &self.dialog) else { return };
+        let opts = opts.clone();
+        self.busy = Some("文字コードの確認".into());
+        cx.notify();
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let r = cx
+                .background_spawn(async move {
+                    let ls = run_git(&repo, &["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
+                    let files: Vec<String> = ls.out.split('\0').filter(|s| !s.is_empty()).map(String::from).collect();
+                    encoding::convert_files(&repo, &files, &opts, apply)
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                this.busy = None;
+                if let Some(Dialog::Encoding { report, applied, .. }) = &mut this.dialog {
+                    *report = Some(r);
+                    *applied = apply;
+                }
+                if apply {
+                    this.reload(cx, true);
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    // ------------------------------------------------------------ 自動同期
+
+    /// 登録したリポジトリを裏で Fetch する（`pull` なら、安全なときだけ Pull もする）。
+    pub fn sync_background(&mut self, cx: &mut Context<Self>, pull: bool) {
+        self.last_sync = Instant::now();
+        let paths: Vec<String> = self.settings.repos.iter().filter(|r| r.auto_sync).map(|r| r.path.clone()).collect();
+        if paths.is_empty() {
+            return;
+        }
+        let do_pull = pull && self.settings.auto_pull;
+        let notify = self.settings.notify;
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let out = cx.background_spawn(async move { sync_all(&paths, 1, do_pull) }).await;
+            this.update(cx, |this, cx| {
+                let updated = out.iter().filter(|o| o.updated).count();
+                let failed = out.iter().filter(|o| o.failed).count();
+                let news: Vec<&str> = out.iter().filter(|o| o.behind > 0 || o.updated).map(|o| o.line.as_str()).collect();
+                if updated > 0 || !news.is_empty() {
+                    let text = news.join("\n");
+                    this.log = Some((true, format!("自動同期: {}", first_lines(&text, 3))));
+                    if notify && !cx.active_window().is_some() {
+                        crate::toast::show("KGit  自動同期", &text);
+                    }
+                } else if failed > 0 && this.log.is_none() {
+                    this.log = Some((false, "自動同期: うまくいかなかったリポジトリがあります".into()));
+                }
+                if this.busy.is_none() {
+                    this.reload(cx, true);
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+}
+
+pub fn note(t: &str) -> DiffLine {
+    DiffLine { kind: kgit_core::DiffKind::Note, old_no: 0, new_no: 0, text: t.into() }
+}
+
+pub fn first_lines(s: &str, n: usize) -> String {
+    s.lines().take(n).collect::<Vec<_>>().join("\n")
+}

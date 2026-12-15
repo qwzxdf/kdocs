@@ -133,6 +133,7 @@ pub fn load_repo(path: &Path, n_commits: usize, full: bool) -> Result<RepoData, 
     let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
     let h_status = spawn(s(&["status", "--porcelain=v1", "-z", "-b"]));
     let h_dir = spawn(s(&["rev-parse", "--absolute-git-dir"]));
+    let h_stat = spawn(s(&["diff", "--numstat", "--no-renames", "--no-ext-diff", "HEAD"]));
     let h_full = full.then(|| {
         (
             spawn(vec![
@@ -149,6 +150,7 @@ pub fn load_repo(path: &Path, n_commits: usize, full: bool) -> Result<RepoData, 
     });
     let rs = h_status.join().unwrap_or_default();
     let rd = h_dir.join().unwrap_or_default();
+    let rst = h_stat.join().unwrap_or_default();
     let full_res = h_full.map(|(a, b, c, d)| {
         (a.join().unwrap_or_default(), b.join().unwrap_or_default(), c.join().unwrap_or_default(), d.join().unwrap_or_default())
     });
@@ -158,6 +160,14 @@ pub fn load_repo(path: &Path, n_commits: usize, full: bool) -> Result<RepoData, 
     }
     let mut d = RepoData { git_dir: rd.out.trim().into(), status: parse_status(&rs.out), max_lanes: 1, ..Default::default() };
     let g = Path::new(&d.git_dir);
+    for line in rst.out.lines() {
+        let mut f = line.splitn(3, '\t');
+        if let (Some(a), Some(b), Some(p)) = (f.next(), f.next(), f.next()) {
+            if let (Ok(a), Ok(b)) = (a.parse(), b.parse()) {
+                d.stats.insert(p.to_string(), (a, b));
+            }
+        }
+    }
     d.status.rebasing = g.join("rebase-merge").exists() || g.join("rebase-apply").exists();
     d.status.merging = g.join("MERGE_HEAD").exists();
     d.status.picking = g.join("CHERRY_PICK_HEAD").exists();
