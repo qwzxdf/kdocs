@@ -168,6 +168,8 @@ pub struct KGit {
     pub log: Option<(bool, String)>,
     pub busy: Option<String>,
     pub generation: u64,
+    /// すでに見た変更ファイル（リポジトリ, パス）。初めて見たものだけ、自動でチェック（ステージ）を入れる
+    pub seen: std::collections::HashSet<(String, String)>,
     pub diff_scroll: UniformListScrollHandle,
     pub history_scroll: UniformListScrollHandle,
     pub dialog: Option<Dialog>,
@@ -228,6 +230,7 @@ impl KGit {
             subs: Vec::new(),
             last_sync: Instant::now(),
             pending_focus: false,
+            seen: Default::default(),
             gh: kgit_core::github::load_token(),
             publish_after_login: false,
             gh_session: 0,
@@ -404,7 +407,33 @@ impl KGit {
                         let auto_commit = (std::env::var("KGIT_SELECT").as_deref() == Ok("commit") && this.sel_commit.is_none()).then(|| d.commits.first().map(|c| c.hash.clone())).flatten();
                         let auto_file = (std::env::var("KGIT_SELECT").as_deref() == Ok("file") && this.sel_file.is_none()).then(|| d.status.files.first().map(|f| f.path.clone())).flatten();
                         let first_conflict = d.status.files.iter().find(|f| f.conflicted).map(|f| f.path.clone());
+                        // 初めて見つけた変更ファイルには、自動でチェック（ステージ）を入れる。外したファイルは外したまま
+                        let repo_key = this.repo().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+                        let mut fresh: Vec<String> = Vec::new();
+                        if !d.status.in_trouble() {
+                            for f in &d.status.files {
+                                if this.seen.insert((repo_key.clone(), f.path.clone())) && !f.conflicted && (f.unstaged() || f.untracked()) {
+                                    fresh.push(f.path.clone());
+                                }
+                            }
+                        }
                         this.data = Some(d);
+                        if !fresh.is_empty() {
+                            if let Some(repo) = this.repo() {
+                                cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+                                    cx.background_spawn(async move {
+                                        for chunk in fresh.chunks(100) {
+                                            let mut a: Vec<&str> = vec!["add", "--"];
+                                            a.extend(chunk.iter().map(String::as_str));
+                                            run_git(&repo, &a);
+                                        }
+                                    })
+                                    .await;
+                                    this.update(cx, |this, cx| this.reload(cx, false)).ok();
+                                })
+                                .detach();
+                            }
+                        }
                         if std::mem::take(&mut this.open_conflict_after) {
                             if let Some(p) = first_conflict {
                                 this.tab = Tab::Changes;
