@@ -115,6 +115,8 @@ pub struct RepoData {
     pub remotes: Vec<String>,
     /// ファイルごとの（追加行数, 削除行数）。HEAD との差
     pub stats: std::collections::HashMap<String, (u32, u32)>,
+    /// コミットごとの（追加行数, 削除行数）
+    pub commit_stats: std::collections::HashMap<String, (u32, u32)>,
 }
 
 #[derive(Debug, Clone, Default)]

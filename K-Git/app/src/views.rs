@@ -201,7 +201,7 @@ impl KGit {
 
     // ------------------------------------------------------------ 上: メニューバー・ツールバー
 
-    fn menu_items(i: usize) -> Vec<Option<(&'static str, &'static str, MenuAct)>> {
+    fn menu_items(i: usize, signed_in: bool) -> Vec<Option<(&'static str, &'static str, MenuAct)>> {
         use MenuAct::*;
         let m = |l, k, a| Some((l, k, a));
         match i {
@@ -211,6 +211,7 @@ impl KGit {
             3 => vec![m("変更をスタッシュ…", "", StashNow), m("スタッシュの一覧…", "", Stashes)],
             4 => vec![m("変更", "", ShowChanges), m("履歴", "", ShowHistory), m("履歴を絞り込む", "Ctrl+F", FilterHistory), None, m("テーマを切り替える", "", ToggleTheme)],
             5 => vec![m("文字コード・改行をそろえる…", "", Encoding), m("設定…", "Ctrl+,", Settings)],
+            6 => vec![if signed_in { m("サインアウト", "", GhSignOut) } else { m("サインイン…", "", GhSignIn) }],
             _ => vec![
                 m("フェッチ・プル・プッシュとは", "", Help("fetch")),
                 m("コミットとは", "", Help("commit")),
@@ -279,7 +280,11 @@ impl KGit {
     }
 
     fn menubar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let names = ["ファイル", "リポジトリ", "ブランチ", "スタッシュ", "表示", "ツール", "ヘルプ"];
+        let gh_label = match &self.gh {
+            Some((l, _)) => format!("GitHub: {l}"),
+            None => "GitHub にログイン".to_string(),
+        };
+        let names: Vec<String> = ["ファイル", "リポジトリ", "ブランチ", "スタッシュ", "表示", "ツール", gh_label.as_str(), "ヘルプ"].iter().map(|s| s.to_string()).collect();
         let mut bar = div().h(px(38.)).flex_none().flex().items_center().px_3().gap_0p5();
         for (i, n) in names.iter().enumerate() {
             let open = self.pop == Some(Pop::Menu(i));
@@ -295,7 +300,7 @@ impl KGit {
                     .cursor_pointer()
                     .bg(if open { hover() } else { bg() })
                     .hover(|s| s.bg(hover()))
-                    .child(*n)
+                    .child(n.clone())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.pop = Some(Pop::Menu(i));
                         cx.notify();
@@ -303,7 +308,7 @@ impl KGit {
             );
             if open {
                 let mut f = Self::flyout(280.);
-                for (k, it) in Self::menu_items(i).into_iter().enumerate() {
+                for (k, it) in Self::menu_items(i, self.gh.is_some()).into_iter().enumerate() {
                     match it {
                         None => f = f.child(div().h_px().my_1().mx_2().bg(border())),
                         Some((label, key, a)) => {
@@ -587,8 +592,22 @@ impl KGit {
         let (add, del) = self.data.as_ref().and_then(|d| d.stats.get(&f.path).copied()).unwrap_or((0, 0));
         let (badge, bcol) = ext_badge(&name);
         let is_dir = f.path.ends_with('/');
+        let (c1, c2, c3, c4) = (f.path.clone(), f.path.clone(), f.path.clone(), f.path.clone());
         let mut row = div()
             .id(("file", idx))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+                    let mut items = vec![("パスをコピー".to_string(), CtxAct::CopyText(c1.clone()))];
+                    if !conflicted {
+                        items.insert(0, ("編集".into(), CtxAct::EditFile(c2.clone())));
+                        items.insert(1, ("変更を破棄".into(), CtxAct::DiscardFile(c3.clone())));
+                        items.insert(2, ("無視に追加".into(), CtxAct::IgnoreFile(c4.clone())));
+                    }
+                    this.ctx = Some((ev.position, items));
+                    cx.notify();
+                }),
+            )
             .flex()
             .items_center()
             .gap_3()
@@ -682,6 +701,8 @@ impl KGit {
         let amend = self.amend;
         let tlen = self.msg.read(cx).content.chars().count();
         let branch = self.data.as_ref().map(|d| d.status.branch.clone()).unwrap_or_default();
+        // Push 前（まだリモートにない）のコミットだけ、取り消せる
+        let undo = self.last_commit.clone().filter(|_| self.data.as_ref().is_some_and(|d| d.status.ahead > 0 || d.status.upstream.is_empty()));
         div()
             .w(px(450.))
             .flex_none()
@@ -740,7 +761,19 @@ impl KGit {
                             .gap_2()
                             .child(primary("commit", format!("✓ {branch} にコミット"), idle && title_ok).flex_1().on_click(cx.listener(|this, _, _, cx| this.commit(false, cx))))
                             .child(button("commit-push", "⤒ コミットして プッシュ", idle && title_ok).flex_1().on_click(cx.listener(|this, _, _, cx| this.commit(true, cx)))),
-                    ),
+                    )
+                    .children(undo.map(|t| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(panel_hi())
+                            .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_size(px(12.)).child(format!("コミットしました：{t}")))
+                            .child(button("undo", "↶ Undo", idle).on_click(cx.listener(|this, _, _, cx| this.undo_commit(cx))))
+                    })),
             )
             .into_any_element()
     }
@@ -783,10 +816,10 @@ impl KGit {
         }
     }
 
-    fn diff_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let has = !self.diff.is_empty();
-        let body = if !has {
-            if self.sel_file.is_some() || self.detail.is_some() {
+    /// 差分そのもの（行番号つき）。何も選んでいないときは案内を出す。
+    fn diff_body(&self, cx: &mut Context<Self>) -> AnyElement {
+        if self.diff.is_empty() {
+            return if self.sel_file.is_some() || self.detail.is_some() {
                 div().flex_1().flex().items_center().justify_center().text_color(dim()).child("差分はありません").into_any_element()
             } else {
                 div()
@@ -797,29 +830,39 @@ impl KGit {
                     .items_center()
                     .justify_center()
                     .child(div().text_size(px(40.)).text_color(dim()).child("🗎"))
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(dim()).child("差分を表示します"))
-                    .child(div().text_size(px(12.)).text_color(dim()).child("ファイルやコミットを選んでください"))
+                    .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child("差分を表示します"))
+                    .child(div().text_size(px(12.)).text_color(dim()).child("左の一覧から ファイルやコミットを選んでください"))
                     .into_any_element()
-            }
-        } else {
-            uniform_list(
-                "diff",
-                self.diff.len(),
-                cx.processor(|this, range: Range<usize>, _w, _cx| range.map(|i| diff_row(&this.diff[i], i)).collect::<Vec<_>>()),
-            )
-            .track_scroll(&self.diff_scroll)
-            .flex_1()
-            .into_any_element()
-        };
-        let mut actions = div().flex().items_center().gap_1();
+            };
+        }
+        uniform_list(
+            "diff",
+            self.diff.len(),
+            cx.processor(|this, range: Range<usize>, _w, _cx| range.map(|i| diff_row(&this.diff[i], i)).collect::<Vec<_>>()),
+        )
+        .track_scroll(&self.diff_scroll)
+        .flex_1()
+        .into_any_element()
+    }
+
+    fn diff_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let selected = self.sel_file.clone();
+        let (add, del) = selected
+            .as_ref()
+            .and_then(|(p, _)| self.data.as_ref().and_then(|d| d.stats.get(p).copied()))
+            .unwrap_or((0, 0));
+        let mut head = div().h(px(52.)).flex_none().px_4().flex().items_center().gap_3();
+        if let Some((p, _)) = selected.clone() {
+            let name = p.rsplit('/').next().unwrap_or(&p).to_string();
+            head = head
+                .child(div().min_w_0().overflow_hidden().whitespace_nowrap().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).child(name))
+                .children((add > 0).then(|| div().text_size(px(12.)).text_color(add_fg()).child(format!("+{add}"))))
+                .children((del > 0).then(|| div().text_size(px(12.)).text_color(del_fg()).child(format!("−{del}"))));
+        }
+        head = head.child(div().flex_1());
         if self.tab == Tab::Changes {
-            if let Some((p, _)) = self.sel_file.clone() {
-                let (p1, p2, p3) = (p.clone(), p.clone(), p.clone());
-                actions = actions
-                    .child(link("a-edit", "編集").on_click(cx.listener(move |this, _, _, cx| this.start_edit(p1.clone(), cx))))
-                    .child(link("a-discard", "破棄").on_click(cx.listener(move |this, _, _, cx| this.discard(&p2, cx))))
-                    .child(link("a-ignore", "無視に追加").on_click(cx.listener(move |this, _, _, cx| this.ignore(&p3, cx))))
-                    .child(self.help_btn("discard", cx));
+            if let Some((p, _)) = selected {
+                head = head.child(button("a-edit", "✎ 編集", true).on_click(cx.listener(move |this, _, _, cx| this.start_edit(p.clone(), cx))));
             }
         }
         let ws = self.ignore_ws;
@@ -829,88 +872,115 @@ impl KGit {
             .h_full()
             .flex()
             .flex_col()
-            .child(
-                div()
-                    .h(px(52.))
-                    .flex_none()
-                    .px_4()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_size(px(13.)).text_color(dim()).child(self.diff_title.clone()))
-                    .child(actions)
-                    .child(button("ws", "☼ 空白を無視", true).bg(if ws { select() } else { panel_hi() }).on_click(cx.listener(|this, _, _, cx| this.toggle_ws(cx)))),
-            )
-            .child(body)
+            .child(head.child(button("ws", "☼ 空白を無視", true).bg(if ws { select() } else { panel_hi() }).on_click(cx.listener(|this, _, _, cx| this.toggle_ws(cx)))))
+            .child(self.diff_body(cx))
     }
 
     fn conflict_pane(&self, st: &ConflictState, cx: &mut Context<Self>) -> impl IntoElement {
-        let path = st.path.clone();
-        let (p1, p2) = (path.clone(), path.clone());
         let total = kgit_core::conflict::conflict_count(&st.segs);
-        let left = kgit_core::conflict::unresolved_count(&st.segs);
-        let mut cards = div().id("cards").flex().flex_col().gap_2().p_2().overflow_y_scroll().max_h(px(300.)).flex_none();
+        let left = st.results.iter().filter(|e| e.read(cx).text().is_empty()).count();
+        let mono = |t: String| div().font_family("Consolas").text_size(px(12.)).text_color(dim()).whitespace_nowrap().overflow_hidden().child(t);
+        let mut body = div().id("cards").flex_1().min_h_0().overflow_y_scroll().flex().flex_col().gap_2().px_4().pb_3();
         let mut n = 0usize;
         for s in &st.segs {
-            if let Segment::Conflict { ours, theirs, ours_label, theirs_label, choice } = s {
-                let i = n;
-                n += 1;
-                let pick = |id: &'static str, label: &str, c: Choice, cx: &mut Context<Self>| {
-                    let on = *choice == c;
-                    button((id, i), label.to_string(), true)
-                        .bg(if on { accent_bg() } else { panel_hi() })
-                        .on_click(cx.listener(move |this, _, _, cx| this.resolve_choice(i, c, cx)))
-                };
-                let side = |title: String, text: &str, color: Rgba| {
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .rounded_md()
-                        .border_1()
-                        .border_color(border())
-                        .child(div().px_2().py_0p5().text_size(px(11.)).text_color(color).bg(panel()).child(title))
-                        .child(
-                            div()
-                                .px_2()
-                                .py_1()
-                                .max_h(px(120.))
-                                .overflow_hidden()
-                                .font_family("Consolas")
-                                .text_size(px(12.))
-                                .bg(input_bg())
-                                .whitespace_nowrap()
-                                .child(if text.is_empty() { "（なし）".to_string() } else { text.trim_end().to_string() }),
-                        )
-                };
-                cards = cards.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .child(div().text_size(px(12.)).text_color(if *choice == Choice::Unresolved { warn() } else { add_fg() }).child(format!("競合 {} / {}{}", i + 1, total, if *choice == Choice::Unresolved { "（未解決）" } else { "（解決済み）" })))
-                        .child(div().flex().gap_2().child(side(format!("手元 {ours_label}"), ours, accent())).child(side(format!("相手 {theirs_label}"), theirs, warn())))
-                        .child(
-                            div()
-                                .flex()
-                                .gap_1()
-                                .child(pick("c-ours", "手元を採用", Choice::Ours, cx))
-                                .child(pick("c-theirs", "相手を採用", Choice::Theirs, cx))
-                                .child(pick("c-both", "両方（手元→相手）", Choice::Both, cx))
-                                .child(pick("c-both2", "両方（相手→手元）", Choice::BothReverse, cx)),
-                        ),
-                );
+            match s {
+                Segment::Text(t) => {
+                    // 長い文脈は、前と後ろの数行だけ見せる
+                    let lines: Vec<&str> = t.trim_end_matches('\n').split('\n').collect();
+                    let mut col = div().flex().flex_col();
+                    if lines.len() > 8 {
+                        for l in &lines[..3] {
+                            col = col.child(mono(l.to_string()));
+                        }
+                        col = col.child(mono(format!("…（{} 行）", lines.len() - 6)));
+                        for l in &lines[lines.len() - 3..] {
+                            col = col.child(mono(l.to_string()));
+                        }
+                    } else if !t.is_empty() {
+                        for l in lines {
+                            col = col.child(mono(l.to_string()));
+                        }
+                    }
+                    body = body.child(col);
+                }
+                Segment::Conflict { ours, theirs, ours_label, theirs_label, choice } => {
+                    let i = n;
+                    n += 1;
+                    let resolved = !st.results[i].read(cx).text().is_empty();
+                    let pick = |id: &'static str, label: &str, c: Choice, cx: &mut Context<Self>| {
+                        let on = *choice == c && resolved;
+                        button((id, i), label.to_string(), true).bg(if on { accent_bg() } else { panel_hi() }).on_click(cx.listener(move |this, _, _, cx| this.resolve_choice(i, c, cx)))
+                    };
+                    let side = |label: &str, sub: &str, text: &str, color: Rgba, tint: Rgba| {
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .gap_2()
+                            .rounded_md()
+                            .bg(tint)
+                            .child(div().w(px(3.)).flex_none().rounded_l_md().bg(color))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .py_1p5()
+                                    .pr_2()
+                                    .flex()
+                                    .flex_col()
+                                    .child(div().flex().gap_2().text_size(px(12.)).text_color(color).font_weight(FontWeight::SEMIBOLD).child(label.to_string()).child(sub.to_string()))
+                                    .child(
+                                        div()
+                                            .font_family("Consolas")
+                                            .text_size(px(12.))
+                                            .max_h(px(96.))
+                                            .overflow_hidden()
+                                            .whitespace_nowrap()
+                                            .child(if text.is_empty() { "（なし）".to_string() } else { text.trim_end().to_string() }),
+                                    ),
+                            )
+                    };
+                    body = body.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_2()
+                            .p_3()
+                            .rounded_lg()
+                            .bg(panel_hi())
+                            .child(
+                                div()
+                                    .flex()
+                                    .justify_between()
+                                    .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(format!("競合 {} / {}", i + 1, total)))
+                                    .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(if resolved { add_fg() } else { warn() }).child(if resolved { "解決済み" } else { "未解決" })),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(side("手元（ours）", ours_label, ours, add_fg(), add_bg()))
+                                    .child(side("相手（theirs）", theirs_label, theirs, rgba(0x4c8bf5ff).into(), rgba(0x4c8bf526).into())),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(pick("c-ours", "手元を採用", Choice::Ours, cx))
+                                    .child(pick("c-theirs", "相手を採用", Choice::Theirs, cx))
+                                    .child(pick("c-both", "両方（手元 → 相手）", Choice::Both, cx))
+                                    .child(pick("c-both2", "両方（相手 → 手元）", Choice::BothReverse, cx)),
+                            )
+                            .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).child("結果（直接書き換えられます）"))
+                            .child(div().h(px(64.)).px_2().py_1().rounded_md().bg(input_bg()).overflow_hidden().child(st.results[i].clone())),
+                    );
+                }
             }
         }
         if total == 0 {
-            cards = cards.child(
-                div()
-                    .text_size(px(13.))
-                    .text_color(dim())
-                    .child("このファイルには競合のマーカーがありません（片方で削除・変更された競合など）。どちらの版を使うか選んでください。"),
-            );
+            body = body.child(div().text_size(px(13.)).text_color(dim()).child("このファイルには競合のマーカーがありません（片方で削除・変更された競合など）。どちらの版を使うか選んでください。"));
         }
+        let (p1, p2) = (st.path.clone(), st.path.clone());
         div()
             .flex_1()
             .min_w_0()
@@ -919,41 +989,41 @@ impl KGit {
             .flex_col()
             .child(
                 div()
-                    .h(px(40.))
                     .flex_none()
-                    .px_3()
+                    .px_4()
+                    .pt_4()
+                    .pb_2()
                     .flex()
-                    .items_center()
-                    .gap_2()
-                    .border_b_1()
-                    .border_color(border())
-                    .child(div().text_size(px(13.)).child(format!("競合の解決: {}", st.path)))
-                    .child(div().flex_1())
-                    .child(button("whole-ours", "ファイル全体を手元に", true).on_click(cx.listener(move |this, _, _, cx| this.resolve_whole(&p1, true, cx))))
-                    .child(button("whole-theirs", "ファイル全体を相手に", true).on_click(cx.listener(move |this, _, _, cx| this.resolve_whole(&p2, false, cx))))
-                    .child(button("close-conflict", "閉じる", true).on_click(cx.listener(|this, _, _, cx| this.close_right(cx)))),
+                    .flex_col()
+                    .gap_1()
+                    .child(div().flex().gap_3().items_baseline().child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(st.path.clone())).child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(if total > 0 { format!("競合 {total} 件") } else { "競合".to_string() })))
+                    .child(div().text_size(px(12.)).text_color(dim()).child("左（手元）と右（相手）を見比べて 採用するボタンを押してください。「結果」の欄は 直接書き換えられます。")),
             )
-            .child(cards)
-            .child(heading("結果（直接書き換えられます）"))
-            .child(div().flex_1().min_h_0().bg(input_bg()).border_t_1().border_color(border()).child(st.editor.clone()))
+            .child(body)
             .child(
                 div()
-                    .h(px(44.))
                     .flex_none()
-                    .px_3()
+                    .px_4()
+                    .py_3()
                     .flex()
                     .items_center()
                     .gap_2()
-                    .border_t_1()
-                    .border_color(border())
-                    .child(div().text_size(px(12.)).text_color(if left == 0 { add_fg() } else { warn() }).child(if left == 0 { "すべて解決しました".to_string() } else { format!("未解決 {left} 件") }))
+                    .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(if left == 0 { add_fg() } else { fg() }).child(if left == 0 { "すべて解決しました".to_string() } else { format!("未解決 {left} 件") }))
                     .child(div().flex_1())
-                    .child(button("save-conflict", "保存して解決済みにする", left == 0 && self.busy.is_none()).on_click(cx.listener(|this, _, _, cx| this.save_conflict(cx)))),
+                    .child(button("whole-ours", "✓ すべて手元", total > 0 || true).on_click(cx.listener(move |this, _, _, cx| {
+                        if total == 0 { this.resolve_whole(&p1, true, cx) } else { this.resolve_all(Choice::Ours, cx) }
+                    })))
+                    .child(button("whole-theirs", "✓ すべて相手", true).on_click(cx.listener(move |this, _, _, cx| {
+                        if total == 0 { this.resolve_whole(&p2, false, cx) } else { this.resolve_all(Choice::Theirs, cx) }
+                    })))
+                    .child(button("close-conflict", "✕ あとにする", true).on_click(cx.listener(|this, _, _, cx| this.close_right(cx))))
+                    .child(primary("save-conflict", "💾 保存して解決済みにする", left == 0 && self.busy.is_none()).on_click(cx.listener(|this, _, _, cx| this.save_conflict(cx)))),
             )
     }
 
     // ------------------------------------------------------------ 履歴
 
+    /// 左: 履歴の一覧（絞り込み つき）。
     fn history_pane(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let Some(d) = &self.data else { return div().into_any_element() };
         let q = self.filter.read(cx).text().trim().to_lowercase();
@@ -980,71 +1050,154 @@ impl KGit {
                         let c = &d.commits[i];
                         let sel = this.sel_commit.as_deref() == Some(c.hash.as_str());
                         let hash = c.hash.clone();
-                        Some(commit_row(c, k, lanes, sel).on_click(cx.listener(move |this, _, _, cx| this.show_commit(hash.clone(), cx))))
+                        let (h2, h3, h4, h5) = (c.hash.clone(), c.hash.clone(), c.hash.clone(), c.hash.clone());
+                        let stats = d.commit_stats.get(&c.hash).copied().unwrap_or((0, 0));
+                        Some(
+                            commit_row(c, k, lanes, sel, stats)
+                                .on_click(cx.listener(move |this, _, _, cx| this.show_commit(hash.clone(), cx)))
+                                .on_mouse_down(
+                                    MouseButton::Right,
+                                    cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+                                        this.ctx = Some((
+                                            ev.position,
+                                            vec![
+                                                ("ここからブランチを作る".into(), CtxAct::BranchAt(h2.clone())),
+                                                ("タグを付ける".into(), CtxAct::TagAt(h3.clone())),
+                                                ("チェリーピック".into(), CtxAct::CherryPick(h4.clone())),
+                                                ("リバート".into(), CtxAct::Revert(h5.clone())),
+                                                ("コミット ID をコピー".into(), CtxAct::CopyText(h2.clone())),
+                                            ],
+                                        ));
+                                        cx.notify();
+                                    }),
+                                ),
+                        )
                     })
                     .collect::<Vec<_>>()
             }),
         )
         .track_scroll(&self.history_scroll)
         .flex_1();
-
-        let detail = match self.detail.clone() {
-            Some(dt) => {
-                let mut files = div().id("cfiles").max_h(px(160.)).overflow_y_scroll();
-                for (i, f) in dt.files.iter().enumerate() {
-                    let p = f.path.clone();
-                    files = files.child(
-                        div()
-                            .id(("cf", i))
-                            .flex()
-                            .gap_2()
-                            .px_2()
-                            .h(px(24.))
-                            .items_center()
-                            .cursor_pointer()
-                            .hover(|s| s.bg(hover()))
-                            .on_click(cx.listener(move |this, _, _, cx| this.show_commit_file(p.clone(), cx)))
-                            .child(div().w(px(14.)).text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(status_color(f.st)).child(f.st.to_string()))
-                            .child(div().text_size(px(13.)).child(f.path.clone())),
-                    );
-                }
-                let (h1, h2, h3, h4) = (dt.hash.clone(), dt.hash.clone(), dt.hash.clone(), dt.hash.clone());
-                div()
-                    .flex_none()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .p_2()
-                    .border_t_1()
-                    .border_color(border())
-                    .child(div().text_size(px(13.)).max_h(px(80.)).overflow_hidden().child(dt.message.clone()))
-                    .child(div().text_size(px(12.)).text_color(dim()).child(format!("{} <{}>  {}  {}", dt.author, dt.email, dt.date, &dt.hash[..dt.hash.len().min(8)])))
-                    .child(
-                        div()
-                            .flex()
-                            .gap_1()
-                            .child(link("d-branch", "ここからブランチ").on_click(cx.listener(move |this, _, _, cx| this.open_prompt("ブランチを作成", "新しいブランチの名前", PromptKind::BranchAt(h1.clone()), "", cx))))
-                            .child(link("d-tag", "タグを付ける").on_click(cx.listener(move |this, _, _, cx| this.open_prompt("タグを作成", "タグの名前", PromptKind::TagAt(h2.clone()), "", cx))))
-                            .child(link("d-pick", "チェリーピック").on_click(cx.listener(move |this, _, _, cx| this.cherry_pick(&h3, cx))))
-                            .child(link("d-revert", "リバート").on_click(cx.listener(move |this, _, _, cx| this.revert(&h4, cx))))
-                            .child(self.help_btn("cherry-pick", cx))
-                            .child(self.help_btn("revert", cx)),
-                    )
-                    .child(files)
-                    .into_any_element()
-            }
-            None => div().into_any_element(),
-        };
         div()
-            .w(px(560.))
+            .w(px(450.))
             .flex_none()
             .h_full()
             .flex()
             .flex_col()
             .child(self.tabs(cx))
-            .child(div().px_4().pb_2().child(div().px_3().py_1p5().rounded_md().bg(input_bg()).child(self.filter.clone())))
+            .children(self.trouble_banner(cx))
+            .child(div().px_3().py_2().child(div().px_3().py_1p5().rounded_md().bg(input_bg()).child(self.filter.clone())))
             .child(list)
-            .child(detail)
+            .into_any_element()
+    }
+
+    /// 右: 選んだコミットの情報（題名・ID・作者・日時・変更ファイル）と、差分。
+    fn history_right(&self, cx: &mut Context<Self>) -> AnyElement {
+        let Some(dt) = self.detail.clone().filter(|d| self.sel_commit.as_deref() == Some(d.hash.as_str())) else {
+            return self.diff_pane(cx).into_any_element();
+        };
+        let (title, body) = match dt.message.trim().split_once('\n') {
+            Some((t, b)) => (t.trim().to_string(), b.trim().to_string()),
+            None => (dt.message.trim().to_string(), String::new()),
+        };
+        let (ta, td) = self.data.as_ref().and_then(|d| d.commit_stats.get(&dt.hash).copied()).unwrap_or((0, 0));
+        let label = |t: &str| div().w(px(62.)).flex_none().text_size(px(11.)).text_color(dim()).child(t.to_string());
+        let hash = dt.hash.clone();
+        let mut files = div().id("cfiles").flex_1().min_h_0().overflow_y_scroll().flex().flex_col().gap_0p5();
+        for (i, f) in dt.files.iter().enumerate() {
+            let p = f.path.clone();
+            let name = f.path.rsplit('/').next().unwrap_or(&f.path).to_string();
+            let (badge, bcol) = ext_badge(&name);
+            let sel = self.sel_cfile.as_deref() == Some(f.path.as_str());
+            files = files.child(
+                div()
+                    .id(("cf", i))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_2()
+                    .h(px(32.))
+                    .rounded_md()
+                    .cursor_pointer()
+                    .bg(if sel { select() } else { panel() })
+                    .hover(|s| s.bg(hover()))
+                    .on_click(cx.listener(move |this, _, _, cx| this.show_commit_file(p.clone(), cx)))
+                    .child(div().min_w(px(30.)).flex_none().flex().justify_center().px_1().py_0p5().rounded_sm().bg(bcol).text_color(gpui::white()).text_size(px(10.)).font_weight(FontWeight::BOLD).opacity(0.85).child(badge))
+                    .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(name)),
+            );
+        }
+        let info = div()
+            .w(px(280.))
+            .flex_none()
+            .h_full()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .px_3()
+            .pb_3()
+            .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(title))
+            .children((!body.is_empty()).then(|| div().id("cbody").max_h(px(110.)).overflow_y_scroll().text_size(px(12.)).text_color(dim()).child(body)))
+            .child(div().h_px().my_1().bg(border()))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(label("コミット ID"))
+                    .child(
+                        div()
+                            .id("cid")
+                            .px_2()
+                            .py_0p5()
+                            .rounded_md()
+                            .bg(panel_hi())
+                            .cursor_pointer()
+                            .hover(|s| s.bg(hover()))
+                            .font_family("Consolas")
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::BOLD)
+                            .child(hash[..hash.len().min(7)].to_string())
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.write_to_clipboard(gpui::ClipboardItem::new_string(hash.clone()));
+                                this.log = Some((true, "コミット ID をコピーしました".into()));
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .child(div().flex().gap_2().child(label("作者")).child(div().flex().flex_col().child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(dt.author.clone())).child(div().text_size(px(11.)).text_color(dim()).child(dt.email.clone()))))
+            .child(div().flex().items_center().gap_2().child(label("日時")).child(div().text_size(px(12.)).child(dt.date.clone())))
+            .child(div().pt_1().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(format!("{} 件の変更ファイル", dt.files.len())))
+            .child(files);
+        let ws = self.ignore_ws;
+        div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .h(px(52.))
+                    .flex_none()
+                    .px_4()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(div().min_w_0().overflow_hidden().whitespace_nowrap().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).child(self.diff_title.clone()))
+                    .children((ta > 0).then(|| div().text_size(px(12.)).text_color(add_fg()).child(format!("+{ta}"))))
+                    .children((td > 0).then(|| div().text_size(px(12.)).text_color(del_fg()).child(format!("−{td}"))))
+                    .child(div().flex_1())
+                    .child(button("ws", "☼ 空白を無視", true).bg(if ws { select() } else { panel_hi() }).on_click(cx.listener(|this, _, _, cx| this.toggle_ws(cx)))),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .child(info)
+                    .child(div().w_px().flex_none().bg(border()))
+                    .child(self.diff_body(cx)),
+            )
             .into_any_element()
     }
 
@@ -1212,6 +1365,31 @@ impl KGit {
 
     // ------------------------------------------------------------ ダイアログ
 
+    /// 右クリックのメニュー（クリックした位置に出す）。
+    fn ctx_menu_view(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (pos, items) = self.ctx.as_ref()?;
+        let mut m = div().absolute().left(pos.x).top(pos.y).w(px(220.)).p_1().flex().flex_col().rounded_lg().bg(flyout()).border_1().border_color(border()).shadow_lg().occlude();
+        for (i, (label, a)) in items.iter().enumerate() {
+            let a = a.clone();
+            m = m.child(Self::fly_row(("ctx", i), label.clone(), String::new(), false).on_click(cx.listener(move |this, _, _, cx| this.do_ctx(a.clone(), cx))));
+        }
+        Some(
+            div()
+                .absolute()
+                .size_full()
+                .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
+                    this.ctx = None;
+                    cx.notify();
+                }))
+                .on_mouse_down(MouseButton::Right, cx.listener(|this, _, _, cx| {
+                    this.ctx = None;
+                    cx.notify();
+                }))
+                .child(deferred(m.with_animation("ctx-fly", Animation::new(Duration::from_millis(120)).with_easing(ease_out_quint()), |el, t| el.opacity(t))).with_priority(20))
+                .into_any_element(),
+        )
+    }
+
     fn dialog_view(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let d = self.dialog.as_ref()?;
         let title_row = |t: &str| div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(t.to_string());
@@ -1286,6 +1464,88 @@ impl KGit {
                     .child(title_row(if is_b { "ブランチ・タグの管理" } else { "スタッシュ" }))
                     .child(if is_b { self.branches_pane(cx) } else { self.stashes_pane(cx) })
                     .child(div().flex().justify_end().child(close_btn("閉じる", cx)));
+            }
+            Dialog::GitHubSignIn { user_code, uri, status } => {
+                let (code, uri2) = (user_code.clone(), uri.clone());
+                panel_el = panel_el
+                    .w(px(480.))
+                    .child(title_row("GitHub にサインイン"))
+                    .child(div().text_size(px(13.)).line_height(px(20.)).child("ブラウザーが開きます。次のコードを入れて承認してください（コードはコピー済みです）。"))
+                    .child(
+                        div()
+                            .py_3()
+                            .flex()
+                            .justify_center()
+                            .rounded_md()
+                            .bg(input_bg())
+                            .font_family("Consolas")
+                            .text_size(px(28.))
+                            .font_weight(FontWeight::BOLD)
+                            .child(if user_code.is_empty() { "…".to_string() } else { user_code.clone() }),
+                    )
+                    .child(div().text_size(px(12.)).text_color(dim()).child(status.clone()))
+                    .child(
+                        div()
+                            .flex()
+                            .justify_end()
+                            .gap_2()
+                            .child(close_btn("キャンセル", cx))
+                            .child(button("gh-copy", "コードをコピー", !code.is_empty()).on_click(cx.listener(move |_, _, _, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(code.clone())))))
+                            .child(primary("gh-open", "ブラウザーを開く", !uri2.is_empty()).on_click(cx.listener(move |_, _, _, _| crate::toast::open_url(&uri2)))),
+                    );
+            }
+            Dialog::Publish { name, private } => {
+                let private = *private;
+                let signed = self.gh.clone();
+                panel_el = panel_el.w(px(520.)).child(title_row("GitHub に公開"));
+                match signed {
+                    None => {
+                        panel_el = panel_el
+                            .child(div().text_size(px(13.)).line_height(px(20.)).child("このリポジトリには、まだリモートがありません。GitHub にサインインすると、新しいリポジトリを作って、そのまま送れます。"))
+                            .child(
+                                div()
+                                    .flex()
+                                    .justify_end()
+                                    .gap_2()
+                                    .child(close_btn("キャンセル", cx))
+                                    .child(primary("pub-login", "GitHub にサインイン", true).on_click(cx.listener(|this, _, _, cx| {
+                                        this.publish_after_login = true;
+                                        this.gh_sign_in(cx);
+                                    }))),
+                            );
+                    }
+                    Some((login, _)) => {
+                        panel_el = panel_el
+                            .child(div().text_size(px(12.)).text_color(dim()).child(format!("{login} のアカウントに、新しいリポジトリを作ります")))
+                            .child(div().text_size(px(12.)).text_color(dim()).child("リポジトリの名前"))
+                            .child(div().px_2().py_1().rounded_md().bg(input_bg()).border_1().border_color(border()).child(name.clone()))
+                            .child(
+                                div()
+                                    .id("pub-private")
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .cursor_pointer()
+                                    .text_size(px(13.))
+                                    .child(checkbox("pub-priv-chk", private, false))
+                                    .child("非公開（自分だけが見られる）にする")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        if let Some(Dialog::Publish { private, .. }) = &mut this.dialog {
+                                            *private = !*private;
+                                        }
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .justify_end()
+                                    .gap_2()
+                                    .child(close_btn("キャンセル", cx))
+                                    .child(primary("pub-go", "作成して公開", true).on_click(cx.listener(|this, _, _, cx| this.do_publish(cx)))),
+                            );
+                    }
+                }
             }
             Dialog::Settings => {
                 let s = &self.settings;
@@ -1465,17 +1725,23 @@ fn diff_row(l: &DiffLine, i: usize) -> Stateful<Div> {
         DiffKind::Add => (add_bg(), add_fg()),
         DiffKind::Del => (del_bg(), del_fg()),
         DiffKind::Hunk => (hunk_bg(), accent()),
-        DiffKind::Note => (bg(), dim()),
-        DiffKind::Context => (bg(), fg()),
+        DiffKind::Note => (panel(), dim()),
+        DiffKind::Context => (panel(), fg()),
     };
     let no = |n: u32| if n == 0 { String::new() } else { n.to_string() };
     div()
         .id(i)
         .h(px(20.))
+        .w_full()
         .flex()
         .bg(b)
         .font_family("Consolas")
         .text_size(px(13.))
+        .child(div().w(px(3.)).flex_none().bg(match l.kind {
+            DiffKind::Add => add_fg(),
+            DiffKind::Del => del_fg(),
+            _ => rgba(0x00000000).into(),
+        }))
         .child(div().w(px(46.)).flex_none().text_right().pr_2().text_color(dim()).child(no(l.old_no)))
         .child(div().w(px(46.)).flex_none().text_right().pr_2().text_color(dim()).child(no(l.new_no)))
         .child(div().w(px(14.)).flex_none().text_color(f).child(match l.kind {
@@ -1486,9 +1752,9 @@ fn diff_row(l: &DiffLine, i: usize) -> Stateful<Div> {
         .child(div().text_color(f).whitespace_nowrap().child(l.text.clone()))
 }
 
-fn commit_row(c: &Commit, i: usize, lanes: usize, sel: bool) -> Stateful<Div> {
+fn commit_row(c: &Commit, i: usize, lanes: usize, sel: bool, stats: (u32, u32)) -> Stateful<Div> {
     const LANE_W: f32 = 14.0;
-    const ROW_H: f32 = 28.0;
+    const ROW_H: f32 = 32.0;
     let segs = c.segs.clone();
     let (col, color) = (c.col, c.col_color);
     let graph = canvas(
@@ -1520,15 +1786,33 @@ fn commit_row(c: &Commit, i: usize, lanes: usize, sel: bool) -> Stateful<Div> {
     .h(px(ROW_H))
     .flex_none();
 
+    // 作者の頭文字の丸（色は名前から決める）
+    let initial = c.author.chars().next().map(|ch| ch.to_uppercase().to_string()).unwrap_or_else(|| "?".into());
+    let hue = c.author.bytes().fold(7u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32)) % 8;
+    let avatar = div().w(px(22.)).h(px(22.)).flex_none().flex().items_center().justify_center().rounded_full().bg(lane_color(hue as u8)).text_color(gpui::white()).text_size(px(11.)).font_weight(FontWeight::BOLD).child(initial);
+
     let mut refs = div().flex().gap_1().flex_none();
-    for r in c.refs.iter().take(4) {
-        let (b, f) = match (r.kind, r.head) {
-            (_, true) => (accent_bg(), fg()),
-            (RefKind::Tag, _) => (warn_bg(), warn()),
-            (RefKind::Remote, _) => (panel_hi(), dim()),
-            _ => (add_bg(), add_fg()),
+    for r in c.refs.iter().take(3) {
+        let (b, f, icon) = match (r.kind, r.head) {
+            (RefKind::Tag, _) => (warn_bg(), warn(), "◈"),
+            (RefKind::Remote, _) => (panel_hi(), dim(), "☁"),
+            (_, true) => (accent_bg(), fg(), "⑂"),
+            _ => (add_bg(), add_fg(), "⑂"),
         };
-        refs = refs.child(div().px_1p5().rounded_sm().bg(b).text_color(f).text_size(px(11.)).child(r.name.clone()));
+        refs = refs.child(
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .px_1p5()
+                .h(px(20.))
+                .rounded_md()
+                .bg(b)
+                .text_color(f)
+                .text_size(px(11.))
+                .child(div().text_size(px(10.)).child(icon))
+                .child(r.name.clone()),
+        );
     }
     div()
         .id(("c", i))
@@ -1538,13 +1822,16 @@ fn commit_row(c: &Commit, i: usize, lanes: usize, sel: bool) -> Stateful<Div> {
         .flex()
         .items_center()
         .gap_2()
-        .pr_2()
+        .pr_3()
         .cursor_pointer()
-        .bg(if sel { select() } else { bg() })
+        .bg(if sel { select() } else { panel() })
         .hover(|s| s.bg(hover()))
         .child(graph)
+        .child(avatar)
         .child(refs)
         .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_size(px(13.)).child(c.subject.clone()))
+        .children((stats.0 > 0).then(|| div().flex_none().text_size(px(11.)).text_color(add_fg()).child(format!("+{}", stats.0))))
+        .children((stats.1 > 0).then(|| div().flex_none().text_size(px(11.)).text_color(del_fg()).child(format!("−{}", stats.1))))
         .child(div().flex_none().text_size(px(12.)).text_color(dim()).child(format_rel_time(c.time, now())))
 }
 
@@ -1558,8 +1845,8 @@ impl Render for KGit {
             let h = match (&self.dialog, &self.right) {
                 (Some(Dialog::Prompt { input, .. }), _) => Some(input.read(cx).focus_handle.clone()),
                 (Some(Dialog::Clone { url, .. }), _) => Some(url.read(cx).focus_handle.clone()),
+                (Some(Dialog::Publish { name, .. }), _) => Some(name.read(cx).focus_handle.clone()),
                 (None, Right::Edit(st)) => Some(st.editor.focus_handle(cx)),
-                (None, Right::Conflict(st)) => Some(st.editor.focus_handle(cx)),
                 _ => None,
             };
             if let Some(h) = h {
@@ -1583,7 +1870,8 @@ impl Render for KGit {
                 Tab::Changes => div().flex_1().min_h_0().flex().gap_3().child(card().child(self.changes_pane(cx)).w(px(450.)).flex_none()).child(card().flex_1().child(self.right_pane(cx))),
                 Tab::History => {
                     let l = self.history_pane(cx);
-                    div().flex_1().min_h_0().flex().gap_3().child(card().w(px(560.)).flex_none().child(l)).child(card().flex_1().child(self.diff_pane(cx)))
+                    let r = self.history_right(cx);
+                    div().flex_1().min_h_0().flex().gap_3().child(card().w(px(450.)).flex_none().child(l)).child(card().flex_1().child(r))
                 }
             };
             div()
@@ -1625,6 +1913,7 @@ impl Render for KGit {
             .on_action(cx.listener(|this, _: &Submit, _, cx| match &this.dialog {
                 Some(Dialog::Prompt { .. }) => this.submit_prompt(cx),
                 Some(Dialog::Clone { .. }) => this.do_clone(cx),
+                Some(Dialog::Publish { .. }) if this.gh.is_some() => this.do_publish(cx),
                 _ => {}
             }))
             .relative()
@@ -1658,6 +1947,7 @@ impl Render for KGit {
                     .text_color(c)
                     .child(t)
             }))
+            .children(self.ctx_menu_view(cx))
             .children(self.dialog_view(cx))
     }
 }

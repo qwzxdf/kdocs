@@ -123,6 +123,7 @@ pub fn parse_status(s: &str) -> RepoStatus {
 pub fn load_repo(path: &Path, n_commits: usize, full: bool) -> Result<RepoData, String> {
     let p = path.to_path_buf();
     let n = n_commits.to_string();
+    let n2 = n.clone();
     let spawn = |args: Vec<String>| {
         let p = p.clone();
         thread::spawn(move || {
@@ -146,13 +147,17 @@ pub fn load_repo(path: &Path, n_commits: usize, full: bool) -> Result<RepoData, 
             ])),
             spawn(s(&["stash", "list", "--format=%gd%x1f%s"])),
             spawn(s(&["remote"])),
+            spawn(vec![
+                "log".into(), "--exclude=refs/stash".into(), "--all".into(), "--topo-order".into(), "-n".into(), n2,
+                "--shortstat".into(), "--format=%x1e%H".into(),
+            ]),
         )
     });
     let rs = h_status.join().unwrap_or_default();
     let rd = h_dir.join().unwrap_or_default();
     let rst = h_stat.join().unwrap_or_default();
-    let full_res = h_full.map(|(a, b, c, d)| {
-        (a.join().unwrap_or_default(), b.join().unwrap_or_default(), c.join().unwrap_or_default(), d.join().unwrap_or_default())
+    let full_res = h_full.map(|(a, b, c, d, e)| {
+        (a.join().unwrap_or_default(), b.join().unwrap_or_default(), c.join().unwrap_or_default(), d.join().unwrap_or_default(), e.join().unwrap_or_default())
     });
     if !rd.ok() {
         let e = rd.err.trim();
@@ -172,7 +177,24 @@ pub fn load_repo(path: &Path, n_commits: usize, full: bool) -> Result<RepoData, 
     d.status.merging = g.join("MERGE_HEAD").exists();
     d.status.picking = g.join("CHERRY_PICK_HEAD").exists();
     d.status.reverting = g.join("REVERT_HEAD").exists();
-    let Some((rl, rr, rt, rm)) = full_res else { return Ok(d) };
+    let Some((rl, rr, rt, rm, rss)) = full_res else { return Ok(d) };
+    for chunk in rss.out.split('\x1e').filter(|c| !c.trim().is_empty()) {
+        let mut lines = chunk.lines();
+        let Some(h) = lines.next().map(str::trim) else { continue };
+        let (mut a, mut b) = (0u32, 0u32);
+        for l in lines {
+            for part in l.split(',') {
+                let part = part.trim();
+                let n: u32 = part.split_whitespace().next().and_then(|x| x.parse().ok()).unwrap_or(0);
+                if part.contains("insertion") {
+                    a = n;
+                } else if part.contains("deletion") {
+                    b = n;
+                }
+            }
+        }
+        d.commit_stats.insert(h.to_string(), (a, b));
+    }
 
     d.commits = parse_log(&rl.out);
     d.max_lanes = graph::layout(&mut d.commits);

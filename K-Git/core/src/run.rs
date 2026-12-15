@@ -45,11 +45,14 @@ fn index_lock() -> &'static Mutex<()> {
 
 /// `git` を同期実行する。`repo` が空なら現在のフォルダで実行する。
 pub fn run_git(repo: &Path, args: &[&str]) -> GitResult {
-    let _guard = args
-        .first()
-        .filter(|c| needs_lock(c))
-        .map(|_| index_lock().lock().unwrap_or_else(|e| e.into_inner()));
-    let limit = args.first().map(|c| timeout_for(c)).unwrap_or(Duration::from_secs(180));
+    // 先頭の `-c key=value` は飛ばして、命令の名前を見る
+    let mut i = 0;
+    while args.get(i) == Some(&"-c") {
+        i += 2;
+    }
+    let name = args.get(i).copied();
+    let _guard = name.filter(|c| needs_lock(c)).map(|_| index_lock().lock().unwrap_or_else(|e| e.into_inner()));
+    let limit = name.map(timeout_for).unwrap_or(Duration::from_secs(180));
 
     let mut cmd = Command::new("git");
     cmd.args(["-c", "core.quotepath=off", "-c", "i18n.logOutputEncoding=UTF-8", "-c", "color.ui=never"])

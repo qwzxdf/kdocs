@@ -51,6 +51,8 @@ pub enum MenuAct {
     Help(&'static str),
     /// ブランチ（リポジトリ）を公開する
     Publish,
+    GhSignIn,
+    GhSignOut,
 }
 
 /// 実行する git の命令の並び（最初に失敗した所で止まる）。
@@ -90,6 +92,10 @@ pub enum Dialog {
     Stashes,
     Encoding { opts: EncOptions, report: Option<EncReport>, applied: bool },
     Clone { url: Entity<TextInput>, dir: Entity<TextInput> },
+    /// GitHub のサインイン（デバイスフロー）。画面に出すコードと、今の状態
+    GitHubSignIn { user_code: String, uri: String, status: String },
+    /// GitHub に新しいリポジトリを作って公開する
+    Publish { name: Entity<TextInput>, private: bool },
 }
 
 /// 右側に出すもの。
@@ -106,16 +112,36 @@ pub struct EditState {
     pub bom: bool,
 }
 
+/// 右クリックのメニューの項目。
+#[derive(Clone)]
+pub enum CtxAct {
+    CopyText(String),
+    DiscardFile(String),
+    IgnoreFile(String),
+    EditFile(String),
+    BranchAt(String),
+    TagAt(String),
+    CherryPick(String),
+    Revert(String),
+}
+
 pub struct ConflictState {
     pub path: String,
     pub segs: Vec<Segment>,
-    pub editor: Entity<Editor>,
+    /// 競合ごとの「結果」の欄（空なら、まだ解決していない）
+    pub results: Vec<Entity<Editor>>,
     pub crlf: bool,
     pub swapped: bool,
 }
 
 pub struct KGit {
     pub settings: Settings,
+    /// GitHub にサインイン済みなら（ユーザー名, トークン）
+    pub gh: Option<(String, String)>,
+    /// サインインが終わったら、公開の続きをするか
+    pub publish_after_login: bool,
+    /// サインインの待ちを止めるための番号（閉じたら変える）
+    pub gh_session: u64,
     pub cur: Option<usize>,
     pub data: Option<RepoData>,
     pub error: Option<String>,
@@ -147,6 +173,12 @@ pub struct KGit {
     pub subs: Vec<Subscription>,
     pub last_sync: Instant,
     pub pending_focus: bool,
+    /// 右クリックのメニュー（位置, 項目）
+    pub ctx: Option<(gpui::Point<gpui::Pixels>, Vec<(String, CtxAct)>)>,
+    /// 直前に作ったコミットの題名（Undo の表示用）
+    pub last_commit: Option<String>,
+    /// コミットの詳細で選んでいるファイル
+    pub sel_cfile: Option<String>,
 }
 
 impl KGit {
@@ -193,6 +225,12 @@ impl KGit {
             subs: Vec::new(),
             last_sync: Instant::now(),
             pending_focus: false,
+            gh: kgit_core::github::load_token(),
+            publish_after_login: false,
+            gh_session: 0,
+            ctx: None,
+            last_commit: None,
+            sel_cfile: None,
         };
         crate::theme::set_mica(this.settings.mica);
         crate::theme::set_light(match this.settings.theme {
@@ -208,6 +246,7 @@ impl KGit {
             Ok("branches") => this.dialog = Some(Dialog::Branches),
             Ok("stashes") => this.dialog = Some(Dialog::Stashes),
             Ok("settings") => this.dialog = Some(Dialog::Settings),
+            Ok("publish") => this.open_publish(cx),
             _ => {}
         }
         if let Some(arg) = std::env::args().nth(1).filter(|a| !a.starts_with("--")) {
@@ -346,6 +385,7 @@ impl KGit {
                                 d.branches = old.branches;
                                 d.stashes = old.stashes;
                                 d.remotes = old.remotes;
+                                d.commit_stats = old.commit_stats;
                             }
                         }
                         if let Some((p, staged)) = this.sel_file.clone() {
@@ -357,6 +397,9 @@ impl KGit {
                                 this.diff.clear();
                             }
                         }
+                        // 動作確認用: KGIT_SELECT=commit|file で、起動時に 1 つ目を選ぶ
+                        let auto_commit = (std::env::var("KGIT_SELECT").as_deref() == Ok("commit") && this.sel_commit.is_none()).then(|| d.commits.first().map(|c| c.hash.clone())).flatten();
+                        let auto_file = (std::env::var("KGIT_SELECT").as_deref() == Ok("file") && this.sel_file.is_none()).then(|| d.status.files.first().map(|f| f.path.clone())).flatten();
                         let first_conflict = d.status.files.iter().find(|f| f.conflicted).map(|f| f.path.clone());
                         this.data = Some(d);
                         if std::mem::take(&mut this.open_conflict_after) {
@@ -364,6 +407,12 @@ impl KGit {
                                 this.tab = Tab::Changes;
                                 this.open_conflict(p, cx);
                             }
+                        }
+                        if let Some(h) = auto_commit {
+                            this.show_commit(h, cx);
+                        }
+                        if let Some(p) = auto_file {
+                            this.show_file_diff(p, false, cx);
                         }
                     }
                     Err(e) => {
@@ -418,6 +467,7 @@ impl KGit {
             this.update(cx, |this, cx| {
                 if this.sel_file.as_ref().is_some_and(|(p, s)| *p == path && *s == staged) {
                     this.diff = lines;
+                    this.diff_scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
                     cx.notify();
                 }
             })
@@ -429,8 +479,7 @@ impl KGit {
     pub fn show_commit(&mut self, hash: String, cx: &mut Context<Self>) {
         let Some(repo) = self.repo() else { return };
         self.sel_commit = Some(hash.clone());
-        self.detail = None;
-        self.diff.clear();
+        self.sel_cfile = None;
         cx.notify();
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             let h = hash.clone();
@@ -451,8 +500,33 @@ impl KGit {
         .detach();
     }
 
+    /// 直前のコミットを取り消す（変更はステージに戻る）。Push 前のときだけ。
+    pub fn undo_commit(&mut self, cx: &mut Context<Self>) {
+        let t = self.last_commit.take().unwrap_or_default();
+        self.msg.update(cx, |m, cx| {
+            m.set_text(&t, cx);
+        });
+        self.run_ops("コミットを取り消し", vec![g(&["reset", "--soft", "HEAD~1"])], cx);
+    }
+
+    pub fn do_ctx(&mut self, a: CtxAct, cx: &mut Context<Self>) {
+        self.ctx = None;
+        match a {
+            CtxAct::CopyText(t) => cx.write_to_clipboard(gpui::ClipboardItem::new_string(t)),
+            CtxAct::DiscardFile(p) => self.discard(&p, cx),
+            CtxAct::IgnoreFile(p) => self.ignore(&p, cx),
+            CtxAct::EditFile(p) => self.start_edit(p, cx),
+            CtxAct::BranchAt(h) => self.open_prompt("ブランチを作成", "新しいブランチの名前", PromptKind::BranchAt(h), "", cx),
+            CtxAct::TagAt(h) => self.open_prompt("タグを作成", "タグの名前", PromptKind::TagAt(h), "", cx),
+            CtxAct::CherryPick(h) => self.cherry_pick(&h, cx),
+            CtxAct::Revert(h) => self.revert(&h, cx),
+        }
+        cx.notify();
+    }
+
     pub fn show_commit_file(&mut self, path: String, cx: &mut Context<Self>) {
         let (Some(repo), Some(d)) = (self.repo(), self.detail.clone()) else { return };
+        self.sel_cfile = Some(path.clone());
         let ws = self.ignore_ws;
         self.diff_title = path.clone();
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
@@ -470,6 +544,7 @@ impl KGit {
                 .await;
             this.update(cx, |this, cx| {
                 this.diff = lines;
+                this.diff_scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
                 cx.notify();
             })
             .ok();
@@ -677,6 +752,7 @@ impl KGit {
         let was_push = push;
         self.run_ops_then(label, cmds, cx, move |this, r, cx| match r {
             Ok(_) => {
+                this.last_commit = Some(this.msg.read(cx).text().trim().to_string());
                 this.msg.update(cx, |t, cx| t.clear(cx));
                 this.desc.update(cx, |e, cx| e.set_text("", cx));
                 this.amend = false;
@@ -721,19 +797,169 @@ impl KGit {
             self.dialog = Some(Dialog::Info { title: "公開できません".into(), body: "まだコミットがありません。最初のコミットを作ってから公開してください。".into() });
         } else if d.status.detached {
             self.dialog = Some(Dialog::Info { title: "公開できません".into(), body: "ブランチの上にいません（HEAD が分離しています）。ブランチを作るか切り替えてから公開してください。".into() });
-        } else if d.remotes.is_empty() {
-            self.open_prompt(
-                "リポジトリを公開",
-                "リモートの URL（GitHub などで先に空のリポジトリを作り、その URL を貼ります。例: https://github.com/名前/リポジトリ.git）",
-                PromptKind::Publish,
-                "",
-                cx,
-            );
+        } else if d.remotes.is_empty() || !self.remote_url_ok() {
+            // URL ではない文字（リポジトリ名だけ など）で登録されたリモートは、壊れているので外す
+            if !d.remotes.is_empty() {
+                if let Some(repo) = self.repo() {
+                    for r in d.remotes.clone() {
+                        run_git(&repo, &["remote", "remove", &r]);
+                    }
+                }
+                if let Some(d) = &mut self.data {
+                    d.remotes.clear();
+                    d.status.upstream.clear();
+                }
+            }
+            self.open_publish(cx);
         } else {
             let c = self.push_cmd();
             self.run_ops("ブランチを公開", vec![c], cx);
         }
         cx.notify();
+    }
+
+    /// 登録してあるリモートの URL が、URL（またはあるフォルダー）として読めるか。
+    fn remote_url_ok(&self) -> bool {
+        let Some(repo) = self.repo() else { return true };
+        let name = self.remote_name();
+        let u = run_git(&repo, &["remote", "get-url", &name]).out.trim().to_string();
+        u.contains("://") || u.contains('@') || Path::new(&u).exists()
+    }
+
+    pub fn open_publish(&mut self, cx: &mut Context<Self>) {
+        let init = self.repo().and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).unwrap_or_default();
+        let name = cx.new(|cx| {
+            let mut t = TextInput::new(cx, "リポジトリの名前");
+            t.set_text(&init, cx);
+            t
+        });
+        self.dialog = Some(Dialog::Publish { name, private: true });
+        self.pending_focus = true;
+        cx.notify();
+    }
+
+    /// GitHub にサインインする（ブラウザーでコードを入れてもらう）。
+    pub fn gh_sign_in(&mut self, cx: &mut Context<Self>) {
+        self.gh_session += 1;
+        let session = self.gh_session;
+        self.dialog = Some(Dialog::GitHubSignIn { user_code: String::new(), uri: String::new(), status: "GitHub に接続しています…".into() });
+        cx.notify();
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let id = kgit_core::github::DEFAULT_CLIENT_ID.to_string();
+            let id2 = id.clone();
+            let dc = cx.background_spawn(async move { kgit_core::github::start_device(&id2) }).await;
+            let dc = match dc {
+                Ok(d) => d,
+                Err(e) => {
+                    this.update(cx, |this, cx| {
+                        this.dialog = Some(Dialog::Info { title: "サインインを始められません".into(), body: e });
+                        cx.notify();
+                    })
+                    .ok();
+                    return;
+                }
+            };
+            let (code, uri) = (dc.user_code.clone(), dc.verify_uri.clone());
+            this.update(cx, |this, cx| {
+                this.dialog = Some(Dialog::GitHubSignIn { user_code: code.clone(), uri: uri.clone(), status: "ブラウザーで承認すると、自動で進みます".into() });
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(code));
+                crate::toast::open_url(&uri);
+                cx.notify();
+            })
+            .ok();
+            let mut wait = dc.interval.max(3);
+            let deadline = Instant::now() + Duration::from_secs(dc.expires);
+            loop {
+                let (alive, ..) = match this.update(cx, |this, _| (this.gh_session == session && matches!(this.dialog, Some(Dialog::GitHubSignIn { .. })),)) {
+                    Ok(v) => v,
+                    Err(_) => return,
+                };
+                if !alive || Instant::now() > deadline {
+                    return;
+                }
+                let (id3, dcode) = (id.clone(), dc.device_code.clone());
+                let w = wait;
+                let r = cx
+                    .background_spawn(async move {
+                        std::thread::sleep(Duration::from_secs(w));
+                        kgit_core::github::poll_token(&id3, &dcode)
+                    })
+                    .await;
+                match r {
+                    kgit_core::github::Poll::Pending => {}
+                    kgit_core::github::Poll::SlowDown => wait += 5,
+                    kgit_core::github::Poll::Failed(e) => {
+                        this.update(cx, |this, cx| {
+                            this.dialog = Some(Dialog::Info { title: "サインインできませんでした".into(), body: e });
+                            cx.notify();
+                        })
+                        .ok();
+                        return;
+                    }
+                    kgit_core::github::Poll::Token(t) => {
+                        let t2 = t.clone();
+                        let user = cx.background_spawn(async move { kgit_core::github::get_user(&t2) }).await;
+                        this.update(cx, |this, cx| {
+                            match user {
+                                Ok(login) => {
+                                    kgit_core::github::save_token(&login, &t);
+                                    this.gh = Some((login.clone(), t));
+                                    this.log = Some((true, format!("GitHub に {login} としてサインインしました")));
+                                    this.dialog = None;
+                                    if std::mem::take(&mut this.publish_after_login) {
+                                        this.open_publish(cx);
+                                    }
+                                }
+                                Err(e) => this.dialog = Some(Dialog::Info { title: "サインインできませんでした".into(), body: e }),
+                            }
+                            cx.notify();
+                        })
+                        .ok();
+                        return;
+                    }
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// GitHub にリポジトリを作って、今のブランチを送る。
+    pub fn do_publish(&mut self, cx: &mut Context<Self>) {
+        let Some(Dialog::Publish { name, private }) = &self.dialog else { return };
+        let name = name.read(cx).text().trim().to_string();
+        let private = *private;
+        let Some((_, token)) = self.gh.clone() else { return };
+        let branch = self.data.as_ref().map(|d| d.status.branch.clone()).unwrap_or_default();
+        if name.is_empty() || name.contains(' ') || name.contains('/') {
+            self.log = Some((false, "リポジトリの名前を入れてください（空白と / は使えません）".into()));
+            cx.notify();
+            return;
+        }
+        self.dialog = None;
+        self.busy = Some("GitHub にリポジトリを作成".into());
+        cx.notify();
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let t = token.clone();
+            let r = cx.background_spawn(async move { kgit_core::github::create_repo(&t, &name, private) }).await;
+            this.update(cx, |this, cx| {
+                this.busy = None;
+                match r {
+                    Ok(c) => {
+                        let cmds = vec![
+                            g(&["remote", "add", "origin", &c.clone_url]),
+                            g(&["-c", &kgit_core::github::auth_header_arg(&token), "push", "-u", "origin", &branch]),
+                        ];
+                        this.run_ops("リポジトリを公開", cmds, cx);
+                    }
+                    Err(e) => {
+                        this.dialog = Some(Dialog::Info { title: "リポジトリを作れませんでした".into(), body: e });
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     pub fn pull_cmd(&self) -> Vec<String> {
@@ -775,6 +1001,12 @@ impl KGit {
             MenuAct::Settings => self.dialog = Some(Dialog::Settings),
             MenuAct::Quit => cx.quit(),
             MenuAct::Publish => self.publish(cx),
+            MenuAct::GhSignIn => self.gh_sign_in(cx),
+            MenuAct::GhSignOut => {
+                kgit_core::github::clear_token();
+                self.gh = None;
+                self.log = Some((true, "GitHub からサインアウトしました".into()));
+            }
             MenuAct::Fetch => self.fetch(cx),
             MenuAct::Pull => self.pull(cx),
             MenuAct::Push => self.push(cx),
@@ -1125,12 +1357,18 @@ impl KGit {
                 }
             }
         }
-        let built = conflict::build(&segs);
-        let ed = cx.new(|cx| Editor::new(cx, &built));
-        self.subscribe_editor(&ed, cx);
+        let n = conflict::conflict_count(&segs);
+        let results = (0..n)
+            .map(|_| {
+                cx.new(|cx| {
+                    let mut e = Editor::plain(cx, "上のボタンで選ぶか ここに直接書いてください");
+                    e.family = "Consolas".into();
+                    e
+                })
+            })
+            .collect();
         self.sel_file = Some((path.clone(), false));
-        self.right = Right::Conflict(ConflictState { path, segs, editor: ed, crlf, swapped: rebasing });
-        self.pending_focus = true;
+        self.right = Right::Conflict(ConflictState { path, segs, results, crlf, swapped: rebasing });
         cx.notify();
     }
 
@@ -1145,8 +1383,39 @@ impl KGit {
                     n += 1;
                 }
             }
-            let t = conflict::build(&st.segs);
-            st.editor.update(cx, |e, cx| e.set_text(&t, cx));
+            Self::fill_result(st, idx, c, cx);
+        }
+        cx.notify();
+    }
+
+    /// 競合 idx の「結果」の欄を、選んだ方法で埋める。
+    fn fill_result(st: &ConflictState, idx: usize, c: Choice, cx: &mut Context<Self>) {
+        let mut n = 0;
+        for s in &st.segs {
+            if let Segment::Conflict { ours, theirs, ours_label, theirs_label, .. } = s {
+                if n == idx {
+                    let one = Segment::Conflict { ours: ours.clone(), theirs: theirs.clone(), ours_label: ours_label.clone(), theirs_label: theirs_label.clone(), choice: c };
+                    let t = if c == Choice::Unresolved { String::new() } else { conflict::build(&[one]) };
+                    if let Some(e) = st.results.get(idx) {
+                        e.update(cx, |e, cx| e.set_text(&t, cx));
+                    }
+                }
+                n += 1;
+            }
+        }
+    }
+
+    /// すべての競合を、同じ方法で解決する（画面下の「すべて手元」「すべて相手」）。
+    pub fn resolve_all(&mut self, c: Choice, cx: &mut Context<Self>) {
+        if let Right::Conflict(st) = &mut self.right {
+            for s in &mut st.segs {
+                if let Segment::Conflict { choice, .. } = s {
+                    *choice = c;
+                }
+            }
+            for i in 0..st.results.len() {
+                Self::fill_result(st, i, c, cx);
+            }
         }
         cx.notify();
     }
@@ -1163,11 +1432,25 @@ impl KGit {
     pub fn save_conflict(&mut self, cx: &mut Context<Self>) {
         let Some(repo) = self.repo() else { return };
         let Right::Conflict(st) = &self.right else { return };
-        let mut t = st.editor.read(cx).text().to_string();
-        if t.lines().any(|l| l.starts_with("<<<<<<<") || l.starts_with(">>>>>>>") || l == "=======") {
-            self.log = Some((false, "競合のマーカーが残っています。すべて解決してから保存してください".into()));
-            cx.notify();
-            return;
+        let mut t = String::new();
+        let mut n = 0;
+        for s in &st.segs {
+            match s {
+                Segment::Text(x) => t += x,
+                Segment::Conflict { .. } => {
+                    let r = st.results.get(n).map(|e| e.read(cx).text().to_string()).unwrap_or_default();
+                    n += 1;
+                    if r.is_empty() {
+                        self.log = Some((false, "まだ解決していない競合があります。すべて解決してから保存してください".into()));
+                        cx.notify();
+                        return;
+                    }
+                    t += &r;
+                    if !r.ends_with('\n') {
+                        t.push('\n');
+                    }
+                }
+            }
         }
         if st.crlf {
             t = t.replace('\n', "\r\n");

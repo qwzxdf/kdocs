@@ -2,6 +2,18 @@
 //! 本文はリモートから来た文字列を含むので、コマンドラインに埋め込まず環境変数で渡す。
 use std::process::{Command, Stdio};
 
+/// 既定のブラウザーで URL を開く。
+pub fn open_url(url: &str) {
+    let mut c = std::process::Command::new("cmd");
+    c.args(["/C", "start", "", url]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000);
+    }
+    let _ = c.spawn();
+}
+
 pub fn show(title: &str, text: &str) {
     let script = "Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; \
         $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information; \
