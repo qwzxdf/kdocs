@@ -985,6 +985,7 @@ impl KGit {
                 }
                 let (h1, h2, h3, h4) = (dt.hash.clone(), dt.hash.clone(), dt.hash.clone(), dt.hash.clone());
                 div()
+                    .flex_none()
                     .flex()
                     .flex_col()
                     .gap_1()

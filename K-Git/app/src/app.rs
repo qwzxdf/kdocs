@@ -432,7 +432,12 @@ impl KGit {
             let d = cx.background_spawn(async move { parse::load_commit_detail(&repo, &h) }).await;
             this.update(cx, |this, cx| {
                 if this.sel_commit.as_deref() == Some(hash.as_str()) {
+                    // 最初のファイルの差分を、そのまま右に出す
+                    let first = d.as_ref().and_then(|d| d.files.first()).map(|f| f.path.clone());
                     this.detail = d;
+                    if let Some(f) = first {
+                        this.show_commit_file(f, cx);
+                    }
                     cx.notify();
                 }
             })
