@@ -4,6 +4,21 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use gpui::Rgba;
 
 static LIGHT: AtomicBool = AtomicBool::new(false);
+static MICA: AtomicBool = AtomicBool::new(false);
+
+/// Mica（Windows 11 の素材）。オンのときは、背景を透明にして、パネルを半透明の白で重ねる。
+pub fn set_mica(b: bool) {
+    MICA.store(b, Ordering::Relaxed);
+}
+
+pub fn is_mica() -> bool {
+    MICA.load(Ordering::Relaxed)
+}
+
+fn white(a: f32) -> Rgba {
+    Rgba { r: 1.0, g: 1.0, b: 1.0, a }
+}
+
 
 pub fn set_light(b: bool) {
     LIGHT.store(b, Ordering::Relaxed);
@@ -43,13 +58,58 @@ macro_rules! color {
 }
 
 // 旧版（WinUI 3）の見た目に合わせた配色。背景 → カード → 入力欄の順に明るくなる。
-color!(bg, 0x161616, 0xf3f3f3);
-color!(panel, 0x1e1e1e, 0xffffff);
-color!(panel_hi, 0x272727, 0xf6f6f6);
-color!(hover, 0x3b3b3b, 0xe2e2e2);
+pub fn bg() -> Rgba {
+    let light = LIGHT.load(Ordering::Relaxed);
+    if MICA.load(Ordering::Relaxed) {
+        if light { Rgba{r:0.,g:0.,b:0.,a:0.} } else { Rgba{r:0.,g:0.,b:0.,a:0.} }
+    } else if light {
+        hex(0xf3f3f3)
+    } else {
+        hex(0x161616)
+    }
+}
+pub fn panel() -> Rgba {
+    let light = LIGHT.load(Ordering::Relaxed);
+    if MICA.load(Ordering::Relaxed) {
+        if light { white(0.55) } else { white(0.045) }
+    } else if light {
+        hex(0xffffff)
+    } else {
+        hex(0x1e1e1e)
+    }
+}
+pub fn panel_hi() -> Rgba {
+    let light = LIGHT.load(Ordering::Relaxed);
+    if MICA.load(Ordering::Relaxed) {
+        if light { white(0.75) } else { white(0.075) }
+    } else if light {
+        hex(0xf6f6f6)
+    } else {
+        hex(0x272727)
+    }
+}
+pub fn hover() -> Rgba {
+    let light = LIGHT.load(Ordering::Relaxed);
+    if MICA.load(Ordering::Relaxed) {
+        if light { Rgba{r:0.,g:0.,b:0.,a:0.08} } else { white(0.13) }
+    } else if light {
+        hex(0xe2e2e2)
+    } else {
+        hex(0x3b3b3b)
+    }
+}
 color!(select, 0x26393b, 0xd9eef0);
 color!(border, 0x2c2c2c, 0xe0e0e0);
-color!(input_bg, 0x272727, 0xfbfbfb);
+pub fn input_bg() -> Rgba {
+    let light = LIGHT.load(Ordering::Relaxed);
+    if MICA.load(Ordering::Relaxed) {
+        if light { white(0.8) } else { white(0.07) }
+    } else if light {
+        hex(0xfbfbfb)
+    } else {
+        hex(0x272727)
+    }
+}
 color!(fg, 0xececec, 0x1a1a1a);
 color!(dim, 0x9a9a9a, 0x666666);
 color!(accent, 0x62a1a5, 0x0e7c86);

@@ -190,6 +190,7 @@ impl KGit {
             last_sync: Instant::now(),
             pending_focus: false,
         };
+        crate::theme::set_mica(this.settings.mica);
         crate::theme::set_light(match this.settings.theme {
             1 => true,
             2 => false,

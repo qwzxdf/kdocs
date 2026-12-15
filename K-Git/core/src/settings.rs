@@ -23,6 +23,8 @@ pub struct Settings {
     pub auto_minutes: u32,
     pub auto_pull: bool,
     pub notify: bool,
+    /// Mica（Windows 11 の素材）の背景
+    pub mica: bool,
     pub win: (i32, i32, i32, i32, bool),
     /// このアプリが知らない行（旧版の設定）。書き戻すときに残す
     pub extra: Vec<String>,
@@ -42,6 +44,7 @@ impl Default for Settings {
             auto_minutes: 5,
             auto_pull: true,
             notify: true,
+            mica: false,
             win: (-1, -1, 1360, 840, false),
             extra: Vec::new(),
         }
@@ -86,6 +89,7 @@ pub fn parse_settings(text: &str) -> Settings {
             "cloneDir" => s.clone_dir = v.into(),
             "theme" => s.theme = num().clamp(0, 2) as u8,
             "fetchOnOpen" => s.fetch_on_open = v == "1",
+            "micaRs" => s.mica = v == "1",
             "stageAll" => s.stage_all_if_empty = v == "1",
             "pullMode" => s.pull_mode = num().clamp(0, 2) as u8,
             "autoMinutes" => s.auto_minutes = num().clamp(0, 240) as u32,
@@ -120,13 +124,14 @@ pub fn format_settings(s: &Settings) -> String {
         o += &format!("cloneDir={}\n", s.clone_dir);
     }
     o += &format!(
-        "fetchOnOpen={}\nstageAll={}\npullMode={}\nautoMinutes={}\nautoPull={}\nnotify={}\n",
+        "fetchOnOpen={}\nstageAll={}\npullMode={}\nautoMinutes={}\nautoPull={}\nnotify={}\nmicaRs={}\n",
         b(s.fetch_on_open),
         b(s.stage_all_if_empty),
         s.pull_mode,
         s.auto_minutes,
         b(s.auto_pull),
-        b(s.notify)
+        b(s.notify),
+        b(s.mica)
     );
     for l in &s.extra {
         o += l;

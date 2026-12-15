@@ -75,6 +75,7 @@ fn main() {
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(gpui::TitlebarOptions { title: Some("K-Git".into()), ..Default::default() }),
+                window_background: if st.mica { gpui::WindowBackgroundAppearance::MicaBackdrop } else { gpui::WindowBackgroundAppearance::Opaque },
                 ..Default::default()
             },
             |window, cx| {

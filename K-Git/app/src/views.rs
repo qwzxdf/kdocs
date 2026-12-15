@@ -1,8 +1,10 @@
 //! 画面の描画。
 use std::ops::Range;
 
+use std::time::Duration;
+
 use gpui::{
-    AnyElement, Bounds, Context, Div, ElementId, FontWeight, Focusable, IntoElement, MouseButton, Render, Rgba,
+    Animation, AnimationExt, ease_out_quint, relative, AnyElement, Bounds, Context, Div, ElementId, FontWeight, Focusable, IntoElement, MouseButton, Render, Rgba,
     SharedString, Stateful, Window, actions, canvas, deferred, div, point, prelude::*, px, rgba, size, uniform_list,
 };
 use kgit_core::conflict::{Choice, Segment};
@@ -256,6 +258,26 @@ impl KGit {
             .child(div().text_size(px(12.)).text_color(dim()).child(right))
     }
 
+    /// 実行中だけ動く、細い進捗バー（終わりが分からない処理用）。
+    fn progress_bar(&self) -> AnyElement {
+        let track = div().h(px(3.)).flex_none().w_full().relative().overflow_hidden();
+        if self.busy.is_none() {
+            return track.into_any_element();
+        }
+        track
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .h_full()
+                    .w(relative(0.3))
+                    .rounded_full()
+                    .bg(accent())
+                    .with_animation("progress", Animation::new(Duration::from_millis(1300)).repeat().with_easing(gpui::ease_in_out), |el, t| el.left(relative(-0.3 + 1.3 * t))),
+            )
+            .into_any_element()
+    }
+
     fn menubar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let names = ["ファイル", "リポジトリ", "ブランチ", "スタッシュ", "表示", "ツール", "ヘルプ"];
         let mut bar = div().h(px(38.)).flex_none().flex().items_center().px_3().gap_0p5();
@@ -289,7 +311,7 @@ impl KGit {
                         }
                     }
                 }
-                item = item.child(deferred(f).with_priority(10));
+                item = item.child(deferred(f.with_animation("fly", Animation::new(Duration::from_millis(170)).with_easing(ease_out_quint()), |el, t| el.opacity(t).mt(px(-8. * (1. - t))))).with_priority(10));
             }
             bar = bar.child(item);
         }
@@ -367,7 +389,7 @@ impl KGit {
                     this.remove_repo(i, cx);
                 })));
             }
-            repo_card = repo_card.child(deferred(f).with_priority(10));
+            repo_card = repo_card.child(deferred(f.with_animation("fly", Animation::new(Duration::from_millis(170)).with_easing(ease_out_quint()), |el, t| el.opacity(t).mt(px(-8. * (1. - t))))).with_priority(10));
         }
 
         let mut branch_card = div().relative().child(Self::tool_card("t-branch", "⑂", "ブランチ".into(), branch, true, 200., self.data.is_some()).on_click(cx.listener(|this, _, _, cx| {
@@ -397,7 +419,7 @@ impl KGit {
                 .child(div().h_px().my_1().mx_2().bg(border()))
                 .child(Self::fly_row("pb-new", "新しいブランチ…".into(), String::new(), false).on_click(cx.listener(|this, _, _, cx| this.do_menu(MenuAct::NewBranch, cx))))
                 .child(Self::fly_row("pb-mng", "ブランチ・タグの管理…".into(), String::new(), false).on_click(cx.listener(|this, _, _, cx| this.do_menu(MenuAct::Branches, cx))));
-            branch_card = branch_card.child(deferred(f).with_priority(10));
+            branch_card = branch_card.child(deferred(f.with_animation("fly", Animation::new(Duration::from_millis(170)).with_easing(ease_out_quint()), |el, t| el.opacity(t).mt(px(-8. * (1. - t))))).with_priority(10));
         }
 
         div()
@@ -1199,9 +1221,10 @@ impl KGit {
             .gap_3()
             .p_4()
             .rounded_lg()
-            .bg(panel())
+            .bg(flyout())
             .border_1()
             .border_color(border())
+            .shadow_lg()
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation());
         let close_btn = |label: &str, cx: &mut Context<Self>| button("dlg-close", label.to_string(), true).on_click(cx.listener(|this, _, _, cx| {
             this.dialog = None;
@@ -1334,6 +1357,13 @@ impl KGit {
                         this.save_settings();
                         cx.notify();
                     }))))
+                    .child(row("背景（Mica）", button("s-mica", onoff(s.mica), true).on_click(cx.listener(|this, _, window, cx| {
+                        this.settings.mica = !this.settings.mica;
+                        crate::theme::set_mica(this.settings.mica);
+                        window.set_background_appearance(if this.settings.mica { gpui::WindowBackgroundAppearance::MicaBackdrop } else { gpui::WindowBackgroundAppearance::Opaque });
+                        this.save_settings();
+                        cx.notify();
+                    }))))
                     .child(div().text_size(px(12.)).text_color(dim()).child("同期の対象"))
                     .child(repos)
                     .child(div().flex().justify_end().child(close_btn("閉じる", cx)));
@@ -1420,7 +1450,8 @@ impl KGit {
                 .items_center()
                 .justify_center()
                 .on_mouse_down(gpui::MouseButton::Left, |_, _, _| {})
-                .child(panel_el)
+                .child(panel_el.with_animation("dlg-pop", Animation::new(Duration::from_millis(200)).with_easing(ease_out_quint()), |el, t| el.opacity(t).mt(px(16. * (1. - t)))))
+                .with_animation("dlg-scrim", Animation::new(Duration::from_millis(160)), |el, t| el.opacity(t))
                 .into_any_element(),
         )
     }
@@ -1608,6 +1639,7 @@ impl Render for KGit {
             }))
             .child(self.menubar(cx))
             .child(self.toolbar(cx))
+            .child(self.progress_bar())
             .child(main)
             .children(status.map(|(c, t)| {
                 div()
