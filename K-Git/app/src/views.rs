@@ -286,7 +286,13 @@ impl KGit {
         };
         let names: Vec<String> = ["ファイル", "リポジトリ", "ブランチ", "スタッシュ", "表示", "ツール", gh_label.as_str(), "ヘルプ"].iter().map(|s| s.to_string()).collect();
         let mut bar = div().h(px(38.)).flex_none().flex().items_center().px_3().gap_0p5();
-        for (i, n) in names.iter().enumerate() {
+        // ヘルプまでは左に並べ、「GitHub にログイン」だけ ウィンドウの右はしに置く
+        for i in [0usize, 1, 2, 3, 4, 5, 7, 99, 6] {
+            if i == 99 {
+                bar = bar.child(div().flex_1());
+                continue;
+            }
+            let n = &names[i];
             let open = self.pop == Some(Pop::Menu(i));
             let mut item = div().relative().child(
                 div()
@@ -307,7 +313,12 @@ impl KGit {
                     })),
             );
             if open {
-                let mut f = Self::flyout(280.);
+                let mut f = Self::flyout(if i == 6 { 200. } else { 280. });
+                if i == 6 {
+                    // 右はしのメニューは、右をそろえて 左へ開く
+                    let item_w = n.chars().count() as f32 * 7.2 + 26.;
+                    f = f.left(px(item_w - 200.));
+                }
                 for (k, it) in Self::menu_items(i, self.gh.is_some()).into_iter().enumerate() {
                     match it {
                         None => f = f.child(div().h_px().my_1().mx_2().bg(border())),

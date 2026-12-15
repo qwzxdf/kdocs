@@ -249,6 +249,7 @@ impl KGit {
             Ok("repo") => this.pop = Some(Pop::Repo),
             Ok("branch") => this.pop = Some(Pop::Branch),
             Ok("menu") => this.pop = Some(Pop::Menu(1)),
+            Ok("gh") => this.pop = Some(Pop::Menu(6)),
             Ok("branches") => this.dialog = Some(Dialog::Branches),
             Ok("stashes") => this.dialog = Some(Dialog::Stashes),
             Ok("settings") => this.dialog = Some(Dialog::Settings),
