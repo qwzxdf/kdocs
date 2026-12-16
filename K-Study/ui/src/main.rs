@@ -9,6 +9,8 @@
 
 mod cloud;
 mod data;
+#[allow(dead_code)] // チャット画面から使う（作業中）
+mod input;
 
 use std::time::Duration;
 

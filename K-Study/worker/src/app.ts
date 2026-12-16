@@ -236,6 +236,11 @@ async function unfriend(env: Env, req: Request, friend: number) {
     .prepare("DELETE FROM friendships WHERE (owner_id=?1 AND friend_id=?2) OR (owner_id=?2 AND friend_id=?1)")
     .bind(me, friend)
     .run();
+  // フレンドを外したら、二人の会話も消す
+  await env.DB
+    .prepare("DELETE FROM messages WHERE (from_id=?1 AND to_id=?2) OR (from_id=?2 AND to_id=?1)")
+    .bind(me, friend)
+    .run();
   return noContent();
 }
 
@@ -272,6 +277,60 @@ async function listFriends(env: Env, req: Request, url: URL) {
       };
     }),
   );
+}
+
+// ---- チャット ----
+
+/** 1 通の長さの上限（文字数）。 */
+const CHAT_MAX_CHARS = 500;
+
+async function assertFriends(db: Db, me: number, friend: number) {
+  const r = await db
+    .prepare("SELECT 1 AS ok FROM friendships WHERE owner_id=?1 AND friend_id=?2 AND status='accepted'")
+    .bind(me, friend)
+    .first();
+  if (!r) throw new HttpError(403);
+}
+
+/** メッセージを送る。承認済みの友達にだけ送れる。 */
+async function chatSend(env: Env, req: Request, friend: number) {
+  const me = await auth(env.DB, req);
+  await assertFriends(env.DB, me, friend);
+  const { body: raw } = await body<{ body?: string }>(req);
+  const text = String(raw ?? "").trim();
+  if (text.length === 0 || [...text].length > CHAT_MAX_CHARS) throw new HttpError(400);
+  const now = Date.now();
+  await env.DB.prepare("INSERT INTO messages(from_id,to_id,body,sent_ms) VALUES(?1,?2,?3,?4)").bind(me, friend, text, now).run();
+  const row = await env.DB.prepare("SELECT MAX(id) AS id FROM messages WHERE from_id=?1 AND to_id=?2").bind(me, friend).first<{ id: number }>();
+  return json({ id: row?.id ?? 0, sent_ms: now }, 201);
+}
+
+/** その友達との会話を、`after` より新しい分だけ返す（古い順、最大 200 件）。 */
+async function chatFetch(env: Env, req: Request, url: URL, friend: number) {
+  const me = await auth(env.DB, req);
+  await assertFriends(env.DB, me, friend);
+  const { results } = await env.DB
+    .prepare(
+      `SELECT id, from_id, body, sent_ms FROM messages
+       WHERE ((from_id=?1 AND to_id=?2) OR (from_id=?2 AND to_id=?1)) AND id>?3 ORDER BY id LIMIT 200`,
+    )
+    .bind(me, friend, num(url.searchParams.get("after")))
+    .all<{ id: number; from_id: number; body: string; sent_ms: number }>();
+  return json(results.map((m) => ({ id: m.id, from_me: m.from_id === me, body: m.body, sent_ms: m.sent_ms })));
+}
+
+/** 友達ごとの「相手から届いた最新のメッセージ」。未読の目印に使う（既読は、アプリが覚える）。 */
+async function chatSummary(env: Env, req: Request) {
+  const me = await auth(env.DB, req);
+  const { results } = await env.DB
+    .prepare(
+      `SELECT m.from_id AS user_id, MAX(m.id) AS last_id, MAX(m.sent_ms) AS last_sent_ms
+       FROM messages m JOIN friendships f ON f.owner_id=?1 AND f.friend_id=m.from_id AND f.status='accepted'
+       WHERE m.to_id=?1 GROUP BY m.from_id`,
+    )
+    .bind(me)
+    .all();
+  return json(results);
 }
 
 /** 自分とフレンドの、日ごとの勉強時間を並べて返す。セッションの時刻・プロジェクト名は含まない。 */
@@ -320,6 +379,7 @@ async function deleteMe(env: Env, req: Request) {
     q("DELETE FROM presence WHERE user_id=?1"),
     q("DELETE FROM invites WHERE owner_id=?1"),
     q("DELETE FROM friendships WHERE owner_id=?1 OR friend_id=?1"),
+    q("DELETE FROM messages WHERE from_id=?1 OR to_id=?1"),
     q("DELETE FROM tokens WHERE user_id=?1"),
     q("DELETE FROM users WHERE id=?1"),
   ]);
@@ -342,6 +402,12 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     if (path === "/friends/requests" && m === "GET") return await listRequests(env, req);
     if (path === "/compare" && m === "GET") return await compare(env, req, url);
     if (path === "/me" && m === "DELETE") return await deleteMe(env, req);
+    if (path === "/chat/summary" && m === "GET") return await chatSummary(env, req);
+    const c = path.match(/^\/chat\/(\d+)$/);
+    if (c) {
+      if (m === "POST") return await chatSend(env, req, Number(c[1]));
+      if (m === "GET") return await chatFetch(env, req, url, Number(c[1]));
+    }
     const f = path.match(/^\/friends\/(\d+)(\/approve)?$/);
     if (f) {
       const id = Number(f[1]);

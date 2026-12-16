@@ -141,6 +141,24 @@ pub struct CompareRow {
     pub keys: Vec<i64>,
 }
 
+/// チャットの 1 通。
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct ChatMsg {
+    pub id: i64,
+    /// 自分が送ったものか。
+    pub from_me: bool,
+    pub body: String,
+    pub sent_ms: i64,
+}
+
+/// 友達ごとの、相手から届いた最新のメッセージ。未読かどうかは、アプリが覚えている既読の id と比べて決める。
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct ChatSummary {
+    pub user_id: i64,
+    pub last_id: i64,
+    pub last_sent_ms: i64,
+}
+
 /// 同期の結果。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Report {
@@ -266,6 +284,21 @@ impl Client {
     /// 自分とフレンドの日ごとの勉強時間。`from` は最初の日の始まり（UNIX ミリ秒）、`days` は日数（最大 60）。
     pub fn compare(&self, from: i64, days: i64) -> Result<Vec<CompareRow>> {
         self.send(self.get(&format!("/compare?from={from}&days={days}")))
+    }
+
+    /// メッセージを送る（承認済みの友達だけ。1 通 500 文字まで）。
+    pub fn chat_send(&self, friend: i64, body: &str) -> Result<()> {
+        self.send_empty(self.http.post(format!("{}/chat/{friend}", self.base)).bearer_auth(&self.token).json(&serde_json::json!({ "body": body })))
+    }
+
+    /// 友達との会話を、`after` より新しい分だけ取る（古い順）。
+    pub fn chat_fetch(&self, friend: i64, after: i64) -> Result<Vec<ChatMsg>> {
+        self.send(self.get(&format!("/chat/{friend}?after={after}")))
+    }
+
+    /// 友達ごとの最新の受信（未読の目印）。
+    pub fn chat_summary(&self) -> Result<Vec<ChatSummary>> {
+        self.send(self.get("/chat/summary"))
     }
 
     /// 招待コードを作る。
