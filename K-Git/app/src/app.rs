@@ -451,14 +451,28 @@ impl KGit {
                             // +N −N は遅いので、画面を出したあとに、裏で読む
                             if let Some(repo) = this.repo() {
                                 cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-                                    let st = cx.background_spawn(async move { parse::load_commit_stats(&repo, 400) }).await;
-                                    this.update(cx, |this, cx| {
-                                        if let Some(d) = this.data.as_mut() {
-                                            d.commit_stats = st;
-                                            cx.notify();
+                                    // 見えている先頭の 80 件を先に、残りはそのあとに（どちらも、中で並列）
+                                    for (skip, n) in [(0usize, 80usize), (80, 320)] {
+                                        let r2 = repo.clone();
+                                        let r3 = repo.clone();
+                                        let st = cx.background_spawn(async move { parse::load_commit_stats(&r2, skip, n) }).await;
+                                        let alive = this
+                                            .update(cx, |this, cx| {
+                                                // 読んでいる間に、別のリポジトリへ移っていたら、捨てる
+                                                if this.repo().as_ref() != Some(&r3) {
+                                                    return false;
+                                                }
+                                                if let Some(d) = this.data.as_mut() {
+                                                    d.commit_stats.extend(st);
+                                                    cx.notify();
+                                                }
+                                                true
+                                            })
+                                            .unwrap_or(false);
+                                        if !alive {
+                                            break;
                                         }
-                                    })
-                                    .ok();
+                                    }
                                 })
                                 .detach();
                             }
