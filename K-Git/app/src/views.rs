@@ -377,6 +377,7 @@ impl KGit {
             list = list.child(heading(format!("ローカル（{}）", local.len())));
             for (i, b) in local.into_iter().enumerate() {
                 let name = b.name.clone();
+                let n_menu = b.name.clone();
                 let head = b.head;
                 list = list.child(
                     div()
@@ -397,7 +398,26 @@ impl KGit {
                             if !head {
                                 this.switch(&name, cx);
                             }
-                        })),
+                        }))
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+                                let mut items: Vec<(String, CtxAct)> = Vec::new();
+                                if !head {
+                                    items.push(("切り替える".into(), CtxAct::Switch(n_menu.clone())));
+                                    items.push(("今のブランチに マージ".into(), CtxAct::Merge(n_menu.clone())));
+                                    items.push(("今のブランチを、これの上へ リベース".into(), CtxAct::Rebase(n_menu.clone())));
+                                }
+                                items.push(("名前を変える".into(), CtxAct::RenameBranch(n_menu.clone())));
+                                items.push(("プッシュ".into(), CtxAct::PushBranch(n_menu.clone())));
+                                items.push(("ブランチ名をコピー".into(), CtxAct::CopyText(n_menu.clone())));
+                                if !head {
+                                    items.push(("削除".into(), CtxAct::DeleteBranch(n_menu.clone())));
+                                }
+                                this.ctx = Some((ev.position, items));
+                                cx.notify();
+                            }),
+                        ),
                 );
             }
             let remote: Vec<_> = d.branches.iter().filter(|b| b.kind == RefKind::Remote).collect();
@@ -405,6 +425,7 @@ impl KGit {
                 list = list.child(heading(format!("リモート（{}）", remote.len())));
                 for (i, b) in remote.into_iter().enumerate() {
                     let name = b.name.clone();
+                    let n_menu = b.name.clone();
                     list = list.child(
                         div()
                             .id(("bs-r", i))
@@ -420,7 +441,22 @@ impl KGit {
                             .hover(|s| s.bg(hover()).text_color(fg()))
                             .child(icon("☁", 13., dim()))
                             .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().child(b.name.clone()))
-                            .on_click(cx.listener(move |this, _, _, cx| this.switch_remote(&name, cx))),
+                            .on_click(cx.listener(move |this, _, _, cx| this.switch_remote(&name, cx)))
+                            .on_mouse_down(
+                                MouseButton::Right,
+                                cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+                                    this.ctx = Some((
+                                        ev.position,
+                                        vec![
+                                            ("取得して切り替える".into(), CtxAct::SwitchRemote(n_menu.clone())),
+                                            ("今のブランチに マージ".into(), CtxAct::Merge(n_menu.clone())),
+                                            ("ブランチ名をコピー".into(), CtxAct::CopyText(n_menu.clone())),
+                                            ("リモートから削除".into(), CtxAct::DeleteRemote(n_menu.clone())),
+                                        ],
+                                    ));
+                                    cx.notify();
+                                }),
+                            ),
                     );
                 }
             }
@@ -593,6 +629,34 @@ impl KGit {
             )
     }
 
+    /// 直前の操作を元に戻す帯（ブランチの削除・マージ・切り替えなど）。
+    fn undo_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (label, _) = self.undo.as_ref()?;
+        let idle = self.busy.is_none();
+        Some(
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap_3()
+                .mx_5()
+                .mb_2()
+                .px_4()
+                .h(px(40.))
+                .rounded_lg()
+                .bg(panel_hi())
+                .border_1()
+                .border_color(border())
+                .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_size(px(13.)).child(format!("{label}を、元に戻せます")))
+                .child(button("undo-op", "↶ 元に戻す", idle).on_click(cx.listener(|this, _, _, cx| this.do_undo(cx))))
+                .child(button("undo-x", "✕", true).on_click(cx.listener(|this, _, _, cx| {
+                    this.undo = None;
+                    cx.notify();
+                })))
+                .into_any_element(),
+        )
+    }
+
     /// リベース・マージなどの途中で出す帯。
     fn trouble_banner(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let st = &self.data.as_ref()?.status;
@@ -713,11 +777,12 @@ impl KGit {
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
-                    let mut items = vec![("パスをコピー".to_string(), CtxAct::CopyText(c1.clone()))];
+                    let mut items = vec![("パスをコピー".to_string(), CtxAct::CopyText(c1.clone())), ("エクスプローラーで表示".to_string(), CtxAct::Reveal(c1.clone()))];
                     if !conflicted {
                         items.insert(0, ("編集".into(), CtxAct::EditFile(c2.clone())));
-                        items.insert(1, ("変更を破棄".into(), CtxAct::DiscardFile(c3.clone())));
-                        items.insert(2, ("無視に追加".into(), CtxAct::IgnoreFile(c4.clone())));
+                        items.insert(1, if staged_all { ("ステージを外す".into(), CtxAct::UnstageFile(c2.clone())) } else { ("ステージする".into(), CtxAct::StageFile(c2.clone())) });
+                        items.insert(2, ("変更を破棄".into(), CtxAct::DiscardFile(c3.clone())));
+                        items.insert(3, ("無視に追加".into(), CtxAct::IgnoreFile(c4.clone())));
                     }
                     this.ctx = Some((ev.position, items));
                     cx.notify();
@@ -833,6 +898,7 @@ impl KGit {
             .flex_col()
             .child(self.tabs(cx))
             .children(self.trouble_banner(cx))
+            .children(self.undo_bar(cx))
             .child(
                 div()
                     .flex()
@@ -1211,6 +1277,9 @@ impl KGit {
                                                 ("チェリーピック".into(), CtxAct::CherryPick(h4.clone())),
                                                 ("リバート".into(), CtxAct::Revert(h5.clone())),
                                                 ("コミット ID をコピー".into(), CtxAct::CopyText(h2.clone())),
+                                                ("ここまで戻す（変更は残す）".into(), CtxAct::ResetSoft(h2.clone())),
+                                                ("ここまで戻す（変更も捨てる）".into(), CtxAct::ResetHard(h2.clone())),
+                                                ("このコミットをチェックアウト".into(), CtxAct::Checkout(h2.clone())),
                                             ],
                                         ));
                                         cx.notify();
@@ -1224,13 +1293,14 @@ impl KGit {
         .track_scroll(&self.history_scroll)
         .flex_1();
         div()
-            .w(px(450.))
+            .w(px(360.))
             .flex_none()
             .h_full()
             .flex()
             .flex_col()
             .child(self.tabs(cx))
             .children(self.trouble_banner(cx))
+            .children(self.undo_bar(cx))
             .child(div().px_3().py_2().child(div().px_3().py_1p5().rounded_md().bg(input_bg()).child(self.filter.clone())))
             .child(list)
             .into_any_element()
@@ -1255,6 +1325,7 @@ impl KGit {
         for (i, f) in dt.files.iter().enumerate() {
             let p = f.path.clone();
             let name = f.path.rsplit('/').next().unwrap_or(&f.path).to_string();
+            let dir = f.path.rsplit_once('/').map(|x| format!("{}/", x.0)).unwrap_or_default();
             let (badge, bcol) = ext_badge(&name);
             let sel = self.sel_cfile.as_deref() == Some(f.path.as_str());
             files = files.child(
@@ -1262,16 +1333,17 @@ impl KGit {
                     .id(("cf", i))
                     .flex()
                     .items_center()
-                    .gap_2()
-                    .px_2()
-                    .h(px(32.))
-                    .rounded_md()
+                    .gap_1p5()
+                    .px_1p5()
+                    .h(px(24.))
+                    .rounded_sm()
                     .cursor_pointer()
                     .bg(if sel { select() } else { panel() })
                     .hover(|s| s.bg(hover()))
                     .on_click(cx.listener(move |this, _, _, cx| this.show_commit_file(p.clone(), cx)))
-                    .child(div().min_w(px(30.)).flex_none().flex().justify_center().px_1().py_0p5().rounded_sm().bg(bcol).text_color(gpui::white()).text_size(px(10.)).font_weight(FontWeight::BOLD).opacity(0.85).child(badge))
-                    .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(name)),
+                    .child(div().w(px(26.)).h(px(14.)).flex_none().flex().items_center().justify_center().rounded_sm().bg(bcol).text_color(gpui::white()).text_size(px(8.)).font_weight(FontWeight::BOLD).opacity(0.85).child(badge))
+                    .child(div().flex_none().max_w(px(150.)).overflow_hidden().whitespace_nowrap().text_size(px(12.)).child(name))
+                    .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_size(px(10.)).text_color(dim()).child(dir)),
             );
         }
         let info = div()
@@ -2109,7 +2181,7 @@ impl Render for KGit {
                 Tab::History => {
                     let l = self.history_pane(cx);
                     let r = self.history_right(cx);
-                    div().flex_1().min_h_0().flex().gap_3().child(card().child(self.branch_sidebar(cx)).w(px(210.)).flex_none()).child(card().w(px(450.)).flex_none().child(l)).child(card().flex_1().child(r))
+                    div().flex_1().min_h_0().flex().gap_3().child(card().child(self.branch_sidebar(cx)).w(px(210.)).flex_none()).child(card().w(px(360.)).flex_none().child(l)).child(card().flex_1().child(r))
                 }
             };
             div()

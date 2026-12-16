@@ -60,6 +60,15 @@ pub enum MenuAct {
 pub struct Act {
     pub label: String,
     pub cmds: Vec<Vec<String>>,
+    /// 終わったあとに出す「元に戻す」（見出し, 命令）
+    pub undo: Option<(String, Vec<Vec<String>>)>,
+}
+
+impl Act {
+    pub fn with_undo(mut self, label: &str, cmds: Vec<Vec<String>>) -> Act {
+        self.undo = Some((label.into(), cmds));
+        self
+    }
 }
 
 pub fn g(args: &[&str]) -> Vec<String> {
@@ -67,7 +76,7 @@ pub fn g(args: &[&str]) -> Vec<String> {
 }
 
 pub fn act(label: &str, cmds: Vec<Vec<String>>) -> Act {
-    Act { label: label.into(), cmds }
+    Act { label: label.into(), cmds, undo: None }
 }
 
 #[derive(Clone)]
@@ -77,6 +86,7 @@ pub enum PromptKind {
     Stash,
     BranchAt(String),
     TagAt(String),
+    RenameBranch(String),
     /// リモートの URL を登録して、今のブランチを公開する
     Publish,
 }
@@ -123,6 +133,20 @@ pub enum CtxAct {
     TagAt(String),
     CherryPick(String),
     Revert(String),
+    StageFile(String),
+    UnstageFile(String),
+    Reveal(String),
+    Switch(String),
+    Merge(String),
+    Rebase(String),
+    DeleteBranch(String),
+    RenameBranch(String),
+    PushBranch(String),
+    SwitchRemote(String),
+    DeleteRemote(String),
+    ResetSoft(String),
+    ResetHard(String),
+    Checkout(String),
 }
 
 pub struct ConflictState {
@@ -189,6 +213,10 @@ pub struct KGit {
     pub ctx: Option<(gpui::Point<gpui::Pixels>, Vec<(String, CtxAct)>)>,
     /// 直前に作ったコミットの題名（Undo の表示用）
     pub last_commit: Option<String>,
+    /// 直前の操作を元に戻す命令（見出し, 命令）
+    pub undo: Option<(String, Vec<Vec<String>>)>,
+    /// いま走らせている操作が成功したら、undo にする
+    pub pending_undo: Option<(String, Vec<Vec<String>>)>,
     /// コミットの詳細で選んでいるファイル
     pub sel_cfile: Option<String>,
 }
@@ -248,6 +276,8 @@ impl KGit {
             gh_session: 0,
             ctx: None,
             last_commit: None,
+            undo: None,
+            pending_undo: None,
             sel_cfile: None,
         };
         crate::theme::set_mica(this.settings.mica);
@@ -607,6 +637,20 @@ impl KGit {
     }
 
     /// 直前のコミットを取り消す（変更はステージに戻る）。Push 前のときだけ。
+    /// 今の HEAD のコミット（Undo の戻り先）
+    pub fn head_hash(&self) -> Option<String> {
+        let r = run_git(&self.repo()?, &["rev-parse", "HEAD"]);
+        r.ok().then(|| r.out.trim().to_string())
+    }
+
+    /// 直前の操作を元に戻す。
+    pub fn do_undo(&mut self, cx: &mut Context<Self>) {
+        if let Some((label, cmds)) = self.undo.take() {
+            self.pending_undo = None;
+            self.run_ops(&format!("元に戻す: {label}"), cmds, cx);
+        }
+    }
+
     pub fn undo_commit(&mut self, cx: &mut Context<Self>) {
         let t = self.last_commit.take().unwrap_or_default();
         self.msg.update(cx, |m, cx| {
@@ -626,6 +670,44 @@ impl KGit {
             CtxAct::TagAt(h) => self.open_prompt("タグを作成", "タグの名前", PromptKind::TagAt(h), "", cx),
             CtxAct::CherryPick(h) => self.cherry_pick(&h, cx),
             CtxAct::Revert(h) => self.revert(&h, cx),
+            CtxAct::StageFile(p) => self.stage(&p, cx),
+            CtxAct::UnstageFile(p) => self.unstage(&p, cx),
+            CtxAct::Reveal(p) => {
+                if let Some(repo) = self.repo() {
+                    let full = repo.join(p.trim_end_matches('/')).to_string_lossy().replace('/', "\\");
+                    let _ = std::process::Command::new("explorer").arg(format!("/select,{full}")).spawn();
+                }
+            }
+            CtxAct::Switch(n) => self.switch(&n, cx),
+            CtxAct::Merge(n) => self.merge(&n, cx),
+            CtxAct::Rebase(n) => self.rebase_onto(&n, cx),
+            CtxAct::DeleteBranch(n) => self.delete_branch(&n, cx),
+            CtxAct::RenameBranch(n) => self.open_prompt("ブランチの名前を変える", "新しい名前", PromptKind::RenameBranch(n.clone()), &n, cx),
+            CtxAct::PushBranch(n) => {
+                let remote = self.remote_name();
+                self.run_ops("ブランチをプッシュ", vec![g(&["push", "-u", &remote, &n])], cx)
+            }
+            CtxAct::SwitchRemote(n) => self.switch_remote(&n, cx),
+            CtxAct::DeleteRemote(n) => self.delete_remote_branch(&n, cx),
+            CtxAct::ResetSoft(h) => {
+                let before = self.head_hash();
+                let body = format!("今のブランチを {} まで戻します。それより後のコミットは外れますが、変更はステージに残ります。", &h[..h.len().min(8)]);
+                let mut a = act("ここまで戻す", vec![g(&["reset", "--soft", &h])]);
+                if let Some(b) = before {
+                    a = a.with_undo("ここまで戻す", vec![g(&["reset", "--soft", &b])]);
+                }
+                self.confirm("ここまで戻す（変更は残す）", &body, a, cx);
+            }
+            CtxAct::ResetHard(h) => {
+                let before = self.head_hash();
+                let body = format!("今のブランチを {} まで戻して、それ以降のコミットと手元の変更を捨てます。「元に戻す」で、コミットは戻せますが、手元の未コミットの変更は戻せません。", &h[..h.len().min(8)]);
+                let mut a = act("ここまで戻す（変更も捨てる）", vec![g(&["reset", "--hard", &h])]);
+                if let Some(b) = before {
+                    a = a.with_undo("ここまで戻す", vec![g(&["reset", "--hard", &b])]);
+                }
+                self.confirm("ここまで戻す（変更も捨てる）", &body, a, cx);
+            }
+            CtxAct::Checkout(h) => self.run_ops("コミットをチェックアウト", vec![g(&["checkout", "--detach", &h])], cx),
         }
         cx.notify();
     }
@@ -808,6 +890,7 @@ impl KGit {
                 .await;
             this.update(cx, |this, cx| {
                 this.busy = None;
+                this.undo = if result.is_ok() { this.pending_undo.take() } else { this.pending_undo = None; this.undo.take() };
                 this.log = Some(match &result {
                     Ok(o) => (true, if o.is_empty() { format!("{label}: 完了") } else { format!("{label}: {}", first_lines(o, 3)) }),
                     Err(e) => (false, format!("{label}に失敗: {}", first_lines(e, 6))),
@@ -830,6 +913,9 @@ impl KGit {
     pub fn run_act(&mut self, a: Act, cx: &mut Context<Self>) {
         self.dialog = None;
         if !a.cmds.is_empty() {
+            if self.busy.is_none() {
+                self.pending_undo = a.undo;
+            }
             self.run_ops(&a.label, a.cmds, cx);
         }
         cx.notify();
@@ -857,8 +943,25 @@ impl KGit {
     pub fn discard(&mut self, path: &str, cx: &mut Context<Self>) {
         let untracked = self.data.as_ref().is_some_and(|d| d.status.files.iter().any(|f| f.path == path && f.untracked()));
         let cmd = if untracked { g(&["clean", "-f", "-d", "--", path]) } else { g(&["restore", "--source=HEAD", "--staged", "--worktree", "--", path]) };
-        let body = format!("「{path}」の変更を捨てて、直前のコミットの状態に戻します。元に戻せません。");
-        self.confirm("変更を破棄", &body, act("破棄", vec![cmd]), cx);
+        let mut a = act("破棄", vec![cmd]);
+        let mut body = format!("「{path}」の変更を捨てて、直前のコミットの状態に戻します。");
+        // 追跡中のファイルは、変更を差分として控えておき、「元に戻す」で当て直せるようにする
+        if !untracked {
+            if let Some(repo) = self.repo() {
+                let r = run_git(&repo, &["diff", "HEAD", "--binary", "--no-ext-diff", "--", path]);
+                let gd = self.data.as_ref().map(|d| d.git_dir.clone()).unwrap_or_default();
+                if r.ok() && !r.out.is_empty() && !gd.is_empty() {
+                    let f = std::path::Path::new(&gd).join("kgit-undo-discard.patch");
+                    if std::fs::write(&f, r.out.as_bytes()).is_ok() {
+                        a = a.with_undo(&format!("「{path}」の破棄"), vec![g(&["apply", "--index", &f.to_string_lossy()])]);
+                        body += "破棄のあとに出る「元に戻す」で、当て直せます。";
+                    }
+                }
+            }
+        } else {
+            body += "追跡していないファイルなので、元に戻せません。";
+        }
+        self.confirm("変更を破棄", &body, a, cx);
     }
 
     pub fn ignore(&mut self, path: &str, cx: &mut Context<Self>) {
@@ -1236,6 +1339,10 @@ impl KGit {
     }
 
     pub fn switch(&mut self, name: &str, cx: &mut Context<Self>) {
+        let cur = self.data.as_ref().filter(|d| !d.status.detached).map(|d| d.status.branch.clone()).filter(|b| !b.is_empty());
+        if let (Some(c), None) = (cur, &self.busy) {
+            self.pending_undo = Some((format!("切り替え（{c} へ戻る）"), vec![g(&["switch", &c])]));
+        }
         self.run_ops("ブランチを切り替え", vec![g(&["switch", name])], cx);
     }
 
@@ -1267,6 +1374,10 @@ impl KGit {
         self.dialog = None;
         match kind {
             PromptKind::NewBranch => self.run_ops("ブランチを作成", vec![g(&["switch", "-c", &v])], cx),
+            PromptKind::RenameBranch(old) => {
+                self.pending_undo = Some((format!("名前変更（{old}）"), vec![g(&["branch", "-m", &v, &old])]));
+                self.run_ops("ブランチの名前を変える", vec![g(&["branch", "-m", &old, &v])], cx)
+            }
             PromptKind::BranchAt(h) => self.run_ops("ブランチを作成", vec![g(&["switch", "-c", &v, &h])], cx),
             PromptKind::NewTag => self.run_ops("タグを作成", vec![g(&["tag", &v])], cx),
             PromptKind::TagAt(h) => self.run_ops("タグを作成", vec![g(&["tag", &v, &h])], cx),
@@ -1280,13 +1391,18 @@ impl KGit {
     }
 
     pub fn delete_branch(&mut self, name: &str, cx: &mut Context<Self>) {
-        let body = format!("ブランチ「{name}」を削除します。「削除」は、マージ済みのときだけ消します。まだマージしていない変更ごと消すには「強制削除」を選びます（元に戻せません）。");
+        let body = format!("ブランチ「{name}」を削除します。「削除」は、マージ済みのときだけ消します。まだマージしていない変更ごと消すには「強制削除」を選びます。どちらも、削除のあとに出る「元に戻す」で、ブランチを作り直せます。");
+        let tip = self.repo().map(|r| run_git(&r, &["rev-parse", name])).filter(|r| r.ok()).map(|r| r.out.trim().to_string());
+        let mk = |a: Act| match &tip {
+            Some(h) => a.with_undo(&format!("ブランチ「{name}」の削除"), vec![g(&["branch", name, h])]),
+            None => a,
+        };
         self.dialog = Some(Dialog::Confirm {
             title: "ブランチを削除".into(),
             body,
             buttons: vec![
-                ("削除".into(), act("ブランチを削除", vec![g(&["branch", "-d", name])])),
-                ("強制削除".into(), act("ブランチを強制削除", vec![g(&["branch", "-D", name])])),
+                ("削除".into(), mk(act("ブランチを削除", vec![g(&["branch", "-d", name])]))),
+                ("強制削除".into(), mk(act("ブランチを強制削除", vec![g(&["branch", "-D", name])]))),
             ],
         });
         cx.notify();
@@ -1294,7 +1410,12 @@ impl KGit {
 
     pub fn delete_tag(&mut self, name: &str, cx: &mut Context<Self>) {
         let body = format!("タグ「{name}」を手元から削除します（リモートのタグは消しません）。");
-        self.confirm("タグを削除", &body, act("タグを削除", vec![g(&["tag", "-d", name])]), cx);
+        let tip = self.repo().map(|r| run_git(&r, &["rev-parse", &format!("{name}^{{}}")])).filter(|r| r.ok()).map(|r| r.out.trim().to_string());
+        let mut a = act("タグを削除", vec![g(&["tag", "-d", name])]);
+        if let Some(h) = tip {
+            a = a.with_undo(&format!("タグ「{name}」の削除"), vec![g(&["tag", name, &h])]);
+        }
+        self.confirm("タグを削除", &body, a, cx);
     }
 
     pub fn delete_remote_branch(&mut self, name: &str, cx: &mut Context<Self>) {
@@ -1306,13 +1427,21 @@ impl KGit {
     pub fn merge(&mut self, name: &str, cx: &mut Context<Self>) {
         let cur = self.data.as_ref().map(|d| d.status.branch.clone()).unwrap_or_default();
         let body = format!("「{name}」を、今のブランチ「{cur}」に取り込みます（マージ）。競合したときは、解決する画面が開きます。");
-        self.confirm("マージ", &body, act("マージ", vec![g(&["merge", "--no-edit", name])]), cx);
+        let mut a = act("マージ", vec![g(&["merge", "--no-edit", name])]);
+        if let Some(b) = self.head_hash() {
+            a = a.with_undo("マージ", vec![g(&["reset", "--hard", &b])]);
+        }
+        self.confirm("マージ", &body, a, cx);
     }
 
     pub fn rebase_onto(&mut self, name: &str, cx: &mut Context<Self>) {
         let cur = self.data.as_ref().map(|d| d.status.branch.clone()).unwrap_or_default();
         let body = format!("今のブランチ「{cur}」のコミットを、「{name}」の先頭へ付け替えます（リベース）。履歴が書き換わります。Push 済みのブランチには使わないでください。");
-        self.confirm("リベース", &body, act("リベース", vec![g(&["rebase", name])]), cx);
+        let mut a = act("リベース", vec![g(&["rebase", name])]);
+        if let Some(b) = self.head_hash() {
+            a = a.with_undo("リベース", vec![g(&["reset", "--hard", &b])]);
+        }
+        self.confirm("リベース", &body, a, cx);
     }
 
     pub fn push_tag(&mut self, name: &str, cx: &mut Context<Self>) {
@@ -1330,12 +1459,20 @@ impl KGit {
 
     pub fn cherry_pick(&mut self, h: &str, cx: &mut Context<Self>) {
         let body = format!("コミット {} を、今のブランチにコピーします（チェリーピック）。", &h[..h.len().min(8)]);
-        self.confirm("チェリーピック", &body, act("チェリーピック", vec![g(&["cherry-pick", h])]), cx);
+        let mut a = act("チェリーピック", vec![g(&["cherry-pick", h])]);
+        if let Some(b) = self.head_hash() {
+            a = a.with_undo("チェリーピック", vec![g(&["reset", "--hard", &b])]);
+        }
+        self.confirm("チェリーピック", &body, a, cx);
     }
 
     pub fn revert(&mut self, h: &str, cx: &mut Context<Self>) {
         let body = format!("コミット {} の変更を打ち消す、新しいコミットを作ります（リバート）。", &h[..h.len().min(8)]);
-        self.confirm("リバート", &body, act("リバート", vec![g(&["revert", "--no-edit", h])]), cx);
+        let mut a = act("リバート", vec![g(&["revert", "--no-edit", h])]);
+        if let Some(b) = self.head_hash() {
+            a = a.with_undo("リバート", vec![g(&["reset", "--hard", &b])]);
+        }
+        self.confirm("リバート", &body, a, cx);
     }
 
     /// 作業の途中（リベース・マージ・チェリーピック・リバート）を続ける・中止する。
