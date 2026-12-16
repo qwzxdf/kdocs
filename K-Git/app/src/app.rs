@@ -200,7 +200,7 @@ pub struct KGit {
     pub log: Option<(bool, String)>,
     pub busy: Option<String>,
     pub generation: u64,
-    /// すでに見た変更ファイル（リポジトリ, パス）。初めて見たものだけ、自動でチェック（ステージ）を入れる
+    /// 自分でチェックを外したファイル（リポジトリ, パス）。これ以外の変更は、いつも自動でステージする
     pub seen: std::collections::HashSet<(String, String)>,
     pub diff_scroll: UniformListScrollHandle,
     pub history_scroll: UniformListScrollHandle,
@@ -460,10 +460,12 @@ impl KGit {
                         let first_conflict = d.status.files.iter().find(|f| f.conflicted).map(|f| f.path.clone());
                         // 初めて見つけた変更ファイルには、自動でチェック（ステージ）を入れる。外したファイルは外したまま
                         let repo_key = this.repo().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+                        // 変更の一覧から消えたファイル（コミットした・捨てた）は、外した記録も消す
+                        this.seen.retain(|(r, p)| *r != repo_key || d.status.files.iter().any(|f| f.path == *p));
                         let mut fresh: Vec<String> = Vec::new();
                         if !d.status.in_trouble() {
                             for f in &d.status.files {
-                                if this.seen.insert((repo_key.clone(), f.path.clone())) && !f.conflicted && (f.unstaged() || f.untracked()) {
+                                if !this.seen.contains(&(repo_key.clone(), f.path.clone())) && !f.conflicted && (f.unstaged() || f.untracked()) {
                                     fresh.push(f.path.clone());
                                 }
                             }
@@ -824,6 +826,9 @@ impl KGit {
         let all = self.data.as_ref().is_some_and(|d| !d.status.files.is_empty() && d.status.files.iter().filter(|f| !f.conflicted).all(|f| f.staged() && !f.unstaged() && !f.untracked()));
         if all {
             let no_commits = self.data.as_ref().is_some_and(|d| d.status.no_commits);
+            let rk = self.repo_key();
+            let paths: Vec<String> = self.data.as_ref().map(|d| d.status.files.iter().map(|f| f.path.clone()).collect()).unwrap_or_default();
+            self.seen.extend(paths.into_iter().map(|p| (rk.clone(), p)));
             let c = if no_commits { g(&["rm", "--cached", "-r", "-q", "."]) } else { g(&["reset", "-q"]) };
             self.run_ops("すべてステージ解除", vec![c], cx);
         } else {
@@ -926,17 +931,28 @@ impl KGit {
         cx.notify();
     }
 
+    fn repo_key(&self) -> String {
+        self.repo().map(|p| p.to_string_lossy().to_string()).unwrap_or_default()
+    }
+
     pub fn stage(&mut self, path: &str, cx: &mut Context<Self>) {
+        let k = (self.repo_key(), path.to_string());
+        self.seen.remove(&k);
         self.run_ops("ステージ", vec![g(&["add", "--", path])], cx);
     }
 
     pub fn unstage(&mut self, path: &str, cx: &mut Context<Self>) {
+        // 自分で外したファイルは、自動でステージし直さない
+        let k = (self.repo_key(), path.to_string());
+        self.seen.insert(k);
         let no_commits = self.data.as_ref().is_some_and(|d| d.status.no_commits);
         let cmd = if no_commits { g(&["rm", "--cached", "-q", "--", path]) } else { g(&["restore", "--staged", "--", path]) };
         self.run_ops("ステージ解除", vec![cmd], cx);
     }
 
     pub fn stage_all(&mut self, cx: &mut Context<Self>) {
+        let rk = self.repo_key();
+        self.seen.retain(|(r, _)| *r != rk);
         self.run_ops("すべてステージ", vec![g(&["add", "-A"])], cx);
     }
 
