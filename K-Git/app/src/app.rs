@@ -217,6 +217,8 @@ pub struct KGit {
     pub undo: Option<(String, Vec<Vec<String>>)>,
     /// いま走らせている操作が成功したら、undo にする
     pub pending_undo: Option<(String, Vec<Vec<String>>)>,
+    /// 通知した「リモートの新しい変更」の件数（リポジトリごと）。増えたときだけ、また知らせる
+    pub notified: std::collections::HashMap<String, u32>,
     /// コミットの詳細で選んでいるファイル
     pub sel_cfile: Option<String>,
 }
@@ -277,6 +279,7 @@ impl KGit {
             ctx: None,
             last_commit: None,
             undo: None,
+            notified: Default::default(),
             pending_undo: None,
             sel_cfile: None,
         };
@@ -1826,13 +1829,27 @@ impl KGit {
         }
         let do_pull = pull && self.settings.auto_pull;
         let notify = self.settings.notify;
+        let names = paths.clone();
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             let out = cx.background_spawn(async move { sync_all(&paths, 1, do_pull) }).await;
             this.update(cx, |this, cx| {
                 let updated = out.iter().filter(|o| o.updated).count();
                 let failed = out.iter().filter(|o| o.failed).count();
-                let news: Vec<&str> = out.iter().filter(|o| o.behind > 0 || o.updated).map(|o| o.line.as_str()).collect();
-                if updated > 0 || !news.is_empty() {
+                // 同じ「新しい変更があります」を、何度も出さない。取り込んだとき、または件数が増えたときだけ知らせる
+                let mut news: Vec<String> = Vec::new();
+                for (o, p) in out.iter().zip(names.iter()) {
+                    let prev = this.notified.get(p).copied().unwrap_or(0);
+                    if o.updated {
+                        this.notified.insert(p.clone(), 0);
+                        news.push(o.line.clone());
+                    } else if o.behind > prev {
+                        this.notified.insert(p.clone(), o.behind);
+                        news.push(o.line.clone());
+                    } else if o.behind == 0 {
+                        this.notified.insert(p.clone(), 0);
+                    }
+                }
+                if !news.is_empty() {
                     let text = news.join("\n");
                     this.log = Some((true, format!("自動同期: {}", first_lines(&text, 3))));
                     if notify && !cx.active_window().is_some() {
