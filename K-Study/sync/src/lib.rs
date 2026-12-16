@@ -141,22 +141,16 @@ pub struct CompareRow {
     pub keys: Vec<i64>,
 }
 
-/// チャットの 1 通。
+/// タイムラインの 1 件。
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
-pub struct ChatMsg {
+pub struct Post {
     pub id: i64,
-    /// 自分が送ったものか。
+    pub user_id: i64,
+    pub name: String,
+    /// 自分の投稿か。
     pub from_me: bool,
     pub body: String,
     pub sent_ms: i64,
-}
-
-/// 友達ごとの、相手から届いた最新のメッセージ。未読かどうかは、アプリが覚えている既読の id と比べて決める。
-#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
-pub struct ChatSummary {
-    pub user_id: i64,
-    pub last_id: i64,
-    pub last_sent_ms: i64,
 }
 
 /// 同期の結果。
@@ -286,19 +280,19 @@ impl Client {
         self.send(self.get(&format!("/compare?from={from}&days={days}")))
     }
 
-    /// メッセージを送る（承認済みの友達だけ。1 通 500 文字まで）。
-    pub fn chat_send(&self, friend: i64, body: &str) -> Result<()> {
-        self.send_empty(self.http.post(format!("{}/chat/{friend}", self.base)).bearer_auth(&self.token).json(&serde_json::json!({ "body": body })))
+    /// 投稿する（自分と、承認済みの友達に見える。1 件 500 文字まで）。
+    pub fn post(&self, body: &str) -> Result<()> {
+        self.send_empty(self.http.post(format!("{}/timeline", self.base)).bearer_auth(&self.token).json(&serde_json::json!({ "body": body })))
     }
 
-    /// 友達との会話を、`after` より新しい分だけ取る（古い順）。
-    pub fn chat_fetch(&self, friend: i64, after: i64) -> Result<Vec<ChatMsg>> {
-        self.send(self.get(&format!("/chat/{friend}?after={after}")))
+    /// 自分と友達の投稿を、新しい順に取る（100 件）。
+    pub fn timeline(&self) -> Result<Vec<Post>> {
+        self.send(self.get("/timeline"))
     }
 
-    /// 友達ごとの最新の受信（未読の目印）。
-    pub fn chat_summary(&self) -> Result<Vec<ChatSummary>> {
-        self.send(self.get("/chat/summary"))
+    /// 自分の投稿を消す。
+    pub fn delete_post(&self, id: i64) -> Result<()> {
+        self.send_empty(self.http.delete(format!("{}/timeline/{id}", self.base)).bearer_auth(&self.token))
     }
 
     /// 招待コードを作る。

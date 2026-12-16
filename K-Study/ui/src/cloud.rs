@@ -1,12 +1,11 @@
 //! 画面から、ログインとフレンドの操作をする。通信は時間がかかるので、すべて別のスレッドで行い、
 //! 結果を `Cloud` に書く。画面は 5 秒おきに `Cloud` を読んで描き直す。
 
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use kstudy_store::Store;
-use kstudy_sync::{ChatMsg, ChatSummary, Client, CompareRow, Friend, FriendRequest, Poll};
+use kstudy_sync::{Client, CompareRow, Friend, FriendRequest, Poll, Post};
 
 /// K-Study の GitHub OAuth App の Client ID。秘密ではない（Client Secret はデバイスフローでは使わない）。
 pub const GITHUB_CLIENT_ID: &str = "Ov23liWO7mhT805n9URj";
@@ -30,10 +29,8 @@ pub struct Cloud {
     pub compare: Vec<CompareRow>,
     /// 画面に出すひとこと（失敗の理由など）。
     pub message: String,
-    /// 友達ごとの会話（古い順）。
-    pub threads: HashMap<i64, Vec<ChatMsg>>,
-    /// 友達ごとの、相手から届いた最新のメッセージ（未読の目印）。
-    pub summary: Vec<ChatSummary>,
+    /// タイムライン（新しい順）。自分と友達の投稿。
+    pub timeline: Vec<Post>,
 }
 
 pub type Shared = Arc<Mutex<Cloud>>;
@@ -48,8 +45,7 @@ pub fn new_shared(db: &str) -> Shared {
         invite: None,
         compare: vec![],
         message: String::new(),
-        threads: HashMap::new(),
-        summary: vec![],
+        timeline: vec![],
     }))
 }
 
@@ -147,54 +143,47 @@ pub fn refresh_compare(db: String, shared: Shared, from: i64, days: i64) {
     });
 }
 
-/// その友達との会話と、未読の目印を読み直す。
-pub fn chat_refresh(db: String, shared: Shared, peer: i64) {
-    std::thread::spawn(move || {
-        let result = client(&db).and_then(|cl| {
-            let thread = if peer > 0 { Some(cl.chat_fetch(peer, 0)?) } else { None };
-            Ok((thread, cl.chat_summary()?))
-        });
-        match result {
-            Ok((thread, summary)) => set(&shared, |c| {
-                if let Some(t) = thread {
-                    c.threads.insert(peer, t);
-                }
-                c.summary = summary;
-            }),
-            Err(e) => set(&shared, |c| c.message = format!("つながりません: {e}")),
-        }
+/// タイムラインを読み直す。
+pub fn timeline_refresh(db: String, shared: Shared) {
+    std::thread::spawn(move || match client(&db).and_then(|c| c.timeline()) {
+        Ok(t) => set(&shared, |c| c.timeline = t),
+        Err(e) => set(&shared, |c| c.message = format!("つながりません: {e}")),
     });
 }
 
-/// 未読の目印だけ読み直す（チャットの画面を開いていないとき）。
-pub fn chat_summary(db: String, shared: Shared) {
-    chat_refresh(db, shared, 0);
-}
-
-/// メッセージを送って、会話を読み直す。
-pub fn chat_send(db: String, shared: Shared, peer: i64, body: String) {
+/// 投稿して、タイムラインを読み直す。
+pub fn post(db: String, shared: Shared, body: String) {
     std::thread::spawn(move || {
-        if let Err(e) = client(&db).and_then(|c| c.chat_send(peer, &body)) {
-            return set(&shared, |c| c.message = format!("送れませんでした: {e}"));
+        if let Err(e) = client(&db).and_then(|c| c.post(&body)) {
+            return set(&shared, |c| c.message = format!("投稿できませんでした: {e}"));
         }
-        chat_refresh(db, shared, peer);
+        timeline_refresh(db, shared);
     });
 }
 
-/// 開発者モード用: 通信せずに、自分の 1 通を足す。少しあとに、相手が返事をする。
-pub fn dev_chat_send(shared: Shared, peer: i64, body: String) {
-    let next_id = |c: &Cloud| c.threads.values().flatten().map(|m| m.id).max().unwrap_or(0) + 1;
+/// 自分の投稿を消して、タイムラインを読み直す。
+pub fn delete_post(db: String, shared: Shared, id: i64) {
+    std::thread::spawn(move || {
+        if let Err(e) = client(&db).and_then(|c| c.delete_post(id)) {
+            return set(&shared, |c| c.message = format!("消せませんでした: {e}"));
+        }
+        timeline_refresh(db, shared);
+    });
+}
+
+/// 開発者モード用: 通信せずに、自分の投稿を足す。少しあとに、友達が返事をする。
+pub fn dev_post(shared: Shared, body: String) {
+    let next_id = |c: &Cloud| c.timeline.iter().map(|m| m.id).max().unwrap_or(0) + 1;
+    let now = || kstudy_tracker::win::now_ms() as i64;
     set(&shared, |c| {
         let id = next_id(c);
-        c.threads.entry(peer).or_default().push(ChatMsg { id, from_me: true, body, sent_ms: 0 });
+        c.timeline.insert(0, Post { id, user_id: 0, name: "you".into(), from_me: true, body, sent_ms: now() });
     });
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(2));
         set(&shared, |c| {
             let id = next_id(c);
-            c.threads.entry(peer).or_default().push(ChatMsg { id, from_me: false, body: "了解！".into(), sent_ms: 0 });
-            c.summary.retain(|s| s.user_id != peer);
-            c.summary.push(ChatSummary { user_id: peer, last_id: id, last_sent_ms: 0 });
+            c.timeline.insert(0, Post { id, user_id: 1, name: "mika".into(), from_me: false, body: "了解！".into(), sent_ms: now() });
         });
     });
 }
@@ -234,8 +223,7 @@ pub fn logout(db: String, shared: Shared) {
         c.friends.clear();
         c.requests.clear();
         c.invite = None;
-        c.threads.clear();
-        c.summary.clear();
+        c.timeline.clear();
     });
 }
 
@@ -262,18 +250,20 @@ pub fn demo() -> Shared {
         invite: Some("7F3A9C21".into()),
         compare: demo_compare(),
         message: String::new(),
-        threads: demo_threads(),
-        summary: vec![ChatSummary { user_id: 1, last_id: 3, last_sent_ms: 0 }],
+        timeline: demo_timeline(),
     }))
 }
 
-/// 見た目の確認用の会話。
-fn demo_threads() -> HashMap<i64, Vec<ChatMsg>> {
-    let m = |id, from_me, body: &str| ChatMsg { id, from_me, body: body.into(), sent_ms: 0 };
-    HashMap::from([
-        (1, vec![m(1, false, "今日のノルマ、あと 1 時間で終わりそう"), m(2, true, "おつかれ！こっちは今から VS 開く"), m(3, false, "いっしょに終わらせよ")]),
-        (2, vec![m(1, true, "ref のところ、わかった？")]),
-    ])
+/// 見た目の確認用のタイムライン（新しい順）。
+fn demo_timeline() -> Vec<Post> {
+    let now = kstudy_tracker::win::now_ms() as i64;
+    let m = |id, uid, name: &str, ago_min: i64, body: &str| Post { id, user_id: uid, name: name.into(), from_me: uid == 0, body: body.into(), sent_ms: now - ago_min * 60_000 };
+    vec![
+        m(4, 1, "mika", 3, "いっしょに終わらせよ"),
+        m(3, 0, "you", 12, "おつかれ！こっちは今から VS 開く"),
+        m(2, 2, "ren", 55, "ポインタのところ、やっとわかった。参照との違いは寿命の扱いだった"),
+        m(1, 1, "mika", 140, "今日のノルマ、あと 1 時間で終わりそう"),
+    ]
 }
 
 /// 見た目の確認用: 30 日ぶんの、4 人の日ごとの時間。

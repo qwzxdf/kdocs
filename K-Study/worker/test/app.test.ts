@@ -23,7 +23,7 @@ function d1(sqlite: DatabaseSync): Db {
 
 function newEnv(): Env {
   const sqlite = new DatabaseSync(":memory:");
-  for (const f of ["0001_init.sql", "0002_keys.sql", "0003_presence_live.sql", "0004_chat.sql"]) sqlite.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), "utf8"));
+  for (const f of ["0001_init.sql", "0002_keys.sql", "0003_presence_live.sql", "0004_chat.sql", "0005_timeline.sql"]) sqlite.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), "utf8"));
   return {
     DB: d1(sqlite),
     // トークンが "gh-<数字>" なら、その数字の GitHub ユーザーとして通す
@@ -215,46 +215,39 @@ test("比較は自分とフレンドの日ごとの合計だけを返す", async
   assert.equal((await call(env, "GET", `/compare?from=${from}&days=7`, c.token)).v.length, 1);
 });
 
-test("チャットは友達の間だけで、送った分が両方に見える", async () => {
+test("投稿は、自分と友達にだけ見える（新しい順）", async () => {
   const env = newEnv();
-  const { t1, t2, u1, u2 } = await makeFriends(env);
-  assert.equal((await call(env, "POST", `/chat/${u2}`, t1, { body: "こんにちは" })).s, 201);
-  assert.equal((await call(env, "POST", `/chat/${u1}`, t2, { body: "  やあ  " })).s, 201);
-  const a = await call(env, "GET", `/chat/${u2}`, t1);
-  assert.deepEqual(a.v.map((m: { body: string; from_me: boolean }) => [m.body, m.from_me]), [["こんにちは", true], ["やあ", false]]);
-  const b = await call(env, "GET", `/chat/${u1}`, t2);
-  assert.deepEqual(b.v.map((m: { from_me: boolean }) => m.from_me), [false, true]); // 相手から見ると、向きが逆
-  // after で、新しい分だけ
-  assert.equal((await call(env, "GET", `/chat/${u2}?after=${a.v[0].id}`, t1)).v.length, 1);
-  // 未読の目印: 相手から届いた最新の id
-  const sum = await call(env, "GET", "/chat/summary", t1);
-  assert.equal(sum.v.length, 1);
-  assert.equal(sum.v[0].user_id, u2);
-  assert.equal(sum.v[0].last_id, a.v[1].id);
+  const { t1, t2 } = await makeFriends(env);
+  const c = await loginAs(env, 3); // 友達ではない人
+  assert.equal((await call(env, "POST", "/timeline", t1, { body: "おはよう" })).s, 201);
+  assert.equal((await call(env, "POST", "/timeline", t2, { body: "  やあ  " })).s, 201);
+  const a = await call(env, "GET", "/timeline", t1);
+  assert.deepEqual(a.v.map((x: { body: string; from_me: boolean }) => [x.body, x.from_me]), [["やあ", false], ["おはよう", true]]);
+  const b = await call(env, "GET", "/timeline", t2);
+  assert.deepEqual(b.v.map((x: { from_me: boolean }) => x.from_me), [true, false]); // 相手から見ると、向きが逆
+  assert.equal((await call(env, "GET", "/timeline", c.token)).v.length, 0); // 友達でなければ見えない
 });
 
-test("チャットは、友達でない人・空の文・長すぎる文を断る", async () => {
+test("投稿は、空の文・長すぎる文を断り、消せるのは自分の分だけ", async () => {
   const env = newEnv();
-  const { t1, u2 } = await makeFriends(env);
-  const c = await loginAs(env, 3);
-  assert.equal((await call(env, "POST", `/chat/${c.id}`, t1, { body: "x" })).s, 403); // 友達ではない
-  assert.equal((await call(env, "GET", `/chat/${u2}`, c.token)).s, 403);
-  assert.equal((await call(env, "POST", `/chat/${u2}`, t1, { body: "   " })).s, 400);
-  assert.equal((await call(env, "POST", `/chat/${u2}`, t1, { body: "あ".repeat(501) })).s, 400);
-  assert.equal((await call(env, "POST", `/chat/${u2}`, t1, { body: "あ".repeat(500) })).s, 201);
+  const { t1, t2 } = await makeFriends(env);
+  assert.equal((await call(env, "POST", "/timeline", t1, { body: "   " })).s, 400);
+  assert.equal((await call(env, "POST", "/timeline", t1, { body: "あ".repeat(501) })).s, 400);
+  assert.equal((await call(env, "POST", "/timeline", t1, { body: "あ".repeat(500) })).s, 201);
+  const id = (await call(env, "GET", "/timeline", t1)).v[0].id;
+  await call(env, "DELETE", `/timeline/${id}`, t2); // 友達は消せない
+  assert.equal((await call(env, "GET", "/timeline", t1)).v.length, 1);
+  await call(env, "DELETE", `/timeline/${id}`, t1);
+  assert.equal((await call(env, "GET", "/timeline", t1)).v.length, 0);
 });
 
-test("フレンドを外すと、会話も消える", async () => {
+test("フレンドを外すと、お互いの投稿が見えなくなる", async () => {
   const env = newEnv();
-  const { t1, t2, u1, u2 } = await makeFriends(env);
-  await call(env, "POST", `/chat/${u2}`, t1, { body: "hi" });
+  const { t1, t2, u2 } = await makeFriends(env);
+  await call(env, "POST", "/timeline", t1, { body: "hi" });
+  assert.equal((await call(env, "GET", "/timeline", t2)).v.length, 1);
   await call(env, "DELETE", `/friends/${u2}`, t1);
-  assert.equal((await call(env, "GET", "/chat/summary", t2)).v.length, 0);
-  // 友達に戻しても、前の会話は残っていない
-  const inv = await call(env, "POST", "/invites", t1);
-  await call(env, "POST", "/invites/accept", t2, { code: inv.v.code });
-  await call(env, "POST", `/friends/${u2}/approve`, t1);
-  assert.deepEqual((await call(env, "GET", `/chat/${u1}`, t2)).v, []);
+  assert.equal((await call(env, "GET", "/timeline", t2)).v.length, 0);
 });
 
 test("health は認証なしで答える", async () => {
