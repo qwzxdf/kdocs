@@ -445,13 +445,21 @@ impl KGit {
                                 d.commit_stats = old.commit_stats;
                             }
                         }
-                        // ステージしても（チェックを入れても）、一覧にあるファイルなら選択を残す。
-                        // 差分は HEAD との差なので、ステージの有無で見え方は変わらない。
-                        if let Some((p, _)) = this.sel_file.clone() {
-                            let alive = d.status.files.iter().any(|f| f.path == p);
-                            if !alive && matches!(this.right, Right::Diff) {
-                                this.sel_file = None;
-                                this.diff.clear();
+                        // 選んでいるファイルが、自動のステージなどで「ステージ済み」⇔「未ステージ」に移っても、選択を外さない
+                        let mut retarget: Option<(String, bool)> = None;
+                        if let Some((p, staged)) = this.sel_file.clone() {
+                            match d.status.files.iter().find(|f| f.path == p) {
+                                Some(f) => {
+                                    let now_staged = !(f.unstaged() || f.untracked() || f.conflicted);
+                                    if now_staged != staged {
+                                        retarget = Some((p, now_staged));
+                                    }
+                                }
+                                None if matches!(this.right, Right::Diff) => {
+                                    this.sel_file = None;
+                                    this.diff.clear();
+                                }
+                                None => {}
                             }
                         }
                         this.sel_files.retain(|p| d.status.files.iter().any(|f| f.path == *p));
@@ -501,6 +509,9 @@ impl KGit {
                         }
                         if let Some(p) = auto_file {
                             this.show_file_diff(p, false, cx);
+                        }
+                        if let Some((p, st)) = retarget {
+                            this.show_file_diff(p, st, cx);
                         }
                         if full {
                             // +N −N は遅いので、画面を出したあとに、裏で読む
