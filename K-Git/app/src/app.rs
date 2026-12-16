@@ -188,7 +188,7 @@ pub struct KGit {
 impl KGit {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let settings = settings::load();
-        let msg = cx.new(|cx| TextInput::new(cx, "コミット タイトル"));
+        let msg = cx.new(|cx| TextInput::new(cx, "コミット タイトル（空なら Commit）"));
         let desc = cx.new(|cx| Editor::plain(cx, "説明"));
         let file_filter = cx.new(|cx| TextInput::new(cx, "ファイル名で絞り込み（Ctrl+F）"));
         let filter = cx.new(|cx| TextInput::new(cx, "履歴を絞り込む（Ctrl+F）"));
@@ -777,12 +777,9 @@ impl KGit {
     pub fn commit(&mut self, push: bool, cx: &mut Context<Self>) {
         let title = self.msg.read(cx).text().trim().to_string();
         let body = self.desc.read(cx).text().trim().to_string();
+        // タイトルが空のままなら、「Commit」というタイトルで コミットする（amend のときは、前のメッセージをそのまま使う）
+        let title = if title.is_empty() && !self.amend { "Commit".to_string() } else { title };
         let m = if body.is_empty() { title } else if title.is_empty() { body } else { format!("{title}\n\n{body}") };
-        if m.is_empty() && !self.amend {
-            self.log = Some((false, "コミットメッセージを入力してください".into()));
-            cx.notify();
-            return;
-        }
         let st = self.data.as_ref().map(|d| d.status.clone());
         let has_staged = st.as_ref().is_some_and(|s| s.files.iter().any(|f| f.staged()));
         let mut cmds: Vec<Vec<String>> = Vec::new();

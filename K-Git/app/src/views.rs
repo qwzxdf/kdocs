@@ -807,7 +807,7 @@ impl KGit {
         if self.data.as_ref().is_some_and(|d| d.status.files.is_empty()) {
             list = list.child(div().p_6().text_center().text_size(px(13.)).text_color(dim()).child("変更はありません"));
         }
-        let title_ok = !self.msg.read(cx).content.is_empty() || self.amend;
+        let title_ok = true; // 空のときは「Commit」で コミットする
         let idle = self.busy.is_none();
         let amend = self.amend;
         let tlen = self.msg.read(cx).content.chars().count();
