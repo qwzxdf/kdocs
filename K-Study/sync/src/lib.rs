@@ -57,15 +57,19 @@ pub fn parse_poll(body: &serde_json::Value) -> Poll {
 /// デバイスフローを始める。`client_id` は、GitHub の OAuth App のもの（「Enable Device Flow」を入れておく）。
 /// スコープは付けない（公開プロフィールだけ読めればよい）。
 pub fn start_device_flow(client_id: &str) -> Result<DeviceCode> {
-    reqwest::blocking::Client::new()
+    let resp = reqwest::blocking::Client::new()
         .post("https://github.com/login/device/code")
         .header("Accept", "application/json")
         .json(&serde_json::json!({ "client_id": client_id }))
         .send()
-        .and_then(|r| r.error_for_status())
-        .map_err(err)?
-        .json::<DeviceCode>()
-        .map_err(err)
+        .map_err(err)?;
+    let status = resp.status();
+    let text = resp.text().map_err(err)?;
+    if !status.is_success() {
+        // GitHub は、理由を本文に書いて返す。画面に出して、原因が分かるようにする
+        return Err(format!("GitHub が断りました（{status}）: {}", text.chars().take(200).collect::<String>()));
+    }
+    serde_json::from_str::<DeviceCode>(&text).map_err(err)
 }
 
 /// 承認されたかを 1 回確かめる。

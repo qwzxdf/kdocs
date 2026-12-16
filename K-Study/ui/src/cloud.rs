@@ -73,7 +73,8 @@ pub fn login(db: String, shared: Shared) {
             .setting("github_client_id")
             .ok()
             .flatten()
-            .or_else(|| std::env::var("KSTUDY_GITHUB_CLIENT_ID").ok())
+            .filter(|v| !v.trim().is_empty())
+            .or_else(|| std::env::var("KSTUDY_GITHUB_CLIENT_ID").ok().filter(|v| !v.trim().is_empty()))
             .unwrap_or_else(|| GITHUB_CLIENT_ID.into());
         let code = match kstudy_sync::start_device_flow(&client_id) {
             Ok(c) => c,
