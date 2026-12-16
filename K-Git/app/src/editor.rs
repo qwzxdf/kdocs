@@ -113,7 +113,7 @@ impl Editor {
     pub fn plain(cx: &mut Context<Self>, placeholder: &str) -> Self {
         let mut e = Self::new(cx, "");
         e.gutter = false;
-        e.family = "Yu Gothic UI".into();
+        e.family = "Noto Sans JP".into();
         e.placeholder = placeholder.to_string().into();
         e
     }

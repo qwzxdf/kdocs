@@ -2141,7 +2141,7 @@ impl Render for KGit {
             .flex_col()
             .bg(bg())
             .text_color(fg())
-            .font_family("Segoe UI")
+            .font_family("Noto Sans JP")
             .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
                 if this.pop.is_some() {
                     this.pop = None;
