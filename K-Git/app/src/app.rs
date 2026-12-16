@@ -447,6 +447,22 @@ impl KGit {
                         if let Some(p) = auto_file {
                             this.show_file_diff(p, false, cx);
                         }
+                        if full {
+                            // +N −N は遅いので、画面を出したあとに、裏で読む
+                            if let Some(repo) = this.repo() {
+                                cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+                                    let st = cx.background_spawn(async move { parse::load_commit_stats(&repo, 400) }).await;
+                                    this.update(cx, |this, cx| {
+                                        if let Some(d) = this.data.as_mut() {
+                                            d.commit_stats = st;
+                                            cx.notify();
+                                        }
+                                    })
+                                    .ok();
+                                })
+                                .detach();
+                            }
+                        }
                     }
                     Err(e) => {
                         this.data = None;

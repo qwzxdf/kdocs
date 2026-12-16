@@ -364,6 +364,79 @@ impl KGit {
         bar
     }
 
+    /// 左に置く縦長のブランチ一覧。押すと切り替わる。
+    fn branch_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut list = div().id("branch-side-list").flex_1().min_h_0().overflow_y_scroll().flex().flex_col().gap_0p5().px_2().pb_2();
+        let heading = |t: String| div().px_2().pt_3().pb_1().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(dim()).child(t);
+        if let Some(d) = &self.data {
+            let mut local: Vec<_> = d.branches.iter().filter(|b| b.kind == RefKind::Local).collect();
+            local.sort_by(|a, b| b.head.cmp(&a.head).then(b.time.cmp(&a.time)));
+            list = list.child(heading(format!("ローカル（{}）", local.len())));
+            for (i, b) in local.into_iter().enumerate() {
+                let name = b.name.clone();
+                let head = b.head;
+                list = list.child(
+                    div()
+                        .id(("bs-l", i))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .px_2()
+                        .h(px(28.))
+                        .rounded_md()
+                        .text_size(px(13.))
+                        .cursor_pointer()
+                        .bg(if head { select() } else { panel() })
+                        .hover(|s| s.bg(hover()))
+                        .child(icon("⑂", 14., if head { accent() } else { dim() }))
+                        .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().font_weight(if head { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }).child(b.name.clone()))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if !head {
+                                this.switch(&name, cx);
+                            }
+                        })),
+                );
+            }
+            let remote: Vec<_> = d.branches.iter().filter(|b| b.kind == RefKind::Remote).collect();
+            if !remote.is_empty() {
+                list = list.child(heading(format!("リモート（{}）", remote.len())));
+                for (i, b) in remote.into_iter().enumerate() {
+                    let name = b.name.clone();
+                    list = list.child(
+                        div()
+                            .id(("bs-r", i))
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .px_2()
+                            .h(px(26.))
+                            .rounded_md()
+                            .text_size(px(12.))
+                            .text_color(dim())
+                            .cursor_pointer()
+                            .hover(|s| s.bg(hover()).text_color(fg()))
+                            .child(icon("☁", 13., dim()))
+                            .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().child(b.name.clone()))
+                            .on_click(cx.listener(move |this, _, _, cx| this.switch_remote(&name, cx))),
+                    );
+                }
+            }
+        }
+        div()
+            .flex()
+            .flex_col()
+            .w(px(210.))
+            .flex_none()
+            .h_full()
+            .child(div().px_4().pt_4().pb_1().flex().items_center().gap_2().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).child(icon("⑂", 15., accent())).child("ブランチ"))
+            .child(list)
+            .child(
+                div()
+                    .p_2()
+                    .child(button("bs-new", "＋ 新しいブランチ", true).w_full().on_click(cx.listener(|this, _, _, cx| this.do_menu(MenuAct::NewBranch, cx)))),
+            )
+    }
+
     fn tool_card(id: &'static str, icon_s: &str, title: String, value: String, chev: bool, w: f32, enabled: bool) -> Stateful<Div> {
         let c = div()
             .id(id)
@@ -2014,11 +2087,11 @@ impl Render for KGit {
                 .into_any_element()
         } else {
             let body = match self.tab {
-                Tab::Changes => div().flex_1().min_h_0().flex().gap_3().child(card().child(self.changes_pane(cx)).w(px(450.)).flex_none()).child(card().flex_1().child(self.right_pane(cx))),
+                Tab::Changes => div().flex_1().min_h_0().flex().gap_3().child(card().child(self.branch_sidebar(cx)).w(px(210.)).flex_none()).child(card().child(self.changes_pane(cx)).w(px(450.)).flex_none()).child(card().flex_1().child(self.right_pane(cx))),
                 Tab::History => {
                     let l = self.history_pane(cx);
                     let r = self.history_right(cx);
-                    div().flex_1().min_h_0().flex().gap_3().child(card().w(px(450.)).flex_none().child(l)).child(card().flex_1().child(r))
+                    div().flex_1().min_h_0().flex().gap_3().child(card().child(self.branch_sidebar(cx)).w(px(210.)).flex_none()).child(card().w(px(450.)).flex_none().child(l)).child(card().flex_1().child(r))
                 }
             };
             div()
