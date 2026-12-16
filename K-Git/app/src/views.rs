@@ -552,7 +552,6 @@ impl KGit {
             .gap_3()
             .px(px(20.))
             .child(repo_card)
-            .child(branch_card)
             .child(Self::tool_card("t-sync", icon, title, sub, false, 290., idle).on_click(cx.listener(|this, _, _, cx| this.primary_sync(cx))))
             .child(div().flex_1())
             .child(
