@@ -22,5 +22,6 @@ nav:
   - K-ModelViewer: kmodelviewer
   - K-Git: kgit
   - K-SoundEditor: ksoundeditor
+  - K-Study: kstudy
   - 用語集: glossary.md
   - ...

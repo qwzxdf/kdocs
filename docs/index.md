@@ -135,4 +135,8 @@ C++ の入門書や cppreference のようなリファレンスは、「何が�
 
     ゲーム用の音素材を整える軽い音声ツール
 
+- :material-timer-outline:{ .kd-icon } [**K-Study**](kstudy/index.md)
+
+    Visual Studio と VS Code で打った時間を、自動で数える勉強記録アプリ。友達と比べられる
+
 </div>
