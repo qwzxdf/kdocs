@@ -1414,7 +1414,7 @@ impl KGit {
                     .gap_2()
                     .border_b_1()
                     .border_color(border())
-                    .child(button("new-branch", "新しいブランチ", idle).on_click(cx.listener(|this, _, _, cx| this.open_prompt("ブランチを作成", "新しいブランチの名前（今の位置から作って、切り替えます）", PromptKind::NewBranch, "", cx))))
+                    .child(button("new-branch", "新しいブランチ", idle).on_click(cx.listener(|this, _, _, cx| this.open_prompt("ブランチを作成", "新しいブランチの名前", PromptKind::NewBranch, "", cx))))
                     .child(self.help_btn("branch", cx))
                     .child(button("new-tag", "タグを作る", idle).on_click(cx.listener(|this, _, _, cx| this.open_prompt("タグを作成", "タグの名前", PromptKind::NewTag, "", cx))))
                     .child(self.help_btn("tag", cx))

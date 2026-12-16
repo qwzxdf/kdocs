@@ -1072,7 +1072,7 @@ impl KGit {
             MenuAct::Push => self.push(cx),
             MenuAct::Reload => self.reload(cx, true),
             MenuAct::Encoding => self.open_encoding(cx),
-            MenuAct::NewBranch => self.open_prompt("ブランチを作成", "新しいブランチの名前（今の位置から作って、切り替えます）", PromptKind::NewBranch, "", cx),
+            MenuAct::NewBranch => self.open_prompt("ブランチを作成", "新しいブランチの名前", PromptKind::NewBranch, "", cx),
             MenuAct::Branches => self.dialog = Some(Dialog::Branches),
             MenuAct::NewTag => self.open_prompt("タグを作成", "タグの名前", PromptKind::NewTag, "", cx),
             MenuAct::StashNow => self.open_prompt("スタッシュ", "メモ（あとで見分けるための名前）", PromptKind::Stash, "作業中", cx),
