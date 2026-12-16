@@ -19,6 +19,36 @@ use crate::theme::*;
 
 actions!(kgit, [DoCommit, Refresh, CloseDialog, Submit, OpenFolder, FocusFilter, OpenSettings]);
 
+/// 記号の文字 → アイコンの名前
+fn icon_name(g: char) -> Option<&'static str> {
+    Some(match g {
+        '🔔' => "bell", '⚙' => "gear", '🗎' => "file", '✎' => "pencil", '↺' => "history", '▤' => "repo", '⑂' => "branch", '◈' => "tag", '☁' => "cloud",
+        '⤒' => "upload", '⤓' => "download", '⟳' => "refresh", '⌄' => "chevron", '✓' => "check", '−' | '－' => "minus", '＋' => "plus", '➜' => "arrow",
+        '⚠' => "alert", '▷' => "play", '✕' => "close", '↶' => "undo", '💾' => "save", '⇄' => "swap", '☼' => "pilcrow",
+        _ => return None,
+    })
+}
+
+/// 記号の文字を、線のアイコン（SVG）に置き換える。知らない文字は、文字のまま出す。
+fn icon(g: &str, size: f32, color: Rgba) -> AnyElement {
+    match g.chars().next().and_then(icon_name) {
+        Some(n) => gpui::svg().path(format!("icons/{n}.svg")).size(px(size)).flex_none().text_color(color).into_any_element(),
+        None => div().text_size(px(size)).text_color(color).child(g.to_string()).into_any_element(),
+    }
+}
+
+/// ボタンの文字の頭にある記号を、アイコンにして並べる。
+fn label_parts(label: SharedString, color: Rgba) -> Vec<AnyElement> {
+    let first = label.chars().next();
+    match first.and_then(icon_name) {
+        Some(_) => {
+            let rest: String = label.chars().skip(1).collect::<String>().trim_start().to_string();
+            vec![icon(&label[..first.unwrap().len_utf8()], 14., color), div().child(rest).into_any_element()]
+        }
+        None => vec![div().child(label).into_any_element()],
+    }
+}
+
 pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, enabled: bool) -> Stateful<Div> {
     let b = div()
         .id(id)
@@ -34,7 +64,7 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, enabled:
         .border_color(border())
         .text_size(px(13.))
         .whitespace_nowrap()
-        .child(label.into());
+        .children(label_parts(label.into(), if enabled { fg() } else { dim() }));
     if enabled {
         b.bg(panel_hi()).hover(|s| s.bg(hover())).cursor_pointer().text_color(fg())
     } else {
@@ -56,7 +86,7 @@ pub fn primary(id: impl Into<ElementId>, label: impl Into<SharedString>, enabled
         .rounded_md()
         .text_size(px(13.))
         .whitespace_nowrap()
-        .child(label.into());
+        .children(label_parts(label.into(), on_primary()));
     if enabled {
         b.bg(crate::theme::primary()).text_color(on_primary()).cursor_pointer().hover(|s| s.opacity(0.9))
     } else {
@@ -79,7 +109,7 @@ fn checkbox(id: impl Into<ElementId>, checked: bool, partial: bool) -> Stateful<
         .text_size(px(13.))
         .hover(|s| s.border_color(dim()));
     if checked || partial {
-        b.bg(accent()).border_color(accent()).text_color(on_primary()).child(if partial { "−" } else { "✓" })
+        b.bg(accent()).border_color(accent()).text_color(on_primary()).child(icon(if partial { "−" } else { "✓" }, 14., on_primary()))
     } else {
         b.bg(input_bg()).border_color(dim())
     }
@@ -334,7 +364,7 @@ impl KGit {
         bar
     }
 
-    fn tool_card(id: &'static str, icon: &str, title: String, value: String, chev: bool, w: f32, enabled: bool) -> Stateful<Div> {
+    fn tool_card(id: &'static str, icon_s: &str, title: String, value: String, chev: bool, w: f32, enabled: bool) -> Stateful<Div> {
         let c = div()
             .id(id)
             .w(px(w))
@@ -348,7 +378,7 @@ impl KGit {
             .bg(if enabled { panel() } else { bg() })
             .border_1()
             .border_color(border())
-            .child(div().w(px(22.)).text_size(px(18.)).text_color(if enabled { fg() } else { dim() }).child(icon.to_string()))
+            .child(div().w(px(22.)).flex().justify_center().child(icon(icon_s, 20., if enabled { fg() } else { dim() })))
             .child(
                 div()
                     .flex_1()
@@ -358,7 +388,7 @@ impl KGit {
                     .child(div().text_size(px(11.)).text_color(dim()).whitespace_nowrap().child(title))
                     .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).overflow_hidden().whitespace_nowrap().text_color(if enabled { fg() } else { dim() }).child(value)),
             )
-            .child(div().text_size(px(12.)).text_color(dim()).child(if chev { "⌄" } else { "" }));
+            .children(chev.then(|| icon("⌄", 14., dim())));
         if enabled { c.cursor_pointer().hover(|s| s.bg(hover())) } else { c }
     }
 
@@ -464,8 +494,7 @@ impl KGit {
                     .bg(panel_hi())
                     .cursor_pointer()
                     .hover(|s| s.bg(hover()))
-                    .text_size(px(15.))
-                    .child("🔔")
+                    .child(self::icon("🔔", 18., warn()))
                     .on_click(cx.listener(|this, _, _, cx| {
                         let body = this.log.as_ref().map(|(_, t)| t.clone()).unwrap_or_else(|| "通知はありません".into());
                         this.dialog = Some(Dialog::Info { title: "通知".into(), body });
@@ -484,8 +513,7 @@ impl KGit {
                     .bg(panel())
                     .cursor_pointer()
                     .hover(|s| s.bg(hover()))
-                    .text_size(px(17.))
-                    .child("⚙")
+                    .child(self::icon("⚙", 19., fg()))
                     .on_click(cx.listener(|this, _, _, cx| this.do_menu(MenuAct::Settings, cx))),
             )
     }
@@ -545,7 +573,7 @@ impl KGit {
     }
 
     fn tabs(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let tab = |id: &'static str, icon: &str, label: String, t: Tab, cur: Tab, cx: &mut Context<Self>| {
+        let tab = |id: &'static str, icon_s: &str, label: String, t: Tab, cur: Tab, cx: &mut Context<Self>| {
             div()
                 .id(id)
                 .flex()
@@ -556,7 +584,7 @@ impl KGit {
                 .text_size(px(14.))
                 .text_color(if t == cur { fg() } else { dim() })
                 .hover(|s| s.text_color(fg()))
-                .child(div().flex().gap_2().child(div().text_size(px(13.)).child(icon.to_string())).child(label))
+                .child(div().flex().items_center().gap_2().child(icon(icon_s, 15., if t == cur { accent() } else { dim() })).child(label))
                 .child(div().w(px(22.)).h(px(3.)).rounded_full().bg(if t == cur { accent() } else { panel() }))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.tab = t;
@@ -645,7 +673,7 @@ impl KGit {
                     this.toggle_file(&p2, cx)
                 }
             })))
-            .child(div().w(px(26.)).h(px(26.)).flex_none().flex().items_center().justify_center().rounded_md().bg(ibg).text_color(icol).text_size(px(13.)).child(icon))
+            .child(div().w(px(26.)).h(px(26.)).flex_none().flex().items_center().justify_center().rounded_md().bg(ibg).text_color(icol).child(self::icon(icon, 14., icol)))
             .child(div().min_w(px(30.)).flex_none().flex().justify_center().px_1().py_0p5().rounded_sm().bg(bcol).text_color(gpui::white()).text_size(px(10.)).font_weight(FontWeight::BOLD).opacity(0.85).child(if is_dir { "DIR".to_string() } else { badge }))
             .child(
                 div()
@@ -840,7 +868,7 @@ impl KGit {
                     .gap_1()
                     .items_center()
                     .justify_center()
-                    .child(div().text_size(px(40.)).text_color(dim()).child("🗎"))
+                    .child(icon("🗎", 44., dim()))
                     .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child("差分を表示します"))
                     .child(div().text_size(px(12.)).text_color(dim()).child("左の一覧から ファイルやコミットを選んでください"))
                     .into_any_element()
@@ -1929,7 +1957,7 @@ fn commit_row(c: &Commit, i: usize, lanes: usize, sel: bool, stats: (u32, u32)) 
                 .bg(b)
                 .text_color(f)
                 .text_size(px(11.))
-                .child(div().text_size(px(10.)).child(icon))
+                .child(self::icon(icon, 12., f))
                 .child(r.name.clone()),
         );
     }

@@ -2,6 +2,7 @@
 //! K-Git: 起動が速い日本語の Git クライアント（Rust + GPUI）。
 
 mod app;
+mod assets;
 mod editor;
 mod help;
 mod input;
@@ -58,7 +59,7 @@ fn main() {
         run_auto();
         return;
     }
-    gpui_platform::application().run(|cx: &mut App| {
+    gpui_platform::application().with_assets(assets::Assets).run(|cx: &mut App| {
         input::bind_keys(cx);
         editor::bind_keys(cx);
         cx.bind_keys([
