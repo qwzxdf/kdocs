@@ -94,14 +94,6 @@ impl TextInput {
         text
     }
 
-    pub fn text(&self) -> &str {
-        &self.content
-    }
-
-    pub fn focus(&self, window: &mut Window, cx: &mut App) {
-        window.focus(&self.focus_handle, cx);
-    }
-
     fn enter(&mut self, _: &Enter, _: &mut Window, cx: &mut Context<Self>) {
         // 変換中の Enter は「確定」なので、送信しない（IME が先に処理する）。ここに来るのは、未確定の文字がないとき
         if self.marked_range.is_none() {

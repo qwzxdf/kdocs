@@ -1,11 +1,12 @@
 //! 画面から、ログインとフレンドの操作をする。通信は時間がかかるので、すべて別のスレッドで行い、
 //! 結果を `Cloud` に書く。画面は 5 秒おきに `Cloud` を読んで描き直す。
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use kstudy_store::Store;
-use kstudy_sync::{Client, CompareRow, Friend, FriendRequest, Poll};
+use kstudy_sync::{ChatMsg, ChatSummary, Client, CompareRow, Friend, FriendRequest, Poll};
 
 /// K-Study の GitHub OAuth App の Client ID。秘密ではない（Client Secret はデバイスフローでは使わない）。
 pub const GITHUB_CLIENT_ID: &str = "Ov23liWO7mhT805n9URj";
@@ -29,6 +30,10 @@ pub struct Cloud {
     pub compare: Vec<CompareRow>,
     /// 画面に出すひとこと（失敗の理由など）。
     pub message: String,
+    /// 友達ごとの会話（古い順）。
+    pub threads: HashMap<i64, Vec<ChatMsg>>,
+    /// 友達ごとの、相手から届いた最新のメッセージ（未読の目印）。
+    pub summary: Vec<ChatSummary>,
 }
 
 pub type Shared = Arc<Mutex<Cloud>>;
@@ -43,6 +48,8 @@ pub fn new_shared(db: &str) -> Shared {
         invite: None,
         compare: vec![],
         message: String::new(),
+        threads: HashMap::new(),
+        summary: vec![],
     }))
 }
 
@@ -140,6 +147,58 @@ pub fn refresh_compare(db: String, shared: Shared, from: i64, days: i64) {
     });
 }
 
+/// その友達との会話と、未読の目印を読み直す。
+pub fn chat_refresh(db: String, shared: Shared, peer: i64) {
+    std::thread::spawn(move || {
+        let result = client(&db).and_then(|cl| {
+            let thread = if peer > 0 { Some(cl.chat_fetch(peer, 0)?) } else { None };
+            Ok((thread, cl.chat_summary()?))
+        });
+        match result {
+            Ok((thread, summary)) => set(&shared, |c| {
+                if let Some(t) = thread {
+                    c.threads.insert(peer, t);
+                }
+                c.summary = summary;
+            }),
+            Err(e) => set(&shared, |c| c.message = format!("つながりません: {e}")),
+        }
+    });
+}
+
+/// 未読の目印だけ読み直す（チャットの画面を開いていないとき）。
+pub fn chat_summary(db: String, shared: Shared) {
+    chat_refresh(db, shared, 0);
+}
+
+/// メッセージを送って、会話を読み直す。
+pub fn chat_send(db: String, shared: Shared, peer: i64, body: String) {
+    std::thread::spawn(move || {
+        if let Err(e) = client(&db).and_then(|c| c.chat_send(peer, &body)) {
+            return set(&shared, |c| c.message = format!("送れませんでした: {e}"));
+        }
+        chat_refresh(db, shared, peer);
+    });
+}
+
+/// 開発者モード用: 通信せずに、自分の 1 通を足す。少しあとに、相手が返事をする。
+pub fn dev_chat_send(shared: Shared, peer: i64, body: String) {
+    let next_id = |c: &Cloud| c.threads.values().flatten().map(|m| m.id).max().unwrap_or(0) + 1;
+    set(&shared, |c| {
+        let id = next_id(c);
+        c.threads.entry(peer).or_default().push(ChatMsg { id, from_me: true, body, sent_ms: 0 });
+    });
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(2));
+        set(&shared, |c| {
+            let id = next_id(c);
+            c.threads.entry(peer).or_default().push(ChatMsg { id, from_me: false, body: "了解！".into(), sent_ms: 0 });
+            c.summary.retain(|s| s.user_id != peer);
+            c.summary.push(ChatSummary { user_id: peer, last_id: id, last_sent_ms: 0 });
+        });
+    });
+}
+
 pub fn make_invite(db: String, shared: Shared) {
     std::thread::spawn(move || match client(&db).and_then(|c| c.create_invite()) {
         Ok(code) => set(&shared, |c| c.invite = Some(code)),
@@ -175,6 +234,8 @@ pub fn logout(db: String, shared: Shared) {
         c.friends.clear();
         c.requests.clear();
         c.invite = None;
+        c.threads.clear();
+        c.summary.clear();
     });
 }
 
@@ -201,7 +262,18 @@ pub fn demo() -> Shared {
         invite: Some("7F3A9C21".into()),
         compare: demo_compare(),
         message: String::new(),
+        threads: demo_threads(),
+        summary: vec![ChatSummary { user_id: 1, last_id: 3, last_sent_ms: 0 }],
     }))
+}
+
+/// 見た目の確認用の会話。
+fn demo_threads() -> HashMap<i64, Vec<ChatMsg>> {
+    let m = |id, from_me, body: &str| ChatMsg { id, from_me, body: body.into(), sent_ms: 0 };
+    HashMap::from([
+        (1, vec![m(1, false, "今日のノルマ、あと 1 時間で終わりそう"), m(2, true, "おつかれ！こっちは今から VS 開く"), m(3, false, "いっしょに終わらせよ")]),
+        (2, vec![m(1, true, "ref のところ、わかった？")]),
+    ])
 }
 
 /// 見た目の確認用: 30 日ぶんの、4 人の日ごとの時間。

@@ -9,15 +9,16 @@
 
 mod cloud;
 mod data;
-#[allow(dead_code)] // チャット画面から使う（作業中）
 mod input;
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, Animation, AnimationExt, App, Bounds, ClipboardItem, Stateful, Context, Div, FontWeight, Hsla, IntoElement, Render, SharedString, Window, WindowAppearance,
+    AnyElement, Animation, AnimationExt, App, Entity, Bounds, ClipboardItem, Stateful, Context, Div, FontWeight, Hsla, IntoElement, Render, SharedString, Window, WindowAppearance,
     WindowBounds, WindowOptions, div, prelude::*, pulsating_between, px, rgb, size,
 };
+use gpui::Focusable as _;
 use gpui_platform::application;
 use kstudy_store::Store;
 
@@ -63,17 +64,19 @@ enum Page {
     Goals,
     Materials,
     Friends,
+    Chat,
     Settings,
 }
 
 /// （ページ、名前、Segoe MDL2 Assets のアイコン）
-const PAGES: [(Page, &str, &str); 7] = [
+const PAGES: [(Page, &str, &str); 8] = [
     (Page::Home, "ホーム", "\u{E80F}"),
     (Page::Stats, "統計", "\u{E9D2}"),
     (Page::Calendar, "カレンダー", "\u{E787}"),
     (Page::Goals, "目標", "\u{E7C1}"),
     (Page::Materials, "教材", "\u{E8F1}"),
     (Page::Friends, "フレンド", "\u{E716}"),
+    (Page::Chat, "チャット", "\u{E8BD}"),
     (Page::Settings, "設定", "\u{E713}"),
 ];
 
@@ -115,6 +118,11 @@ struct App2 {
     dev_cloud: cloud::Shared,
     /// `--demo` で、計測中の見た目を出すための開始時刻。
     started: std::time::Instant,
+    /// チャットの入力欄と、いま開いている相手（0 = まだ選んでいない）。
+    chat_input: Entity<input::TextInput>,
+    chat_peer: i64,
+    /// 友達ごとに、どこまで読んだか（相手から届いたメッセージの id）。
+    chat_read: std::collections::HashMap<i64, i64>,
 }
 
 /// 3 桁ごとにカンマを入れる（12345 → "12,345"）。
@@ -209,6 +217,144 @@ impl App2 {
                 }
             }
         }
+    }
+
+    /// 未読があるか（その友達から届いた最新の id が、読んだ id より新しい）。
+    fn unread(&self, peer: i64) -> bool {
+        let c = self.cloud_now();
+        let c = c.lock().unwrap();
+        c.summary.iter().any(|s| s.user_id == peer && s.last_id > self.chat_read.get(&peer).copied().unwrap_or(0))
+    }
+
+    fn any_unread(&self) -> bool {
+        let ids: Vec<i64> = self.cloud_now().lock().unwrap().summary.iter().map(|s| s.user_id).collect();
+        ids.into_iter().any(|id| self.unread(id))
+    }
+
+    /// 開いている会話を「読んだ」ことにして、覚えておく。
+    fn mark_read(&mut self) {
+        if self.page != Page::Chat || self.chat_peer == 0 {
+            return;
+        }
+        let latest = self
+            .cloud_now()
+            .lock()
+            .unwrap()
+            .threads
+            .get(&self.chat_peer)
+            .and_then(|t| t.iter().filter(|m| !m.from_me).map(|m| m.id).max())
+            .unwrap_or(0);
+        if latest > self.chat_read.get(&self.chat_peer).copied().unwrap_or(0) {
+            self.chat_read.insert(self.chat_peer, latest);
+            if !self.dev_mode && !self.db.is_empty() {
+                let v: Vec<String> = self.chat_read.iter().map(|(k, v)| format!("{k}:{v}")).collect();
+                let _ = self.store.set_setting("chat_read", &v.join(";"));
+            }
+        }
+    }
+
+    /// 会話を開く（相手を選ぶ）。
+    fn open_chat(&mut self, peer: i64) {
+        self.chat_peer = peer;
+        self.refresh_chat();
+        self.mark_read();
+    }
+
+    fn refresh_chat(&self) {
+        if !self.db.is_empty() && !self.dev_mode {
+            cloud::chat_refresh(self.db.clone(), self.cloud.clone(), self.chat_peer);
+        }
+    }
+
+    /// 入力欄の文を送る。
+    fn send_chat(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if self.chat_peer == 0 {
+            return;
+        }
+        let text = self.chat_input.update(cx, |i, cx| i.take_text(window, cx));
+        let text = text.trim().to_string();
+        if text.is_empty() {
+            return;
+        }
+        let text: String = text.chars().take(500).collect();
+        if self.dev_mode || self.db.is_empty() {
+            cloud::dev_chat_send(self.cloud_now(), self.chat_peer, text);
+        } else {
+            cloud::chat_send(self.db.clone(), self.cloud.clone(), self.chat_peer, text);
+        }
+        cx.notify();
+    }
+
+    /// チャットの画面: 友達を選んで、会話を見て、送る。
+    fn chat(&mut self, cx: &mut Context<Self>) -> Div {
+        let p = self.pal;
+        let c = self.cloud_now().lock().map(|g| g.clone()).unwrap();
+        let mut page = div().flex().flex_col().gap_3().child(self.title("チャット", "友達とだけ、やりとりできます（1 通 500 文字まで）"));
+        if !matches!(c.phase, cloud::Phase::LoggedIn) {
+            return page.child(card(p).child(t("フレンドのページでログインすると、友達とチャットできます", 13.0, p.sub)));
+        }
+        if c.friends.is_empty() {
+            return page.child(card(p).child(t("友達を追加すると、ここでチャットできます", 13.0, p.sub)));
+        }
+        if self.chat_peer == 0 || !c.friends.iter().any(|f| f.user_id == self.chat_peer) {
+            self.chat_peer = c.friends[0].user_id;
+        }
+        // 友達の選択（未読があれば、点を付ける）
+        let mut chips = div().flex().flex_wrap().gap_2();
+        for f in &c.friends {
+            let id = f.user_id;
+            let on = id == self.chat_peer;
+            let mut chip = div()
+                .id(SharedString::from(format!("chat-peer-{id}")))
+                .cursor_pointer().flex().items_center().gap_2().px_3().h(px(28.0)).rounded_md().border_1()
+                .border_color(rgb(if on { p.accent } else { p.stroke }))
+                .bg(rgb(if on { p.sel } else { p.surface }))
+                .hover(move |s| s.bg(rgb(p.hover)))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.open_chat(id);
+                    { let h = this.chat_input.read(cx).focus_handle(cx); window.focus(&h, cx); }
+                    cx.notify();
+                }))
+                .child(t(f.name.clone(), 12.5, p.text));
+            if self.unread(id) && !on {
+                chip = chip.child(div().size(px(7.0)).rounded_full().bg(rgb(p.accent)));
+            }
+            chips = chips.child(chip);
+        }
+        page = page.child(chips);
+
+        // 会話（新しい側の 60 通）
+        let thread = c.threads.get(&self.chat_peer).cloned().unwrap_or_default();
+        let skip = thread.len().saturating_sub(60);
+        let mut list = div().flex().flex_col().gap_2().p_3().min_h(px(240.0));
+        if thread.is_empty() {
+            list = list.child(t("まだメッセージはありません", 12.0, p.sub));
+        }
+        for m in thread.iter().skip(skip) {
+            let bubble = div()
+                .max_w(px(420.0)).px_3().py_2().rounded_lg().text_size(px(13.0))
+                .bg(rgb(if m.from_me { p.accent } else { p.sel }))
+                .text_color(rgb(if m.from_me { p.bg } else { p.text }))
+                .child(m.body.clone());
+            list = list.child(div().flex().when(m.from_me, |d| d.justify_end()).child(bubble));
+        }
+        page = page.child(group(p).child(list));
+
+        // 入力欄と送信ボタン
+        let line = div().flex().items_center().gap_2()
+            .child(
+                div().flex_1().min_w(px(0.0)).px_3().py(px(6.0)).rounded_md().border_1().border_color(rgb(p.stroke)).bg(rgb(p.surface))
+                    .child(self.chat_input.clone()),
+            )
+            .child(button(p, "chat-send", "送信", true).on_click(cx.listener(|this, _, window, cx| {
+                this.send_chat(window, cx);
+                { let h = this.chat_input.read(cx).focus_handle(cx); window.focus(&h, cx); }
+            })));
+        page = page.child(line);
+        if !c.message.is_empty() {
+            page = page.child(t(c.message.clone(), 12.0, p.sub));
+        }
+        page
     }
 
     /// 開発者モード: 仮の友達が「いま勉強している」ように、毎秒、時間と打鍵数を増やす。
@@ -338,6 +484,8 @@ impl Render for App2 {
             _ => LIGHT,
         };
         let p = self.pal;
+        self.chat_input.update(cx, |i, _| i.set_colors(rgb(p.text).into(), rgb(p.sub).into(), rgb(p.accent).into()));
+        let unread_any = self.any_unread();
 
         let mut nav = div().flex().flex_col().gap(px(2.0)).w(px(172.0)).px_2().py_3().flex_none();
         nav = nav.child(div().px_3().pb_3().pt_1().child(t("K-Study", 14.0, p.text).font_weight(FontWeight::SEMIBOLD)));
@@ -349,9 +497,14 @@ impl Render for App2 {
                     .flex().items_center().gap_3().h(px(34.0)).px_2().rounded_md().cursor_pointer()
                     .bg(if active { rgb(p.sel) } else { rgb(p.bg) })
                     .hover(move |s| s.bg(rgb(if active { p.sel } else { p.hover })))
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(cx.listener(move |this, _, window, cx| {
                         this.page = page;
                         this.reload();
+                        if page == Page::Chat {
+                            let peer = this.chat_peer;
+                            this.open_chat(peer);
+                            { let h = this.chat_input.read(cx).focus_handle(cx); window.focus(&h, cx); }
+                        }
                         if page == Page::Friends {
                             this.refresh_friends();
                             this.refresh_compare();
@@ -364,7 +517,8 @@ impl Render for App2 {
                     // 選んでいるページの目印（Fluent の NavigationView と同じ、左の細い棒）
                     .child(div().w(px(3.0)).h(px(14.0)).rounded_full().bg(if active { rgb(p.accent) } else { rgb(if active { p.sel } else { p.bg }) }))
                     .child(div().w(px(16.0)).font_family(ICON_FONT).text_size(px(13.0)).text_color(rgb(if active { p.accent } else { p.sub })).child(icon))
-                    .child(t(name, 13.0, p.text)),
+                    .child(t(name, 13.0, p.text))
+                    .when(page == Page::Chat && unread_any && !active, |d| d.child(div().size(px(7.0)).rounded_full().bg(rgb(p.accent)))),
             );
         }
 
@@ -375,6 +529,7 @@ impl Render for App2 {
             Page::Goals => self.goals(cx),
             Page::Materials => self.materials(cx),
             Page::Friends => self.friends(cx),
+            Page::Chat => self.chat(cx),
             Page::Settings => self.settings(cx),
         };
 
@@ -1112,7 +1267,7 @@ impl App2 {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let demo = args.iter().any(|a| a == "--demo");
-    // 見た目の確認用: `--page 0〜5`（ホーム・統計・目標・教材・フレンド・設定）、`--tab 0〜2`（統計のタブ）
+    // 見た目の確認用: `--page 0〜7`（ホーム・統計・カレンダー・目標・教材・フレンド・チャット・設定）、`--tab 0〜2`（統計のタブ）
     let arg_num = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).and_then(|v| v.parse::<usize>().ok());
     let start_page = PAGES.get(arg_num("--page").unwrap_or(0)).map_or(Page::Home, |x| x.0);
     let start_tab = arg_num("--tab").unwrap_or(0).min(2);
@@ -1134,21 +1289,36 @@ fn main() {
     }
 
     application().run(move |cx: &mut App| {
+        input::bind_keys(cx);
         let bounds = Bounds::centered(None, size(px(940.0), px(win_height)), cx);
         let store = store;
         cx.open_window(
             WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() },
-            move |_, cx| {
+            move |window, cx| {
+                let chat_input = cx.new(|cx| input::TextInput::new(cx, "メッセージを入力（Enter で送信）", rgb(0x1B1B1B).into(), rgb(0x888888).into(), rgb(0x2E90E2).into()));
                 let view = cx.new(|_| {
-                    let mut app = App2 { overview: Overview::default(), store, page: start_page, stats_tab: start_tab, tz, pal: LIGHT, db: db_path.clone(), cloud: cloud_state.clone(), ticks: 0, autostart: false, friends_tab: start_ftab, compare_days: start_days, home_days: 7, metric: 0, cal_month: (0, 1), cal_sel: 0, today_keys: 0, week_keys: vec![0; 7], live: None, dev_mode: start_dev, dev_cloud: cloud::demo(), started: std::time::Instant::now() };
+                    let mut app = App2 { overview: Overview::default(), store, page: start_page, stats_tab: start_tab, tz, pal: LIGHT, db: db_path.clone(), cloud: cloud_state.clone(), ticks: 0, autostart: false, friends_tab: start_ftab, compare_days: start_days, home_days: 7, metric: 0, cal_month: (0, 1), cal_sel: 0, today_keys: 0, week_keys: vec![0; 7], live: None, dev_mode: start_dev, dev_cloud: cloud::demo(), started: std::time::Instant::now(), chat_input: chat_input.clone(), chat_peer: 0, chat_read: HashMap::new() };
                     let today = (now_ms() + tz).div_euclid(86_400_000);
                     let (y, m, _) = data::civil_from_days(today);
                     app.cal_month = (y, m);
                     app.cal_sel = today - start_sel_back;
+                    app.chat_read = app
+                        .store
+                        .setting("chat_read")
+                        .ok()
+                        .flatten()
+                        .unwrap_or_default()
+                        .split(';')
+                        .filter_map(|kv| kv.split_once(':').and_then(|(k, v)| Some((k.parse().ok()?, v.parse().ok()?))))
+                        .collect();
                     app.reload();
                     app.read_live();
                     app.refresh_compare();
                     app
+                });
+                // Enter で送信
+                view.update(cx, |_, vcx| {
+                    vcx.subscribe_in(&chat_input, window, |this: &mut App2, _, _: &input::Submit, window, cx| this.send_chat(window, cx)).detach();
                 });
                 // 1 秒おきに、計測中の分を読み直す。保存済みの分とフレンドは、5 秒・30 秒おき。
                 let weak = view.downgrade();
@@ -1170,6 +1340,15 @@ fn main() {
                             }
                         }
                         this.simulate_dev_friends();
+                        // チャット: 画面を開いている間は 3 秒おき、それ以外は 30 秒おきに、新着を確かめる
+                        if this.page == Page::Chat {
+                            if this.ticks % 3 == 0 {
+                                this.refresh_chat();
+                            }
+                            this.mark_read();
+                        } else if this.ticks % 30 == 0 && !this.db.is_empty() && !this.dev_mode {
+                            cloud::chat_summary(this.db.clone(), this.cloud.clone());
+                        }
                         cx.notify();
                     }).is_err() {
                         break;
