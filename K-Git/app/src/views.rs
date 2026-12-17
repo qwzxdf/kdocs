@@ -657,6 +657,38 @@ impl KGit {
         )
     }
 
+    /// 新しい版があるときの帯。
+    fn update_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let u = self.update.as_ref()?;
+        let busy = self.updating;
+        Some(
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap_3()
+                .mx_5()
+                .mb_2()
+                .px_4()
+                .h(px(40.))
+                .rounded_lg()
+                .bg(panel_hi())
+                .border_1()
+                .border_color(border())
+                .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_size(px(13.)).child(if busy {
+                    "更新をダウンロードしています…".to_string()
+                } else {
+                    format!("新しい版 {} があります", u.version)
+                }))
+                .child(button("update-go", "更新して再起動", !busy).on_click(cx.listener(|this, _, _, cx| this.do_update(cx))))
+                .child(button("update-x", "✕", true).on_click(cx.listener(|this, _, _, cx| {
+                    this.update = None;
+                    cx.notify();
+                })))
+                .into_any_element(),
+        )
+    }
+
     /// リベース・マージなどの途中で出す帯。
     fn trouble_banner(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let st = &self.data.as_ref()?.status;
@@ -898,6 +930,7 @@ impl KGit {
             .flex_col()
             .child(self.tabs(cx))
             .children(self.trouble_banner(cx))
+            .children(self.update_bar(cx))
             .children(self.undo_bar(cx))
             .child(
                 div()
@@ -1300,6 +1333,7 @@ impl KGit {
             .flex_col()
             .child(self.tabs(cx))
             .children(self.trouble_banner(cx))
+            .children(self.update_bar(cx))
             .children(self.undo_bar(cx))
             .child(div().px_3().py_2().child(div().px_3().py_1p5().rounded_md().bg(input_bg()).child(self.filter.clone())))
             .child(list)

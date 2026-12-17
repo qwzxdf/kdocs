@@ -202,6 +202,9 @@ pub struct KGit {
     pub generation: u64,
     /// 全部読む読み込みが動いている世代（その間は、軽い読み直しで上書きしない）
     pub full_gen: u64,
+    /// 見つかった新しい版（あれば、帯で知らせる）
+    pub update: Option<kgit_core::update::Update>,
+    pub updating: bool,
     /// 自分でチェックを外したファイル（リポジトリ, パス）。これ以外の変更は、いつも自動でステージする
     pub seen: std::collections::HashSet<(String, String)>,
     pub diff_scroll: UniformListScrollHandle,
@@ -268,6 +271,8 @@ impl KGit {
             busy: None,
             generation: 0,
             full_gen: 0,
+            update: None,
+            updating: false,
             diff_scroll: UniformListScrollHandle::new(),
             history_scroll: UniformListScrollHandle::new(),
             dialog: None,
@@ -311,6 +316,29 @@ impl KGit {
         if this.settings.fetch_on_open {
             this.sync_background(cx, false);
         }
+        if let Ok(v) = std::env::var("KGIT_FAKE_UPDATE") {
+            this.update = Some(kgit_core::update::Update { version: v, url: String::new() });
+        }
+        // 新しい版の確認（起動の少しあとに 1 回、そのあとは 6 時間ごと）
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            cx.background_executor().timer(Duration::from_secs(8)).await;
+            loop {
+                let r = cx.background_spawn(async { kgit_core::update::check(env!("CARGO_PKG_VERSION")) }).await;
+                let ok = this
+                    .update(cx, |this, cx| {
+                        if let Ok(Some(u)) = r {
+                            this.update = Some(u);
+                            cx.notify();
+                        }
+                    })
+                    .is_ok();
+                if !ok {
+                    break;
+                }
+                cx.background_executor().timer(Duration::from_secs(6 * 3600)).await;
+            }
+        })
+        .detach();
         // 外で変更されたぶんを拾うために状態を読み直す（10 秒ごと）。設定の間隔で、裏で Fetch / Pull もする。
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             loop {
@@ -404,6 +432,28 @@ impl KGit {
                     .ok();
                 }
             }
+        })
+        .detach();
+    }
+
+    /// 新しい版を落として入れる。入れ替わるときは、インストーラーが K-Git を閉じて、起動し直す。
+    pub fn do_update(&mut self, cx: &mut Context<Self>) {
+        let Some(u) = self.update.clone() else { return };
+        if self.updating {
+            return;
+        }
+        self.updating = true;
+        cx.notify();
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let r = cx.background_spawn(async move { kgit_core::update::download_and_run(&u) }).await;
+            this.update(cx, |this, cx| {
+                this.updating = false;
+                if let Err(e) = r {
+                    this.dialog = Some(Dialog::Info { title: "更新できませんでした".into(), body: e });
+                }
+                cx.notify();
+            })
+            .ok();
         })
         .detach();
     }

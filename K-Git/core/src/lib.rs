@@ -8,6 +8,7 @@ pub mod run;
 pub mod settings;
 pub mod sync;
 pub mod types;
+pub mod update;
 
 pub use run::{GitResult, run_git};
 pub use types::*;
