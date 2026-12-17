@@ -200,6 +200,8 @@ pub struct KGit {
     pub log: Option<(bool, String)>,
     pub busy: Option<String>,
     pub generation: u64,
+    /// 全部読む読み込みが動いている世代（その間は、軽い読み直しで上書きしない）
+    pub full_gen: u64,
     /// 自分でチェックを外したファイル（リポジトリ, パス）。これ以外の変更は、いつも自動でステージする
     pub seen: std::collections::HashSet<(String, String)>,
     pub diff_scroll: UniformListScrollHandle,
@@ -265,6 +267,7 @@ impl KGit {
             log: None,
             busy: None,
             generation: 0,
+            full_gen: 0,
             diff_scroll: UniformListScrollHandle::new(),
             history_scroll: UniformListScrollHandle::new(),
             dialog: None,
@@ -422,14 +425,25 @@ impl KGit {
             cx.notify();
             return;
         };
+        let full = full || self.data.is_none();
+        // 全部読む読み込みの最中に軽い読み直しをすると、結果が捨てられて、リモートやブランチが空のままになる
+        if !full && self.full_gen == self.generation && self.full_gen != 0 {
+            return;
+        }
         self.generation += 1;
         let generation = self.generation;
+        if full {
+            self.full_gen = generation;
+        }
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             let p = path.clone();
             let r = cx.background_spawn(async move { parse::load_repo(&p, 400, full) }).await;
             this.update(cx, |this, cx| {
                 if this.generation != generation {
                     return;
+                }
+                if this.full_gen == generation {
+                    this.full_gen = 0;
                 }
                 match r {
                     Ok(mut d) => {
