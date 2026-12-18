@@ -208,6 +208,8 @@ pub struct KGit {
     pub generation: u64,
     /// 全部読む読み込みが動いている世代（その間は、軽い読み直しで上書きしない）
     pub full_gen: u64,
+    /// 直前の軽い読み込みの結果（変わっていなければ、画面を作り直さない）
+    pub prev_light: Option<(kgit_core::RepoStatus, std::collections::HashMap<String, (u32, u32)>)>,
     /// 見つかった新しい版（あれば、帯で知らせる）
     pub update: Option<kgit_core::update::Update>,
     pub updating: bool,
@@ -281,6 +283,7 @@ impl KGit {
             busy: None,
             generation: 0,
             full_gen: 0,
+            prev_light: None,
             update: None,
             updating: false,
             diff_scroll: UniformListScrollHandle::new(),
@@ -555,7 +558,17 @@ impl KGit {
                                 }
                             }
                         }
+                        // 軽い読み直しで、何も変わっていなければ、画面を作り直さない（10 秒ごとの無駄をなくす）
+                        let unchanged = !full
+                            && fresh.is_empty()
+                            && retarget.is_none()
+                            && this.error.is_none()
+                            && this.prev_light.as_ref().is_some_and(|(s, st)| *s == d.status && *st == d.stats);
+                        this.prev_light = Some((d.status.clone(), d.stats.clone()));
                         this.data = Some(d);
+                        if unchanged {
+                            return;
+                        }
                         if !fresh.is_empty() {
                             if let Some(repo) = this.repo() {
                                 cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
@@ -591,8 +604,8 @@ impl KGit {
                             // +N −N は遅いので、画面を出したあとに、裏で読む
                             if let Some(repo) = this.repo() {
                                 cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-                                    // 見えている先頭の 80 件を先に、残りはそのあとに（どちらも、中で並列）
-                                    for (skip, n) in [(0usize, 80usize), (80, 320)] {
+                                    // 見えている先頭の 80 件を先に、続きの 120 件をそのあとに（1 件ずつ重いので、遠い所までは読まない）
+                                    for (skip, n) in [(0usize, 80usize), (80, 120)] {
                                         let r2 = repo.clone();
                                         let r3 = repo.clone();
                                         let st = cx.background_spawn(async move { parse::load_commit_stats(&r2, skip, n) }).await;
@@ -628,7 +641,9 @@ impl KGit {
             .ok();
         })
         .detach();
-        cx.notify();
+        if full {
+            cx.notify();
+        }
     }
 
     pub fn show_file_diff(&mut self, path: String, staged: bool, cx: &mut Context<Self>) {

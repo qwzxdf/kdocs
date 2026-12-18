@@ -123,38 +123,47 @@ pub fn parse_status(s: &str) -> RepoStatus {
 /// 各コミットの +N −N（`git log --shortstat`）。履歴が大きいと数秒かかる。
 /// `skip` 件目から `n` 件ぶんを、小さな範囲に割って、並列に読む。
 pub fn load_commit_stats(path: &Path, skip: usize, n: usize) -> std::collections::HashMap<String, (u32, u32)> {
+    // 40 件ずつに分けて、同時に走らせるのは 3 つまで（全部を一度に走らせると、CPU とディスクを取り合って、画面が重くなる）
     const CHUNK: usize = 40;
-    let mut handles = Vec::new();
+    const PARALLEL: usize = 3;
+    let mut ranges = Vec::new();
     let mut at = skip;
     while at < skip + n {
         let len = CHUNK.min(skip + n - at);
-        let p = path.to_path_buf();
-        let from = at;
-        handles.push(thread::spawn(move || {
-            let (sk, nn) = (from.to_string(), len.to_string());
-            run_git(&p, &["log", "--exclude=refs/stash", "--all", "--topo-order", "--skip", &sk, "-n", &nn, "--shortstat", "--format=%x1e%H"])
-        }));
+        ranges.push((at, len));
         at += len;
     }
     let mut out = std::collections::HashMap::new();
-    for h in handles {
-        let r = h.join().unwrap_or_default();
-        for chunk in r.out.split('\x1e').filter(|c| !c.trim().is_empty()) {
-            let mut lines = chunk.lines();
-            let Some(hash) = lines.next().map(str::trim) else { continue };
-            let (mut a, mut b) = (0u32, 0u32);
-            for l in lines {
-                for part in l.split(',') {
-                    let part = part.trim();
-                    let n: u32 = part.split_whitespace().next().and_then(|x| x.parse().ok()).unwrap_or(0);
-                    if part.contains("insertion") {
-                        a = n;
-                    } else if part.contains("deletion") {
-                        b = n;
+    for wave in ranges.chunks(PARALLEL) {
+        let handles: Vec<_> = wave
+            .iter()
+            .map(|&(from, len)| {
+                let p = path.to_path_buf();
+                thread::spawn(move || {
+                    let (sk, nn) = (from.to_string(), len.to_string());
+                    run_git(&p, &["log", "--exclude=refs/stash", "--all", "--topo-order", "--skip", &sk, "-n", &nn, "--shortstat", "--no-renames", "--format=%x1e%H"])
+                })
+            })
+            .collect();
+        for h in handles {
+            let r = h.join().unwrap_or_default();
+            for chunk in r.out.split('\x1e').filter(|c| !c.trim().is_empty()) {
+                let mut lines = chunk.lines();
+                let Some(hash) = lines.next().map(str::trim) else { continue };
+                let (mut a, mut b) = (0u32, 0u32);
+                for l in lines {
+                    for part in l.split(',') {
+                        let part = part.trim();
+                        let n: u32 = part.split_whitespace().next().and_then(|x| x.parse().ok()).unwrap_or(0);
+                        if part.contains("insertion") {
+                            a = n;
+                        } else if part.contains("deletion") {
+                            b = n;
+                        }
                     }
                 }
+                out.insert(hash.to_string(), (a, b));
             }
-            out.insert(hash.to_string(), (a, b));
         }
     }
     out

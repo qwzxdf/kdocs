@@ -38,7 +38,7 @@ pub struct Commit {
     pub segs: Vec<GraphSeg>,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct FileChange {
     /// ステージ側
     pub x: char,
@@ -62,7 +62,7 @@ impl FileChange {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct RepoStatus {
     pub branch: String,
     pub upstream: String,
