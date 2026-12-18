@@ -1342,9 +1342,10 @@ impl KGit {
 
     /// 右: 選んだコミットの情報（題名・ID・作者・日時・変更ファイル）と、差分。
     fn history_right(&self, cx: &mut Context<Self>) -> AnyElement {
-        let loaded = self.detail.clone().filter(|d| self.sel_commit.as_deref() == Some(d.hash.as_str()));
+        // 切り替えた直後は、新しい情報が届くまで前のコミットの情報を出したままにする（消して出し直すとちらつく）
+        let loaded = self.detail.clone().filter(|_| self.sel_commit.is_some());
         let loading = loaded.is_none();
-        // 読み込み中も、同じ幅の情報欄を出しておく（出たり消えたりで、差分の幅が変わらないように）
+        // 1 つ目を読んでいる間も、同じ幅の情報欄を出しておく（差分の幅が変わらないように）
         let Some(dt) = loaded.or_else(|| self.placeholder_detail()) else {
             return self.diff_pane(cx).into_any_element();
         };
