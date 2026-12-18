@@ -259,12 +259,18 @@ pub fn load_repo(path: &Path, n_commits: usize, full: bool) -> Result<RepoData, 
     Ok(d)
 }
 
+const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+/// コミットの情報（作者・日時・メッセージ・変更ファイル）。git を 2 つ同時に走らせる（情報と、親との差のファイル一覧）。
+/// 親は、情報に入れた `%P` の先頭（最初の親）。親が無い（最初の）コミットだけ、あとで空の木と比べ直す。
 pub fn load_commit_detail(path: &Path, hash: &str) -> Option<CommitDetail> {
-    let p = run_git(path, &["rev-list", "--parents", "-n", "1", hash]);
-    let parent = p.out.trim().split(' ').nth(1).unwrap_or("").to_string();
-    let base = if parent.is_empty() { "4b825dc642cb6eb9a060e54bf8d69288fbee4904" } else { &parent };
-    let info = run_git(path, &["show", "-s", "--format=%an%x1f%ae%x1f%at%x1f%P%x1f%B", hash]);
-    let files = run_git(path, &["diff", "--name-status", "-M", "-z", "--no-ext-diff", base, hash]);
+    let parent_spec = format!("{hash}^");
+    let (info, guess) = thread::scope(|s| {
+        let a = s.spawn(|| run_git(path, &["show", "-s", "--format=%an%x1f%ae%x1f%at%x1f%P%x1f%B", hash]));
+        let b = s.spawn(|| run_git(path, &["diff", "--name-status", "-M", "-z", "--no-ext-diff", &parent_spec, hash]));
+        (a.join().ok(), b.join().ok())
+    });
+    let info = info?;
     if !info.ok() {
         return None;
     }
@@ -272,6 +278,11 @@ pub fn load_commit_detail(path: &Path, hash: &str) -> Option<CommitDetail> {
     if f.len() < 5 {
         return None;
     }
+    let parent = f[3].split(' ').next().unwrap_or("").to_string();
+    let files = match guess {
+        Some(g) if g.ok() && !parent.is_empty() => g,
+        _ => run_git(path, &["diff", "--name-status", "-M", "-z", "--no-ext-diff", if parent.is_empty() { EMPTY_TREE } else { parent.as_str() }, hash]),
+    };
     let mut d = CommitDetail {
         hash: hash.into(),
         author: f[0].into(),
@@ -292,6 +303,24 @@ pub fn load_commit_detail(path: &Path, hash: &str) -> Option<CommitDetail> {
         d.files.push(e);
     }
     Some(d)
+}
+
+/// コミットの 1 つのファイルの差分（親との差。最初のコミットは空の木との差）。
+pub fn load_commit_file_diff(path: &Path, d: &CommitDetail, file: &str, ignore_ws: bool) -> Vec<DiffLine> {
+    let base = if d.parent.is_empty() { EMPTY_TREE } else { d.parent.as_str() };
+    let mut a = vec!["diff", "--no-ext-diff"];
+    if ignore_ws {
+        a.push("-w");
+    }
+    a.extend([base, d.hash.as_str(), "--", file]);
+    parse_diff(&run_git(path, &a).out, 5000)
+}
+
+/// コミットの情報と、最初のファイルの差分を、まとめて読む（切り替えて すぐ全部を出せるように）。
+pub fn load_commit_bundle(path: &Path, hash: &str, ignore_ws: bool) -> Option<(CommitDetail, Vec<DiffLine>)> {
+    let d = load_commit_detail(path, hash)?;
+    let lines = d.files.first().map(|f| load_commit_file_diff(path, &d, &f.path, ignore_ws)).unwrap_or_default();
+    Some((d, lines))
 }
 
 /// unified diff を行ごとに分ける。`max_lines` を超えたら打ち切る。
@@ -321,7 +350,8 @@ pub fn parse_diff(diff: &str, max_lines: usize) -> Vec<DiffLine> {
             }
             continue;
         }
-        let text: String = raw.chars().skip(1).collect::<String>().replace('\t', "    ");
+        let skip = raw.chars().next().map_or(0, |c| c.len_utf8());
+        let text: String = raw[skip..].replace('\t', "    ");
         let line = match raw.chars().next() {
             Some('+') => {
                 new_no += 1;

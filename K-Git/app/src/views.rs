@@ -759,7 +759,7 @@ impl KGit {
                 .child(div().w(px(22.)).h(px(3.)).rounded_full().bg(if t == cur { accent() } else { panel() }))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.tab = t;
-                    this.diff.clear();
+                    this.set_diff(Vec::new());
                     if matches!(this.right, Right::Diff) {
                         this.sel_file = None;
                     }
@@ -1060,7 +1060,17 @@ impl KGit {
             };
         }
         if self.side_by_side {
-            let rows = pair_lines(&self.diff);
+            let rows = {
+                let mut c = self.sbs_cache.borrow_mut();
+                match c.as_ref() {
+                    Some((rev, r)) if *rev == self.diff_rev => r.clone(),
+                    _ => {
+                        let r = std::rc::Rc::new(pair_lines(&self.diff));
+                        *c = Some((self.diff_rev, r.clone()));
+                        r
+                    }
+                }
+            };
             return uniform_list(
                 "diff-sbs",
                 rows.len(),
@@ -2033,7 +2043,7 @@ fn diff_row(l: &DiffLine, i: usize, ext: &str) -> Stateful<Div> {
 
 /// 左右に並べる 1 行分（差分の行の番号。None は空欄）。`full` は、見出し（@@）や注記で、左右にまたがる。
 #[derive(Clone, Copy)]
-struct SbsRow {
+pub struct SbsRow {
     left: Option<usize>,
     right: Option<usize>,
     full: Option<usize>,

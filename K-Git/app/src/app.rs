@@ -184,6 +184,12 @@ pub struct KGit {
     pub right: Right,
     pub sel_commit: Option<String>,
     pub detail: Option<CommitDetail>,
+    /// 読んだコミットの情報と最初のファイルの差分（切り替え直しや隣のコミットが すぐ出る）。空白を無視しない状態のものだけ
+    pub commit_cache: std::collections::HashMap<String, (CommitDetail, Vec<DiffLine>)>,
+    pub commit_cache_order: std::collections::VecDeque<String>,
+    /// 左右に並べる行の組み立て結果（差分が変わるまで使い回す）
+    pub diff_rev: u64,
+    pub sbs_cache: std::cell::RefCell<Option<(u64, std::rc::Rc<Vec<crate::views::SbsRow>>)>>,
     pub filter: Entity<TextInput>,
     pub filtered: Vec<usize>,
     /// コミットのタイトル
@@ -257,6 +263,10 @@ impl KGit {
             right: Right::Diff,
             sel_commit: None,
             detail: None,
+            commit_cache: std::collections::HashMap::new(),
+            commit_cache_order: std::collections::VecDeque::new(),
+            diff_rev: 0,
+            sbs_cache: std::cell::RefCell::new(None),
             filter,
             filtered: Vec::new(),
             msg,
@@ -396,7 +406,7 @@ impl KGit {
         self.sel_file = None;
         self.sel_files.clear();
         self.sel_anchor = None;
-        self.diff.clear();
+        self.set_diff(Vec::new());
         self.right = Right::Diff;
         self.sel_commit = None;
         self.detail = None;
@@ -410,7 +420,7 @@ impl KGit {
         self.cur = if self.settings.repos.is_empty() { None } else { Some(0) };
         self.data = None;
         self.error = None;
-        self.diff.clear();
+        self.set_diff(Vec::new());
         self.right = Right::Diff;
         self.reload(cx, true);
     }
@@ -521,7 +531,7 @@ impl KGit {
                                 }
                                 None if matches!(this.right, Right::Diff) => {
                                     this.sel_file = None;
-                                    this.diff.clear();
+                                    this.set_diff(Vec::new());
                                 }
                                 None => {}
                             }
@@ -638,7 +648,7 @@ impl KGit {
             return;
         }
         // 前のファイルの差分を、読み込み中に見せ続けない
-        self.diff.clear();
+        self.set_diff(Vec::new());
         self.diff_loading = true;
         cx.notify();
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
@@ -671,8 +681,7 @@ impl KGit {
             this.update(cx, |this, cx| {
                 if this.sel_file.as_ref().is_some_and(|(p, s)| *p == path && *s == staged) {
                     this.diff_cache.insert((path.clone(), ws), lines.clone());
-                    this.diff_loading = false;
-                    this.diff = lines;
+                    this.set_diff(lines);
                     this.diff_scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
                     cx.notify();
                 }
@@ -689,24 +698,101 @@ impl KGit {
         Some(CommitDetail { hash: c.hash.clone(), author: c.author.clone(), email: c.email.clone(), message: c.subject.clone(), ..Default::default() })
     }
 
+    pub fn set_diff(&mut self, lines: Vec<DiffLine>) {
+        self.diff = lines;
+        self.diff_loading = false;
+        self.diff_rev += 1;
+    }
+
+    fn cache_commit(&mut self, hash: String, v: (CommitDetail, Vec<DiffLine>)) {
+        if self.commit_cache.insert(hash.clone(), v).is_none() {
+            self.commit_cache_order.push_back(hash);
+            while self.commit_cache_order.len() > 48 {
+                if let Some(old) = self.commit_cache_order.pop_front() {
+                    self.commit_cache.remove(&old);
+                }
+            }
+        }
+    }
+
+    /// 履歴で、今のコミットの前後を、裏で先に読んでおく（次に選んだとき すぐ出る）。
+    fn prefetch_neighbors(&mut self, hash: &str, cx: &mut Context<Self>) {
+        let Some(repo) = self.repo() else { return };
+        let Some(d) = &self.data else { return };
+        let Some(pos) = self.filtered.iter().position(|&i| d.commits.get(i).is_some_and(|c| c.hash == hash)) else { return };
+        let mut want = Vec::new();
+        for k in [pos + 1, pos.wrapping_sub(1), pos + 2] {
+            if let Some(c) = self.filtered.get(k).and_then(|&i| d.commits.get(i)) {
+                if !self.commit_cache.contains_key(&c.hash) {
+                    want.push(c.hash.clone());
+                }
+            }
+        }
+        if want.is_empty() || self.ignore_ws {
+            return;
+        }
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            for h in want {
+                let r = repo.clone();
+                let hh = h.clone();
+                let v = cx.background_spawn(async move { parse::load_commit_bundle(&r, &hh, false) }).await;
+                let Some(v) = v else { continue };
+                let alive = this
+                    .update(cx, |this, _| {
+                        if this.repo().as_deref() == Some(repo.as_path()) {
+                            this.cache_commit(h, v);
+                        }
+                    })
+                    .is_ok();
+                if !alive {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
     pub fn show_commit(&mut self, hash: String, cx: &mut Context<Self>) {
         let Some(repo) = self.repo() else { return };
         self.sel_commit = Some(hash.clone());
         self.sel_cfile = None;
-        // 前のコミットの差分を残さない（読み込み中に、前の差分が見えたままにならないように）
-        self.diff.clear();
-        self.diff_title.clear();
+        // 前に読んだものがあれば、すぐ出す
+        if !self.ignore_ws {
+            if let Some((d, lines)) = self.commit_cache.get(&hash).cloned() {
+                self.sel_cfile = d.files.first().map(|f| f.path.clone());
+                self.diff_title = self.sel_cfile.clone().unwrap_or_default();
+                self.detail = Some(d);
+                self.set_diff(lines);
+                self.diff_scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
+                self.prefetch_neighbors(&hash, cx);
+                cx.notify();
+                return;
+            }
+        }
         cx.notify();
+        let ws = self.ignore_ws;
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             let h = hash.clone();
-            let d = cx.background_spawn(async move { parse::load_commit_detail(&repo, &h) }).await;
+            // 情報と、最初のファイルの差分を、1 回で読む（途中で画面を行き来しない）
+            let v = cx.background_spawn(async move { parse::load_commit_bundle(&repo, &h, ws) }).await;
             this.update(cx, |this, cx| {
                 if this.sel_commit.as_deref() == Some(hash.as_str()) {
-                    // 最初のファイルの差分を、そのまま右に出す
-                    let first = d.as_ref().and_then(|d| d.files.first()).map(|f| f.path.clone());
-                    this.detail = d;
-                    if let Some(f) = first {
-                        this.show_commit_file(f, cx);
+                    match v {
+                        Some((d, lines)) => {
+                            this.sel_cfile = d.files.first().map(|f| f.path.clone());
+                            this.diff_title = this.sel_cfile.clone().unwrap_or_default();
+                            this.detail = Some(d.clone());
+                            this.set_diff(lines.clone());
+                            this.diff_scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
+                            if !ws {
+                                this.cache_commit(hash.clone(), (d, lines));
+                            }
+                            this.prefetch_neighbors(&hash, cx);
+                        }
+                        None => {
+                            this.detail = None;
+                            this.set_diff(Vec::new());
+                        }
                     }
                     cx.notify();
                 }
@@ -798,20 +884,9 @@ impl KGit {
         let ws = self.ignore_ws;
         self.diff_title = path.clone();
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            let lines = cx
-                .background_spawn(async move {
-                    let base = if d.parent.is_empty() { "4b825dc642cb6eb9a060e54bf8d69288fbee4904".to_string() } else { d.parent.clone() };
-                    let mut a = vec!["diff", "--no-ext-diff"];
-                    if ws {
-                        a.push("-w");
-                    }
-                    a.extend([base.as_str(), d.hash.as_str(), "--", path.as_str()]);
-                    let r = run_git(&repo, &a);
-                    parse_diff(&r.out, 5000)
-                })
-                .await;
+            let lines = cx.background_spawn(async move { parse::load_commit_file_diff(&repo, &d, &path, ws) }).await;
             this.update(cx, |this, cx| {
-                this.diff = lines;
+                this.set_diff(lines);
                 this.diff_scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
                 cx.notify();
             })
@@ -926,7 +1001,7 @@ impl KGit {
                 })
                 .await;
             this.update(cx, |this, cx| {
-                this.diff = lines;
+                this.set_diff(lines);
                 cx.notify();
             })
             .ok();
@@ -1720,7 +1795,7 @@ impl KGit {
 
     pub fn close_right(&mut self, cx: &mut Context<Self>) {
         self.right = Right::Diff;
-        self.diff.clear();
+        self.set_diff(Vec::new());
         self.sel_file = None;
         cx.notify();
     }
