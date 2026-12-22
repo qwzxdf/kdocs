@@ -17,6 +17,9 @@ use crate::app::*;
 use crate::help::help;
 use crate::theme::*;
 
+/// 等幅（コード・差分・コミット ID）。Windows 11 に入っている Cascadia Mono。
+pub const MONO: &str = "Cascadia Mono";
+
 actions!(kgit, [DoCommit, Refresh, CloseDialog, Submit, OpenFolder, FocusFilter, OpenSettings]);
 
 /// 記号の文字 → アイコンの名前
@@ -681,10 +684,11 @@ impl KGit {
 
     // ------------------------------------------------------------ 変更
 
-    fn file_row(&self, f: &FileChange, idx: usize, cx: &mut Context<Self>) -> impl IntoElement {
+    fn file_row(&self, f: &FileChange, idx: usize, order: &std::sync::Arc<Vec<String>>, cx: &mut Context<Self>) -> impl IntoElement {
         let mark = if f.conflicted { 'U' } else if f.staged() && !f.unstaged() { f.x } else if f.untracked() { '?' } else if f.unstaged() { f.y } else { f.x };
-        let sel = self.sel_file.as_ref().is_some_and(|(p, _)| *p == f.path);
+        let sel = self.sel_file.as_ref().is_some_and(|(p, _)| *p == f.path) || self.sel_files.contains(&f.path);
         let path = f.path.clone();
+        let order = order.clone();
         let p2 = f.path.clone();
         let (dir, name) = match f.path.trim_end_matches('/').rfind('/') {
             Some(i) => (f.path[..=i].to_string(), f.path[i + 1..].to_string()),
@@ -729,11 +733,11 @@ impl KGit {
             .cursor_pointer()
             .bg(if sel { select() } else { panel() })
             .hover(|s| s.bg(hover()))
-            .on_click(cx.listener(move |this, _, _, cx| {
+            .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
                 if conflicted {
                     this.open_conflict(path.clone(), cx)
                 } else {
-                    this.show_file_diff(path.clone(), false, cx)
+                    this.click_file(path.clone(), &order, ev.modifiers(), cx)
                 }
             }));
         row = row
@@ -741,6 +745,10 @@ impl KGit {
                 cx.stop_propagation();
                 if conflicted {
                     this.open_conflict(p2.clone(), cx)
+                } else if this.sel_files.len() > 1 && this.sel_files.contains(&p2) {
+                    // 複数選んでいるときは、選んだ全部をまとめてステージ（全部ステージ済みなら解除）
+                    let all = this.sel_files.clone();
+                    this.stage_files(all, !staged_all, cx)
                 } else {
                     this.toggle_file(&p2, cx)
                 }
@@ -771,19 +779,23 @@ impl KGit {
         let mut rows = Vec::new();
         let mut all_staged = true;
         let mut any = false;
+        // 画面に出ている順のパス（Shift + クリックの範囲に使う。競合のファイルは除く）
+        let order: std::sync::Arc<Vec<String>> = std::sync::Arc::new(
+            self.data.as_ref().map(|d| d.status.files.iter().filter(|f| !f.conflicted && (q.is_empty() || f.path.to_lowercase().contains(&q))).map(|f| f.path.clone()).collect()).unwrap_or_default(),
+        );
         if let Some(d) = &self.data {
             for (i, f) in d.status.files.iter().enumerate() {
                 if !q.is_empty() && !f.path.to_lowercase().contains(&q) {
                     continue;
                 }
                 if f.conflicted {
-                    conflicts.push(self.file_row(f, i, cx).into_any_element());
+                    conflicts.push(self.file_row(f, i, &order, cx).into_any_element());
                 } else {
                     any = true;
                     if !(f.staged() && !f.unstaged() && !f.untracked()) {
                         all_staged = false;
                     }
-                    rows.push(self.file_row(f, i, cx).into_any_element());
+                    rows.push(self.file_row(f, i, &order, cx).into_any_element());
                 }
             }
         }
@@ -807,7 +819,6 @@ impl KGit {
         if self.data.as_ref().is_some_and(|d| d.status.files.is_empty()) {
             list = list.child(div().p_6().text_center().text_size(px(13.)).text_color(dim()).child("変更はありません"));
         }
-        let title_ok = true; // 空のときは「Commit」で コミットする
         let idle = self.busy.is_none();
         let amend = self.amend;
         let tlen = self.msg.read(cx).content.chars().count();
@@ -870,8 +881,8 @@ impl KGit {
                         div()
                             .flex()
                             .gap_2()
-                            .child(primary("commit", format!("✓ {branch} にコミット"), idle && title_ok).flex_1().on_click(cx.listener(|this, _, _, cx| this.commit(false, cx))))
-                            .child(button("commit-push", "⤒ コミットして プッシュ", idle && title_ok).flex_1().on_click(cx.listener(|this, _, _, cx| this.commit(true, cx)))),
+                            .child(primary("commit", format!("✓ {branch} にコミット"), idle).flex_1().on_click(cx.listener(|this, _, _, cx| this.commit(false, cx))))
+                            .child(button("commit-push", "⤒ コミットして プッシュ", idle).flex_1().on_click(cx.listener(|this, _, _, cx| this.commit(true, cx)))),
                     )
                     .children(undo.map(|t| {
                         div()
@@ -930,6 +941,9 @@ impl KGit {
     /// 差分そのもの（行番号つき）。何も選んでいないときは案内を出す。
     fn diff_body(&self, cx: &mut Context<Self>) -> AnyElement {
         if self.diff.is_empty() {
+            if self.diff_loading || self.sel_commit.as_deref().is_some_and(|h| self.detail.as_ref().is_none_or(|d| d.hash != h)) {
+                return div().flex_1().min_w_0().into_any_element();
+            }
             return if self.sel_file.is_some() || self.detail.is_some() {
                 div().flex_1().flex().items_center().justify_center().text_color(dim()).child("差分はありません").into_any_element()
             } else {
@@ -1010,7 +1024,7 @@ impl KGit {
     fn conflict_pane(&self, st: &ConflictState, cx: &mut Context<Self>) -> impl IntoElement {
         let total = kgit_core::conflict::conflict_count(&st.segs);
         let left = st.results.iter().filter(|e| e.read(cx).text().is_empty()).count();
-        let mono = |t: String| div().font_family("Consolas").text_size(px(12.)).text_color(dim()).whitespace_nowrap().overflow_hidden().child(t);
+        let mono = |t: String| div().font_family(MONO).text_size(px(12.)).text_color(dim()).whitespace_nowrap().overflow_hidden().child(t);
         let mut body = div().id("cards").flex_1().min_h_0().overflow_y_scroll().flex().flex_col().gap_2().px_4().pb_3();
         let mut n = 0usize;
         for s in &st.segs {
@@ -1062,7 +1076,7 @@ impl KGit {
                                     .child(div().flex().gap_2().text_size(px(12.)).text_color(color).font_weight(FontWeight::SEMIBOLD).child(label.to_string()).child(sub.to_string()))
                                     .child(
                                         div()
-                                            .font_family("Consolas")
+                                            .font_family(MONO)
                                             .text_size(px(12.))
                                             .max_h(px(96.))
                                             .overflow_hidden()
@@ -1224,7 +1238,10 @@ impl KGit {
 
     /// 右: 選んだコミットの情報（題名・ID・作者・日時・変更ファイル）と、差分。
     fn history_right(&self, cx: &mut Context<Self>) -> AnyElement {
-        let Some(dt) = self.detail.clone().filter(|d| self.sel_commit.as_deref() == Some(d.hash.as_str())) else {
+        let loaded = self.detail.clone().filter(|d| self.sel_commit.as_deref() == Some(d.hash.as_str()));
+        let loading = loaded.is_none();
+        // 読み込み中も、同じ幅の情報欄を出しておく（出たり消えたりで、差分の幅が変わらないように）
+        let Some(dt) = loaded.or_else(|| self.placeholder_detail()) else {
             return self.diff_pane(cx).into_any_element();
         };
         let (title, body) = match dt.message.trim().split_once('\n') {
@@ -1284,7 +1301,7 @@ impl KGit {
                             .bg(panel_hi())
                             .cursor_pointer()
                             .hover(|s| s.bg(hover()))
-                            .font_family("Consolas")
+                            .font_family(MONO)
                             .text_size(px(12.))
                             .font_weight(FontWeight::BOLD)
                             .child(hash[..hash.len().min(7)].to_string())
@@ -1297,7 +1314,7 @@ impl KGit {
             )
             .child(div().flex().gap_2().child(label("作者")).child(div().flex().flex_col().child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(dt.author.clone())).child(div().text_size(px(11.)).text_color(dim()).child(dt.email.clone()))))
             .child(div().flex().items_center().gap_2().child(label("日時")).child(div().text_size(px(12.)).child(dt.date.clone())))
-            .child(div().pt_1().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(format!("{} 件の変更ファイル", dt.files.len())))
+            .child(div().pt_1().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(if loading { dim() } else { fg() }).child(if loading { "読み込み中…".to_string() } else { format!("{} 件の変更ファイル", dt.files.len()) }))
             .child(files);
         let ws = self.ignore_ws;
         div()
@@ -1328,6 +1345,8 @@ impl KGit {
                 div()
                     .flex_1()
                     .min_h_0()
+                    .min_w_0()
+                    .overflow_hidden()
                     .flex()
                     .child(info)
                     .child(div().w_px().flex_none().bg(border()))
@@ -1613,7 +1632,7 @@ impl KGit {
                             .justify_center()
                             .rounded_md()
                             .bg(input_bg())
-                            .font_family("Consolas")
+                            .font_family(MONO)
                             .text_size(px(28.))
                             .font_weight(FontWeight::BOLD)
                             .child(if user_code.is_empty() { "…".to_string() } else { user_code.clone() }),
@@ -1888,7 +1907,7 @@ fn diff_row(l: &DiffLine, i: usize, ext: &str) -> Stateful<Div> {
         .w_full()
         .flex()
         .bg(b)
-        .font_family("Consolas")
+        .font_family(MONO)
         .text_size(px(13.))
         .child(div().w(px(3.)).flex_none().bg(match l.kind {
             DiffKind::Add => add_fg(),
@@ -1963,7 +1982,7 @@ fn sbs_half(d: &[DiffLine], idx: Option<usize>, left: bool, ext: &str) -> Div {
 }
 
 fn sbs_row(d: &[DiffLine], r: SbsRow, i: usize, ext: &str) -> Stateful<Div> {
-    let row = div().id(("sbs", i)).h(px(20.)).w_full().flex().font_family("Consolas").text_size(px(13.));
+    let row = div().id(("sbs", i)).h(px(20.)).w_full().flex().font_family(MONO).text_size(px(13.));
     if let Some(f) = r.full {
         let (b, c) = diff_colors(d[f].kind);
         return row.bg(b).text_color(c).whitespace_nowrap().pl_4().child(d[f].text.clone());

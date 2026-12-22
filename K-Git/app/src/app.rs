@@ -147,6 +147,14 @@ pub struct KGit {
     pub error: Option<String>,
     pub tab: Tab,
     pub sel_file: Option<(String, bool)>,
+    /// 変更ファイルの複数選択（Shift / Ctrl + クリック）。ふつうのクリックでは 1 件になる
+    pub sel_files: Vec<String>,
+    /// Shift で範囲を選ぶときの起点
+    pub sel_anchor: Option<String>,
+    /// 差分の読み込み済みの結果（パスと空白無視の有無ごと）。選び直したときに、すぐ出すため
+    pub diff_cache: std::collections::HashMap<(String, bool), Vec<DiffLine>>,
+    /// 差分を読み込み中（前のファイルの差分を残さず、案内も出さない）
+    pub diff_loading: bool,
     pub diff: Vec<DiffLine>,
     pub diff_title: String,
     pub right: Right,
@@ -205,6 +213,10 @@ impl KGit {
             error: None,
             tab,
             sel_file: None,
+            sel_files: Vec::new(),
+            sel_anchor: None,
+            diff_cache: Default::default(),
+            diff_loading: false,
             diff: Vec::new(),
             diff_title: String::new(),
             right: Right::Diff,
@@ -318,6 +330,8 @@ impl KGit {
         self.save_settings();
         self.data = None;
         self.sel_file = None;
+        self.sel_files.clear();
+        self.sel_anchor = None;
         self.diff.clear();
         self.right = Right::Diff;
         self.sel_commit = None;
@@ -368,6 +382,9 @@ impl KGit {
     // ------------------------------------------------------------ 読み込み
 
     pub fn reload(&mut self, cx: &mut Context<Self>, full: bool) {
+        // まだ何も読めていないときに軽い読み込みで済ませると、履歴とリモートが空のままになる
+        // （先に始めた全体の読み込みを、あとの軽い読み込みが追い越して捨てるため）
+        let full = full || self.data.is_none();
         let Some(path) = self.repo() else {
             cx.notify();
             return;
@@ -395,15 +412,18 @@ impl KGit {
                                 d.commit_stats = old.commit_stats;
                             }
                         }
-                        if let Some((p, staged)) = this.sel_file.clone() {
-                            let alive = d.status.files.iter().any(|f| {
-                                f.path == p && (if staged { f.staged() } else { f.unstaged() || f.untracked() || f.conflicted })
-                            });
+                        // ステージしても（チェックを入れても）、一覧にあるファイルなら選択を残す。
+                        // 差分は HEAD との差なので、ステージの有無で見え方は変わらない。
+                        if let Some((p, _)) = this.sel_file.clone() {
+                            let alive = d.status.files.iter().any(|f| f.path == p);
                             if !alive && matches!(this.right, Right::Diff) {
                                 this.sel_file = None;
                                 this.diff.clear();
                             }
                         }
+                        this.sel_files.retain(|p| d.status.files.iter().any(|f| f.path == *p));
+                        // 状態が変わったので、差分のキャッシュは捨てる
+                        this.diff_cache.clear();
                         // 動作確認用: KGIT_SELECT=commit|file で、起動時に 1 つ目を選ぶ
                         let auto_commit = (std::env::var("KGIT_SELECT").as_deref() == Ok("commit") && this.sel_commit.is_none()).then(|| d.commits.first().map(|c| c.hash.clone())).flatten();
                         let auto_file = (std::env::var("KGIT_SELECT").as_deref() == Ok("file") && this.sel_file.is_none()).then(|| d.status.files.first().map(|f| f.path.clone())).flatten();
@@ -499,6 +519,17 @@ impl KGit {
         self.right = Right::Diff;
         self.sel_file = Some((path.clone(), staged));
         self.diff_title = path.clone();
+        if let Some(lines) = self.diff_cache.get(&(path.clone(), ws)) {
+            // 読み込み済みなら、git を呼ばずにすぐ出す
+            self.diff = lines.clone();
+            self.diff_loading = false;
+            self.diff_scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
+            cx.notify();
+            return;
+        }
+        // 前のファイルの差分を、読み込み中に見せ続けない
+        self.diff.clear();
+        self.diff_loading = true;
         cx.notify();
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             let p = path.clone();
@@ -529,6 +560,8 @@ impl KGit {
                 .await;
             this.update(cx, |this, cx| {
                 if this.sel_file.as_ref().is_some_and(|(p, s)| *p == path && *s == staged) {
+                    this.diff_cache.insert((path.clone(), ws), lines.clone());
+                    this.diff_loading = false;
                     this.diff = lines;
                     this.diff_scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
                     cx.notify();
@@ -539,10 +572,20 @@ impl KGit {
         .detach();
     }
 
+    /// コミットの詳細を読み込む間の仮の中身。一覧にある題名と作者だけ入れる。
+    pub fn placeholder_detail(&self) -> Option<CommitDetail> {
+        let h = self.sel_commit.as_deref()?;
+        let c = self.data.as_ref()?.commits.iter().find(|c| c.hash == h)?;
+        Some(CommitDetail { hash: c.hash.clone(), author: c.author.clone(), email: c.email.clone(), message: c.subject.clone(), ..Default::default() })
+    }
+
     pub fn show_commit(&mut self, hash: String, cx: &mut Context<Self>) {
         let Some(repo) = self.repo() else { return };
         self.sel_commit = Some(hash.clone());
         self.sel_cfile = None;
+        // 前のコミットの差分を残さない（読み込み中に、前の差分が見えたままにならないように）
+        self.diff.clear();
+        self.diff_title.clear();
         cx.notify();
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             let h = hash.clone();
@@ -626,6 +669,63 @@ impl KGit {
             }
         }
         cx.notify();
+    }
+
+    /// 変更ファイルの行のクリック。Shift で範囲、Ctrl で 1 件ずつ足し引き、何も押さなければ 1 件だけ。
+    /// `order` は、画面に出ている順のパス（範囲の計算に使う）。
+    pub fn click_file(&mut self, path: String, order: &[String], mods: gpui::Modifiers, cx: &mut Context<Self>) {
+        if mods.shift {
+            let anchor = self.sel_anchor.clone().or_else(|| self.sel_file.as_ref().map(|(p, _)| p.clone())).unwrap_or_else(|| path.clone());
+            let a = order.iter().position(|p| *p == anchor);
+            let b = order.iter().position(|p| *p == path);
+            if let (Some(a), Some(b)) = (a, b) {
+                let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+                // Ctrl も押していれば、いまの選択に範囲を足す
+                let mut v = if mods.control { std::mem::take(&mut self.sel_files) } else { Vec::new() };
+                for p in &order[lo..=hi] {
+                    if !v.contains(p) {
+                        v.push(p.clone());
+                    }
+                }
+                self.sel_files = v;
+            } else {
+                self.sel_files = vec![path.clone()];
+                self.sel_anchor = Some(path.clone());
+            }
+        } else if mods.control || mods.platform {
+            if let Some(i) = self.sel_files.iter().position(|p| *p == path) {
+                self.sel_files.remove(i);
+            } else {
+                if self.sel_files.is_empty() {
+                    if let Some((p, _)) = &self.sel_file {
+                        self.sel_files.push(p.clone());
+                    }
+                }
+                self.sel_files.push(path.clone());
+            }
+            self.sel_anchor = Some(path.clone());
+        } else {
+            self.sel_files = vec![path.clone()];
+            self.sel_anchor = Some(path.clone());
+        }
+        self.show_file_diff(path, false, cx);
+    }
+
+    /// 複数のファイルをまとめてステージ（`stage` が true）か、ステージ解除する。
+    pub fn stage_files(&mut self, paths: Vec<String>, stage: bool, cx: &mut Context<Self>) {
+        if paths.is_empty() {
+            return;
+        }
+        let no_commits = self.data.as_ref().is_some_and(|d| d.status.no_commits);
+        let mut cmd: Vec<String> = if stage {
+            g(&["add", "--"])
+        } else if no_commits {
+            g(&["rm", "--cached", "-q", "--"])
+        } else {
+            g(&["restore", "--staged", "--"])
+        };
+        cmd.extend(paths);
+        self.run_ops(if stage { "ステージ" } else { "ステージ解除" }, vec![cmd], cx);
     }
 
     /// チェックボックス: ステージ済みなら解除し、そうでなければステージする。
@@ -1422,7 +1522,7 @@ impl KGit {
             .map(|_| {
                 cx.new(|cx| {
                     let mut e = Editor::plain(cx, "上のボタンで選ぶか ここに直接書いてください");
-                    e.family = "Consolas".into();
+                    e.family = "Cascadia Mono".into();
                     e
                 })
             })

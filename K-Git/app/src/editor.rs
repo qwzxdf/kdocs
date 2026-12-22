@@ -101,7 +101,7 @@ impl Editor {
             dirty: false,
             read_only: false,
             gutter: true,
-            family: "Consolas".into(),
+            family: "Cascadia Mono".into(),
             placeholder: "".into(),
         };
         e.text = text.to_string();
