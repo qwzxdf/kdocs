@@ -542,6 +542,14 @@ static class GenTests
             o = new NewFileGen.Options { Eol = "\n", Indent = "\t", CtorDefault = true, ClassHead = "class Foo : public Bar" };
             Check("wizard empty class gets = default", NewFileGen.Header("Foo", o, out caret),
                 "#pragma once\n\nclass Foo : public Bar {\npublic:\n\tFoo() = default;\n\t~Foo() = default;\n};\n\n");
+            var ko = new NewFileGen.Options { Eol = "\n", Indent = "\t", CtorDefault = true };
+            NewFileGen.Apply(ko, NewFileGen.TypeKind.Struct);
+            Check("kind: struct has no public", NewFileGen.Header("Foo", ko, out caret), "#pragma once\n\nstruct Foo {\n\t\n};\n\n");
+            NewFileGen.Apply(ko, NewFileGen.TypeKind.None);
+            Check("kind: none", NewFileGen.Header("Foo", ko, out caret), "#pragma once\n\n\n");
+            ko = new NewFileGen.Options { Eol = "\n", Indent = "\t", ClassHead = "class Foo : public Bar", Members = new System.Collections.Generic.List<string> { "Foo();" } };
+            NewFileGen.Apply(ko, NewFileGen.TypeKind.Struct);
+            Check("kind: wizard class to struct", NewFileGen.Header("Foo", ko, out caret), "#pragma once\n\nstruct Foo : public Bar {\n\tFoo();\n};\n\n");
             Check("wizard header: empty class", NewFileGen.ParseWizardHeader("#pragma once\nclass Foo\n{\n};\n", out head, out mems, out incs) && head == "class Foo" && mems.Count == 0 ? "ok" : "ng", "ok");
             Check("wizard header: hand-written member is not touched", NewFileGen.ParseWizardHeader("#pragma once\nclass Foo\n{\npublic:\n\tint x;\n};\n", out head, out mems, out incs).ToString(), "False");
             string ws = "#include \"pch.h\"\r\n#include \"RPCDispatcher.h\"\r\n\r\nRPCDispatcher::RPCDispatcher()\r\n{\r\n}\r\n\r\nRPCDispatcher::~RPCDispatcher()\r\n{\r\n}\r\n";

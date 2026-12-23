@@ -492,6 +492,11 @@ namespace KCppAssist
         public bool NewFileTemplate { get; set; } = true;
 
         [LocCategory("新規ファイル")]
+        [LocDisplayName("新しいヘッダーで class / struct / なし を聞く")]
+        [LocDescription("True(初期値)のとき、新しいヘッダーを開くと、class・struct・なし をボタンで選びます。class は public: を書き、struct は書きません。なし は namespace だけです。Esc で閉じると、何も書きません。")]
+        public bool NewFileAskKind { get; set; } = true;
+
+        [LocCategory("新規ファイル")]
         [LocDisplayName("ヘッダーに class を書く")]
         [LocDescription("True のとき、ヘッダーに「class クラス名 {」から「};」までを書きます。False なら、namespace だけ。")]
         public bool NewFileClass { get; set; } = true;

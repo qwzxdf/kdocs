@@ -18,6 +18,9 @@ namespace KCppAssist
 
         public enum Guard { PragmaOnce, IncludeGuard }
 
+        /// <summary>新しいヘッダーに書く型の種類。</summary>
+        public enum TypeKind { Class, Struct, None }
+
         public sealed class Options
         {
             public Naming Naming = Naming.SameAsFile;
@@ -35,6 +38,14 @@ namespace KCppAssist
             public List<string> Includes;               // #pragma once / cpp の先頭に置く #include の行
             public List<string> Bodies;                 // cpp の namespace の中に置く定義(「Foo::Foo()\n{\n}」など)
             public bool CtorDefault;                    // class の public: に「Foo() = default;」「~Foo() = default;」を書く(Members が空のとき)
+        }
+
+        /// <summary>選んだ種類を設定に反映する。VS が書いた「class Foo : public Bar」は、struct なら書き出しだけを変える。</summary>
+        public static void Apply(Options o, TypeKind kind)
+        {
+            o.MakeClass = kind != TypeKind.None;
+            o.IsStruct = kind == TypeKind.Struct;
+            if (o.ClassHead != null) o.ClassHead = Regex.Replace(o.ClassHead, @"^(class|struct)\b", o.IsStruct ? "struct" : "class");
         }
 
         // ---- 名前 ----

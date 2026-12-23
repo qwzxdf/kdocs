@@ -143,7 +143,7 @@ namespace KCppAssist
         /// VS の「クラスの追加」が作ったばかりのファイルを、ひな形の形(namespace・字下げ・{ の位置)に書き直した中身。
         /// そのファイルでなければ null。クラス名・基底クラス・#include・コンストラクターとデストラクターは引き継ぐ。
         /// </summary>
-        public static string WizardContent(string path, string text, OptionsPage opt, Style st, out int caret)
+        public static string WizardContent(string path, string text, OptionsPage opt, Style st, NewFileGen.TypeKind? kind, out int caret)
         {
             caret = -1;
             var o = Build(opt, st);
@@ -153,6 +153,7 @@ namespace KCppAssist
                 string head; List<string> members, includes;
                 if (!NewFileGen.ParseWizardHeader(text, out head, out members, out includes)) return null;
                 o.ClassHead = head; o.Members = members; o.Includes = includes; o.MakeClass = true;
+                if (kind != null) NewFileGen.Apply(o, kind.Value);
                 int c;
                 string res = NewFileGen.Header(stem, o, out c);
                 caret = c;
@@ -208,7 +209,7 @@ namespace KCppAssist
         }
 
         /// <summary>新しい空のファイルの中身と、カーソルの位置(なければ -1)。書く必要がなければ null。</summary>
-        public static string Content(string path, OptionsPage opt, Style st, out int caret)
+        public static string Content(string path, OptionsPage opt, Style st, NewFileGen.TypeKind? kind, out int caret)
         {
             caret = -1;
             var o = Build(opt, st);
@@ -216,6 +217,7 @@ namespace KCppAssist
             if (IncludeService.IsHeader(path))
             {
                 int c;
+                if (kind != null) NewFileGen.Apply(o, kind.Value);
                 string text = NewFileGen.Header(stem, o, out c);
                 caret = c;
                 return text;
@@ -293,10 +295,19 @@ namespace KCppAssist
                 string cur = buf.CurrentSnapshot.GetText();
                 // 調べている間に、何か書かれた
                 if (wizardText == null ? !NewFileGen.IsBlank(cur) : cur != wizardText) return;
+                NewFileGen.TypeKind? kind = null;
+                if (opt.NewFileAskKind && IncludeService.IsHeader(path))
+                {
+                    kind = AskKind(path, opt, wizardText);
+                    if (kind == null) return;                        // 閉じた(Esc)ときは、何も書かない
+                    // ダイアログを出している間に、中身が変わった
+                    string after = buf.CurrentSnapshot.GetText();
+                    if (after != cur) return;
+                }
                 int caret;
                 string text = wizardText == null
-                    ? NewFileService.Content(path, opt, st ?? new NewFileService.Style(), out caret)
-                    : NewFileService.WizardContent(path, wizardText, opt, st ?? new NewFileService.Style(), out caret);
+                    ? NewFileService.Content(path, opt, st ?? new NewFileService.Style(), kind, out caret)
+                    : NewFileService.WizardContent(path, wizardText, opt, st ?? new NewFileService.Style(), kind, out caret);
                 if (text == null) return;
                 using (var edit = buf.CreateEdit(EditOptions.None, null, NewFileService.EditTag))
                 {
@@ -308,6 +319,36 @@ namespace KCppAssist
                 KCppAssistPackage.Log("new file: wrote template to " + Path.GetFileName(path) + (wizardText != null ? " (from the Add Class wizard)" : ""));
             }
             catch (Exception ex) { KCppAssistPackage.Log("new file fill failed: " + ex); }
+        }
+
+        /// <summary>class / struct / なし を、ボタンで聞く。C・S・N キーでも選べる。閉じたら null。</summary>
+        private static NewFileGen.TypeKind? AskKind(string path, OptionsPage opt, string wizardText)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            // VS の「クラスの追加」がコンストラクターを書いたときは、cpp に定義があるので「なし」を出さない
+            bool allowNone = true;
+            if (wizardText != null)
+            {
+                string head; List<string> members, includes;
+                allowNone = NewFileGen.ParseWizardHeader(wizardText, out head, out members, out includes) && members.Count == 0;
+            }
+            var f = KDialog.Create("何を書きますか", Path.GetFileName(path), 360);
+            NewFileGen.TypeKind? result = null;
+            Action<NewFileGen.TypeKind> pick = k => { result = k; f.Window.Close(); };
+            bool noneFirst = allowNone && !opt.NewFileClass;          // Enter で選ばれるボタン
+            var cls = f.AddButton("class  (C)", !noneFirst, !noneFirst, false, () => pick(NewFileGen.TypeKind.Class));
+            f.AddButton("struct  (S)", false, false, false, () => pick(NewFileGen.TypeKind.Struct));
+            System.Windows.Controls.Button none = null;
+            if (allowNone) none = f.AddButton(L.T("なし") + "  (N)", noneFirst, noneFirst, false, () => pick(NewFileGen.TypeKind.None));
+            f.Window.KeyDown += (s, e) =>
+            {
+                if (e.Key == System.Windows.Input.Key.C) pick(NewFileGen.TypeKind.Class);
+                else if (e.Key == System.Windows.Input.Key.S) pick(NewFileGen.TypeKind.Struct);
+                else if (e.Key == System.Windows.Input.Key.N && allowNone) pick(NewFileGen.TypeKind.None);
+            };
+            f.Window.Loaded += (s, e) => (noneFirst ? none : cls).Focus();
+            f.Show();
+            return result;
         }
     }
 
