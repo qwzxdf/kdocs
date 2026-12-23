@@ -30,7 +30,7 @@ namespace KCppAssist
     /// Alt+Q はローカル変数(その場に型を足す)、Alt+W はクラスのメンバー変数(ヘッダーに足す)。
     /// </summary>
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
-    [InstalledProductRegistration("K-CppUltimateAssist", "C++ の宣言・include・引数の同期・ファイル名の同期・呼び出しのチェック・エラーログ・書き換えと生成", "0.40.0")]
+    [InstalledProductRegistration("K-CppUltimateAssist", "C++ の宣言・include・引数の同期・ファイル名の同期・呼び出しのチェック・エラーログ・書き換えと生成", "0.41.0")]
     [ProvideMenuResource("Menus.ctmenu", 1)]
     [ProvideOptionPage(typeof(OptionsPage), "K-CppUltimateAssist", "全般", 0, 0, true)]
     [ProvideToolWindow(typeof(KCppAssist.Vcpkg.VcpkgToolWindow), Style = VsDockStyle.Float, Transient = true, Width = 1500, Height = 950)]
@@ -699,6 +699,76 @@ namespace KCppAssist
                 }
                 catch (Exception ex) { await ReportAsync(L.F("例外: {0}", ex.Message), true); Log(ex.ToString()); }
             });
+        }
+
+        /// <summary>class / struct の印を押したとき。position は「class」「struct」の位置。定義のない関数をすべて cpp に作る(cpp がなければ作る)。</summary>
+        internal void RunCreateAllFromMark(IWpfTextView view, int position)
+        {
+            _ = JoinableTaskFactory.RunAsync(async () =>
+            {
+                try
+                {
+                    await JoinableTaskFactory.SwitchToMainThreadAsync();
+                    var model = (IComponentModel)await GetServiceAsync(typeof(SComponentModel));
+                    var adapters = model.GetService<IVsEditorAdaptersFactoryService>();
+                    var undo = model.GetService<Microsoft.VisualStudio.Text.Operations.ITextUndoHistoryRegistry>();
+                    var dte = (DTE)await GetServiceAsync(typeof(DTE));
+                    ITextDocument doc;
+                    if (!view.TextDataModel.DocumentBuffer.Properties.TryGetProperty(typeof(ITextDocument), out doc)) return;
+                    await CreateAllDefinitionsAsync(doc.FilePath, view.TextSnapshot.GetText(), position, adapters, undo, dte);
+                }
+                catch (Exception ex) { await ReportAsync(L.F("例外: {0}", ex.Message), true); Log(ex.ToString()); }
+            });
+        }
+
+        private async Task CreateAllDefinitionsAsync(string path, string text, int position, IVsEditorAdaptersFactoryService adapters,
+            Microsoft.VisualStudio.Text.Operations.ITextUndoHistoryRegistry undo, DTE dte)
+        {
+            var opt = SyncService.Options;
+            string root = IncludeService.RootFor(path);
+            var names = FunctionScan.Scan(text).Where(s => !s.HasBody).Select(s => s.Class).Distinct().ToList();
+            var files = await Task.Run(() => names.SelectMany(c => SyncService.Candidates(path, c, root, true, opt))
+                .Where(f => !IncludeService.IsHeader(f)).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+            await JoinableTaskFactory.SwitchToMainThreadAsync();
+
+            // 開いているファイルは、保存前の内容を使う
+            var texts = new List<string>();
+            foreach (string f in files)
+            {
+                var open = SyncService.OpenBuffer(f, adapters);
+                if (open != null) { texts.Add(open.CurrentSnapshot.GetText()); continue; }
+                try { texts.Add(File.ReadAllText(f)); } catch (Exception swallowed) { Safe.Ignore(swallowed); }
+            }
+            var gap = Orphans.ByClass(text, Orphans.InHeader(text, texts)).FirstOrDefault(c => c.Keyword == position);
+            if (gap == null) { await ReportAsync(L.T("定義のない関数はありません"), true); return; }
+
+            // このクラスの定義がありそうな cpp
+            var sources = await Task.Run(() => SyncService.Candidates(path, gap.Missing[0].Class, root, true, opt).Where(f => !IncludeService.IsHeader(f)).ToList());
+            await JoinableTaskFactory.SwitchToMainThreadAsync();
+            if (sources.Count == 0)
+            {
+                string made2 = await EnsureCppAsync(path, dte, gap.Name, gap.Namespace);
+                await JoinableTaskFactory.SwitchToMainThreadAsync();
+                if (made2 != null) sources.Add(made2);
+            }
+            if (sources.Count == 0) { await ReportAsync(L.F("{0} の cpp を開けませんでした", gap.Name), true); return; }
+            string cppFile = sources[0];
+            if (sources.Count > 1)
+            {
+                string pick = Choose(L.F("{0} の定義を足す .cpp を選んでください。", gap.Name), sources);
+                if (pick == null) { await ReportAsync(L.T("やめました"), true); return; }
+                cppFile = pick;
+            }
+
+            ITextBuffer buf = SyncService.OpenForEdit(cppFile, adapters);
+            if (buf == null) { await ReportAsync(L.F("{0} を開けませんでした", Path.GetFileName(cppFile)), true); return; }
+            string cppText = buf.CurrentSnapshot.GetText();
+            int made;
+            var failed = new List<string>();
+            string after = Orphans.AddDefinitions(text, gap.Missing, cppText, CppText.Eol(cppText, CppText.Eol(text)), out made, failed);
+            if (made > 0) SyncService.ApplyEdits(buf, SyncService.Diff(cppText, after), undo, L.T("K-Cpp: 定義を作る"));
+            ReturnTo(path, cppFile);
+            await ReportAsync(L.F("{0} に定義を {1} 個作りました{2}", Path.GetFileName(cppFile), made, (failed.Count > 0 ? L.T(" (作れなかったもの: ") + string.Join(", ", failed) + ")" : "")), false);
         }
 
         /// <summary>クラスに属さない関数の宣言を、同じ名前のヘッダーに足す。</summary>

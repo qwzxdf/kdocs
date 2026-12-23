@@ -57,6 +57,58 @@ namespace KCppAssist
             return Unpaired(cpp, defs, decls, (d, e) => e.Name == d.Name && e.IsConst == d.IsConst && SyncPlan.ChainScore(e.Chain, d.Chain) > 0);
         }
 
+        /// <summary>中に定義のない関数がある class / struct。</summary>
+        public sealed class ClassGap
+        {
+            public int Keyword;                     // 「class」「struct」の位置(印を出す行)
+            public int Open;                        // 本体の「{」の位置
+            public string Name;                     // cpp の名前にするクラス(入れ子なら、いちばん外側)
+            public string Namespace;                // 外側の namespace(「a::b」。なければ空)
+            public List<FunctionScan.Sig> Missing;  // InHeader の結果のうち、このクラス(入れ子を含む)の中のもの
+        }
+
+        /// <summary>InHeader の結果を、class / struct ごとにまとめる。定義のない関数がないクラスは含めない。</summary>
+        public static List<ClassGap> ByClass(string header, IList<FunctionScan.Sig> missing)
+        {
+            var result = new List<ClassGap>();
+            if (missing.Count == 0) return result;
+            string mask = CppText.Mask(header);
+            foreach (var cls in Scopes.Parse(header).Where(s => s.IsClass && s.Name != null).OrderBy(s => s.Open))
+            {
+                var inside = missing.Where(s => s.Class != null && s.Open > cls.Open && s.Open < cls.Close).ToList();
+                if (inside.Count == 0) continue;
+                // 「template <class T> class Foo」の前の class を拾わないように、右から探す
+                var key = new Regex(@"\b(?:class|struct)\b(?=[^;{}()]*?\b" + Regex.Escape(cls.Name) + @"\b)", RegexOptions.RightToLeft).Match(mask, cls.Open);
+                if (!key.Success) continue;
+                string name = cls.Name;
+                var spaces = new List<string>();
+                for (var p = cls.Parent; p != null; p = p.Parent)
+                {
+                    if (p.IsClass) name = p.Name;
+                    else if (p.Name != null) spaces.Insert(0, p.Name);
+                }
+                result.Add(new ClassGap { Keyword = key.Index, Open = cls.Open, Name = name, Namespace = string.Join("::", spaces), Missing = inside });
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// decls(ヘッダーの宣言)の定義を、ヘッダーの順に cpp へ足した文字を返す。作った数を made に、作れなかった名前を failed に入れる。
+        /// </summary>
+        public static string AddDefinitions(string header, IList<FunctionScan.Sig> decls, string cpp, string eol, out int made, IList<string> failed)
+        {
+            made = 0;
+            foreach (var decl in decls.OrderBy(d => d.Open))
+            {
+                string why;
+                var edit = DefinitionGen.PlanDefinition(header, decl, cpp, eol, out why, true);
+                if (edit == null) { failed.Add(decl.Name); continue; }
+                cpp = cpp.Insert(edit.Position, edit.Text);
+                made++;
+            }
+            return cpp;
+        }
+
         /// <summary>wanted のうち、相手がいないもの。まず引数の型まで同じ相手を 1 対 1 で割り当て、次に残りを名前だけで割り当てる。</summary>
         private static List<FunctionScan.Sig> Unpaired(string text, List<FunctionScan.Sig> wanted, List<KeyValuePair<string, FunctionScan.Sig>> pool,
             Func<FunctionScan.Sig, FunctionScan.Sig, bool> sameName)

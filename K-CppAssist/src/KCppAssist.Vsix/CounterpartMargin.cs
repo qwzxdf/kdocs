@@ -21,7 +21,7 @@ namespace KCppAssist
 {
     /// <summary>
     /// 宣言か定義の片方しかない関数の行の左に、小さい印を常に出す。押すと、相手を作る。
-    /// 印の「C」は cpp に定義を作る、「H」はヘッダーに宣言を作る。
+    /// 印の「C」は cpp に定義を作る、「H」はヘッダーに宣言を作る。class / struct の行の「≡」は、中の定義のない関数をまとめて作る。
     /// </summary>
     [Export(typeof(IWpfTextViewMarginProvider))]
     [Name(CounterpartMargin.MarginName)]
@@ -48,8 +48,9 @@ namespace KCppAssist
 
         private sealed class Mark
         {
-            public ITrackingPoint Point;    // 関数名の位置
+            public ITrackingPoint Point;    // 関数は「(」の位置、クラスは「class」「struct」の位置
             public bool Header;             // ヘッダーの印(cpp に作る)
+            public int Count;               // クラスの印なら、定義のない関数の数。関数の印は 0
         }
 
         private readonly IWpfTextView view;
@@ -144,11 +145,15 @@ namespace KCppAssist
                         texts.Add(t);
                         if (string.Equals(f, same, StringComparison.OrdinalIgnoreCase)) sameText = t;
                     }
-                    return header ? Orphans.InHeader(text, texts) : Orphans.InSource(text, texts, sameText);
+                    var functions = header ? Orphans.InHeader(text, texts) : Orphans.InSource(text, texts, sameText);
+                    var classes = header ? Orphans.ByClass(text, functions) : new List<Orphans.ClassGap>();
+                    // クラスの印を先に並べる(1 行に書いたクラスでは、こちらを出す)
+                    return classes.Select(c => Tuple.Create(c.Keyword, c.Missing.Count))
+                        .Concat(functions.Select(s => Tuple.Create(s.Open, 0))).ToList();
                 });
                 await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
                 if (disposed || mine != generation) return;
-                marks = found.Select(s => new Mark { Point = snapshot.CreateTrackingPoint(s.Open, PointTrackingMode.Positive), Header = header }).ToList();
+                marks = found.Select(f => new Mark { Point = snapshot.CreateTrackingPoint(f.Item1, PointTrackingMode.Positive), Header = header, Count = f.Item2 }).ToList();
                 Draw();
             }
             catch (Exception ex) { KCppAssistPackage.Log("counterpart marks failed: " + ex.Message); }
@@ -174,6 +179,12 @@ namespace KCppAssist
             foreach (var m in marks)
             {
                 var point = m.Point.GetPoint(snapshot);
+                // 書き換えて、位置が別の文字になった印は、調べ直すまで出さない(違う行に出てしまう)
+                if (point.Position >= snapshot.Length) continue;
+                char at = point.GetChar();
+                if (m.Count == 0 ? at != '(' : at != 'c' && at != 's') continue;
+                // 折りたたみの中の印は出さない(出すと、折りたたんだ行に重なる)
+                if (!view.TextViewModel.IsPointInVisualBuffer(point, PositionAffinity.Successor)) continue;
                 ITextViewLine line = view.TextViewLines.GetTextViewLineContainingBufferPosition(point);
                 if (line == null || line.VisibilityState == VisibilityState.Hidden || !drawn.Add(line.Start.Position)) continue;
                 var box = new Border
@@ -185,11 +196,13 @@ namespace KCppAssist
                     BorderBrush = new SolidColorBrush(p.Accent),
                     BorderThickness = new Thickness(1),
                     Cursor = Cursors.Hand,
-                    ToolTip = m.Header ? L.T("cpp に定義を作る") : L.T("ヘッダーに宣言を作る"),
+                    ToolTip = m.Count > 0 ? L.F("定義のない関数 {0} 個を、すべて cpp に作る", m.Count)
+                        : m.Header ? L.T("cpp に定義を作る") : L.T("ヘッダーに宣言を作る"),
                     // 小さい文字は拡大するとぼやけるので、「C」「H」は線で描く
                     Child = new System.Windows.Shapes.Path
                     {
-                        Data = Geometry.Parse(m.Header ? "M 8.5,3.5 C 7.8,2.6 7,2.2 6,2.2 C 3.9,2.2 2.8,3.9 2.8,6 C 2.8,8.1 3.9,9.8 6,9.8 C 7,9.8 7.8,9.4 8.5,8.5"
+                        Data = Geometry.Parse(m.Count > 0 ? "M 2.5,3 L 9.5,3 M 2.5,6 L 9.5,6 M 2.5,9 L 9.5,9"
+                                              : m.Header ? "M 8.5,3.5 C 7.8,2.6 7,2.2 6,2.2 C 3.9,2.2 2.8,3.9 2.8,6 C 2.8,8.1 3.9,9.8 6,9.8 C 7,9.8 7.8,9.4 8.5,8.5"
                                                        : "M 3,2.2 L 3,9.8 M 9,2.2 L 9,9.8 M 3,6 L 9,6"),
                         Stroke = new SolidColorBrush(p.Fg),
                         StrokeThickness = 1.6,
@@ -217,7 +230,9 @@ namespace KCppAssist
                 view.Caret.MoveTo(point);
                 view.VisualElement.Focus();             // 作る処理は、アクティブなエディターを見る
                 var package = KCppAssistPackage.Instance;
-                if (package != null) package.RunCreateFromMark(view, point.Position);
+                if (package == null) return;
+                if (m.Count > 0) package.RunCreateAllFromMark(view, point.Position);
+                else package.RunCreateFromMark(view, point.Position);
             }
             catch (Exception ex) { KCppAssistPackage.Log("counterpart mark click failed: " + ex.Message); }
         }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using KCppAssist;
@@ -563,6 +563,18 @@ static class GenTests
             Check("orphan: free declaration", Orphans.FreeDeclaration(oc, api), "void Api();");
             var fe = Orphans.PlanFreeDeclaration(oh, api, "void Api();", "\n");
             Check("orphan: free declaration place", oh.Insert(fe.Position, fe.Text).Contains("void Free();\n\nvoid Api();\n}") ? "ok" : oh.Insert(fe.Position, fe.Text), "ok");
+            {
+                var gh = "namespace G {\ntemplate <class T>\nclass Box {\n\tT v;\n};\nclass A\n{\npublic:\n\tvoid One();\n\tstruct In\n\t{\n\t\tvoid Deep();\n\t};\n\tvoid Two(int x);\n\tvoid Two(float x);\n\tvirtual void Pure() = 0;\n};\nstruct Done\n{\n\tvoid Ok() {}\n};\nvoid Free();\n}\n";
+                var gc = "namespace G {\n\nvoid A::Two(int x)\n{\n}\n\n}\n";
+                var gaps = Orphans.ByClass(gh, Orphans.InHeader(gh, new[] { gc }));
+                Check("class mark: classes", string.Join(",", System.Linq.Enumerable.Select(gaps, g => g.Name + ":" + g.Missing.Count + ":" + g.Namespace)), "A:3:G,A:1:G");
+                Check("class mark: keyword", gh.Substring(gaps[0].Keyword, 7) + gh.Substring(gaps[1].Keyword, 9), "class Astruct In");
+                int made; var failed = new List<string>();
+                var all = Orphans.AddDefinitions(gh, gaps[0].Missing, gc, "\n", out made, failed);
+                Check("class mark: all definitions in header order", made + ":" + failed.Count + ":" + all,
+                    "3:0:namespace G {\n\nvoid A::One()\n{\n}\n\nvoid A::Two(int x)\n{\n}\n\nvoid A::Two(float x)\n{\n}\n\nvoid A::In::Deep()\n{\n}\n\n}\n");
+                Check("class mark: nothing left", Orphans.ByClass(gh, Orphans.InHeader(gh, new[] { all })).Count.ToString(), "0");
+            }
             var placeH = "namespace P {\n\tclass U {\n\tpublic:\n\t\tU(int a);\n\t\t~U();\n\t\tvoid Begin();\n\t\tvoid Get();\n\t};\n}\n";
             var placeCpp = "namespace P {\n\tU::U(int a)\n\t{\n\t}\n\n\tU::~U() = default;\n\n\tvoid U::Get()\n\t{\n\t}\n}\n";
             Func<string, string, string, string> make = (h, c, fn) =>
