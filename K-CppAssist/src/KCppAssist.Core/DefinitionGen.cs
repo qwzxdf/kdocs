@@ -37,7 +37,7 @@ namespace KCppAssist
         /// ヘッダーの宣言 decl(headerText の中)の、cpp の定義の雛形を足す編集を返す。作れないときは null で、理由を why に入れる。
         /// 置き場所は、同じクラスの前の宣言の定義の直後。なければ同じクラスの最後の定義の直後、それもなければ同じ namespace の定義の直後、最後は末尾。
         /// </summary>
-        public static Edit PlanDefinition(string headerText, FunctionScan.Sig decl, string cppText, string eol, out string why)
+        public static Edit PlanDefinition(string headerText, FunctionScan.Sig decl, string cppText, string eol, out string why, bool indented = false)
         {
             why = null;
             if (decl.HasBody) { why = L.T("本体のある関数です"); return null; }
@@ -80,14 +80,23 @@ namespace KCppAssist
             var headerSigs = FunctionScan.Scan(headerText);
             FunctionScan.Sig anchor = null;
 
-            // 同じクラス(か同じ namespace)で、この宣言より前にある宣言のうち、定義が cpp にあるもの(近い順)
-            var siblings = headerSigs.Where(s => !s.HasBody && s.Open < decl.Open && s.InClass == decl.InClass && s.Chain.SequenceEqual(decl.Chain)).OrderByDescending(s => s.Open);
-            foreach (var sib in siblings)
+            // ヘッダーの宣言の順に合わせる。同じクラス(か同じ namespace)で、この宣言より前の宣言の定義(近い順)の後ろ。
+            // 前に定義がなければ、後ろの宣言の定義(近い順)の前
+            var siblings = headerSigs.Where(s => !s.HasBody && s.InClass == decl.InClass && s.Chain.SequenceEqual(decl.Chain)).ToList();
+            Func<FunctionScan.Sig, FunctionScan.Sig> definitionOf = sib =>
             {
                 var sk = SignatureSync.KeyVariants(sib.Inner(headerText));
-                var found = cppSigs.Where(d => SyncPlan.Counterpart(d, sib, true) > 0 && SyncPlan.SameKeysAny(SignatureSync.KeyVariants(d.Inner(cppText)), sk)).OrderByDescending(d => SyncPlan.Counterpart(d, sib, true)).FirstOrDefault();
-                if (found != null) { anchor = found; break; }
-            }
+                return cppSigs.Where(d => SyncPlan.Counterpart(d, sib, true) > 0 && SyncPlan.SameKeysAny(SignatureSync.KeyVariants(d.Inner(cppText)), sk)).OrderByDescending(d => SyncPlan.Counterpart(d, sib, true)).FirstOrDefault();
+            };
+            FunctionScan.Sig next = null;
+            foreach (var sib in siblings.Where(s => s.Open < decl.Open).OrderByDescending(s => s.Open))
+                if ((anchor = definitionOf(sib)) != null) break;
+            // デストラクターと operator は上の一覧にないので、別に見る。前の定義より、ヘッダーで後ろ(この宣言より前)にあれば、そちらの後ろに置く
+            int afterSpecial = AfterSpecialMembers(headerText, decl, cppText, anchor);
+            if (anchor == null && afterSpecial < 0)
+                foreach (var sib in siblings.Where(s => s.Open > decl.Open).OrderBy(s => s.Open))
+                    if ((next = definitionOf(sib)) != null) break;
+            if (anchor == null && next != null) anchor = next;
             if (anchor == null)
                 anchor = cppSigs.Where(d => d.Class == decl.Class && SyncPlan.ChainScore(d.Chain, decl.Chain) > 0).OrderByDescending(d => d.End).FirstOrDefault();
             if (anchor == null)
@@ -132,8 +141,16 @@ namespace KCppAssist
             sb.Append(eol).Append('{').Append(eol);
             if (!ctor) sb.Append(ReturnLine(ret, eol, CppText.IndentUnit(cppText, headerText)));
             sb.Append('}');
-            string stub = sb.ToString();
 
+            // 字下げは、隣に置く定義の行に合わせる。隣がなければ、ヘッダーのクラス(自由関数は宣言)の行に合わせる
+            string indent = !indented ? "" : anchor != null ? LineIndent(cppText, anchor.NameStart)
+                : nsBox != null || newNs != null ? HeaderIndent(headerText, decl) : "";
+            string stub = string.Join(eol, sb.ToString().Split(new[] { eol }, StringSplitOptions.None).Select(l => l.Length == 0 ? l : indent + l));
+
+            if (afterSpecial >= 0)
+                return new Edit { Position = afterSpecial, Text = eol + eol + stub };
+            if (next != null)
+                return new Edit { Position = DefinitionStart(cppText, next), Text = stub + eol + eol };
             if (anchor != null)
                 return new Edit { Position = anchor.End + 1, Text = eol + eol + stub };
             if (nsBox != null)
@@ -158,6 +175,82 @@ namespace KCppAssist
             if (newNs != null)
                 return new Edit { Position = cppText.Length, Text = (cppText.Length == 0 ? "" : (endsWithNewline ? eol : eol + eol)) + "namespace " + newNs + " {" + eol + eol + stub + eol + eol + "}  // namespace " + newNs + eol };
             return new Edit { Position = cppText.Length, Text = (cppText.Length == 0 ? "" : (endsWithNewline ? eol : eol + eol)) + stub + eol };
+        }
+
+        private static string LineIndent(string text, int pos)
+        {
+            int start = pos <= 0 ? 0 : text.LastIndexOf('\n', Math.Min(pos, text.Length) - 1) + 1;
+            int i = start;
+            while (i < text.Length && (text[i] == ' ' || text[i] == '\t')) i++;
+            return text.Substring(start, i - start);
+        }
+
+        private static string HeaderIndent(string header, FunctionScan.Sig decl)
+        {
+            if (decl.Class != null)
+            {
+                var cls = Scopes.Parse(header).Where(s => s.IsClass && s.Name == decl.Class && s.Open < decl.Open && decl.Open < s.Close)
+                    .OrderByDescending(s => s.Open).FirstOrDefault();
+                if (cls != null) return LineIndent(header, cls.Open);
+            }
+            return LineIndent(header, decl.NameStart);
+        }
+
+        /// <summary>定義の頭の行の位置。直前のコメント・template・戻り値の型だけの行も含める。</summary>
+        private static int DefinitionStart(string text, FunctionScan.Sig def)
+        {
+            int start = text.LastIndexOf('\n', def.NameStart) + 1;
+            while (start > 1)
+            {
+                int prev = text.LastIndexOf('\n', start - 2) + 1;
+                string line = text.Substring(prev, start - prev).Trim();
+                bool comment = line.StartsWith("//") || line.StartsWith("/*") || line.StartsWith("*");
+                if (line.Length == 0 || line.StartsWith("#") || (!comment && (line.EndsWith("{") || line.EndsWith("}") || line.EndsWith(";")))) break;
+                start = prev;
+            }
+            return start;
+        }
+
+        /// <summary>
+        /// decl より前にあるデストラクター・operator のうち、cpp に定義があるものの終わり(の後ろ)の位置。
+        /// after(これより前に選んだ定義)より後ろにあるものがなければ -1。
+        /// </summary>
+        private static int AfterSpecialMembers(string header, FunctionScan.Sig decl, string cpp, FunctionScan.Sig after)
+        {
+            if (decl.Class == null) return -1;
+            var cls = Scopes.Parse(header).Where(s => s.IsClass && s.Name == decl.Class && s.Open < decl.Open && decl.Open < s.Close)
+                .OrderByDescending(s => s.Open).FirstOrDefault();
+            if (cls == null) return -1;
+            string h = CppText.Mask(header), c = CppText.Mask(cpp);
+            string head = h.Substring(cls.Open, decl.Open - cls.Open);
+            int best = -1;
+            string name = Regex.Escape(decl.Class);
+            foreach (Match x in Regex.Matches(c, @"\b" + name + @"\s*::\s*(~\s*" + name + @"|operator\s*[^\s(]+)\s*\("))
+            {
+                string member = Regex.Replace(x.Groups[1].Value, @"\s+", "");
+                string pattern = member[0] == '~' ? @"~\s*" + name + @"\s*\(" : Regex.Escape("operator") + @"\s*" + Regex.Escape(member.Substring(8)) + @"\s*\(";
+                if (!Regex.IsMatch(head, pattern)) continue;
+                int end = DefinitionEnd(c, x.Index + x.Length - 1);
+                if (end > best) best = end;
+            }
+            return best >= 0 && (after == null || best > after.End + 1) ? best : -1;
+        }
+
+        /// <summary>引数の「(」から、定義の終わり(「}」か「= default;」の「;」)の後ろの位置。なければ -1。</summary>
+        private static int DefinitionEnd(string mask, int open)
+        {
+            int close = FunctionScan.MatchClose(mask, open, '(', ')');
+            if (close < 0) return -1;
+            for (int i = close + 1; i < mask.Length; i++)
+            {
+                if (mask[i] == ';') return i + 1;
+                if (mask[i] == '{')
+                {
+                    int e = FunctionScan.MatchClose(mask, i, '{', '}');
+                    return e < 0 ? -1 : e + 1;
+                }
+            }
+            return -1;
         }
 
         private static readonly Regex NestedHead = new Regex(@"(?<!\bfriend\s{1,8})\b(?:enum(?:\s+(?:class|struct))?|class|struct|union)\s+(?:[A-Z][A-Z0-9_]*_API\s+)?([A-Za-z_]\w*)", RegexOptions.Compiled);

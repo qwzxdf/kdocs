@@ -15,7 +15,7 @@ K-CppUltimateAssist はこの往復をキー 1 つにする Visual Studio 用の
 !!! note "名前を変えました"
     0.27.0 で、K-CppAssist から K-CppUltimateAssist に名前を変えました。メニュー・ステータスバー・ダイアログでは、短く「K-Cpp:」と出ます。上書きでインストールすれば、設定はそのまま引き継ぎます（ログは今までどおり `%LOCALAPPDATA%\K-CppAssist\vsix.log` です）。
 
-<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.39.0.vsix" download>K-CppUltimateAssist 0.39.0 をダウンロード（.vsix、約 735 KB）</a></p>
+<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.40.0.vsix" download>K-CppUltimateAssist 0.40.0 をダウンロード（.vsix、約 737 KB）</a></p>
 
 Visual Studio 2026（Community・Professional・Enterprise）で動きます。2022 にも入れられます。Windows の x64 が対象です。ダウンロードした `.vsix` をダブルクリックして、画面の指示に従ってインストールし、Visual Studio を再起動します。新しいバージョンに更新するときも同じ手順で上書きできます。アンインストールは Visual Studio の「拡張機能の管理」から行います。
 
@@ -499,7 +499,7 @@ switch (state) {
 
 ヘッダーに宣言を書いて cpp の定義を忘れると、気づくのはリンクエラーが出たときです。K-CppUltimateAssist は、相手がまだない関数の行の左に、小さい印を常に出します。
 
-- <strong>C</strong> はヘッダーの宣言に出ます。押すと cpp に定義の雛形を作ります。同じ名前の cpp がなければ、作ってから足します。
+- <strong>C</strong> はヘッダーの宣言に出ます。押すと cpp に定義の雛形を作ります。同じ名前の cpp がなければ、作ってから足します。定義を置く位置はヘッダーの宣言順に合わせ、字下げは隣の定義にそろえます。
 - <strong>H</strong> は cpp の定義に出ます。押すと、メンバー関数ならクラスの `public:` に、クラスに属さない関数なら同じ名前のヘッダーに、宣言を足します。
 
 わざと cpp だけに置く関数には出しません。`static` の関数、無名 namespace の中の関数、`main`・`WinMain`・`DllMain`、同じ cpp の中で呼んでいる自由関数（補助関数とみなします）、同じ名前のヘッダーがない cpp の自由関数が対象外です。ヘッダー側では、純粋仮想・`= default`・`= delete`・`constexpr`・`template`・`dllimport` の宣言に出しません。ソリューションの外と、`ThirdParty`・`external` などのフォルダーのファイルにも出しません。
@@ -893,6 +893,7 @@ vcpkg が見つからないと、窓に入れ方の案内が出ます。
 
 | バージョン | 内容 |
 | --- | --- |
+| 0.40.0 | 定義を作る位置を、ヘッダーの宣言順にそろえた（デストラクター・operator を数えておらず、順番が入れ替わっていた。前の定義がなければ後ろの定義の前に入れる）。作った定義の字下げを、namespace の中の書き方に合わせた。左の印の「C」「H」を線で描くようにして、ぼやけを直した |
 | 0.39.0 | ヘッダーに宣言だけ・cpp に定義だけがある関数の行の左に印を出し、押すと相手を作るようにした（static・無名 namespace・main・同じ cpp で使う補助関数など、cpp だけに置くものには出さない。設定で切れる） |
 | 0.38.0 | 新しいヘッダーで選べる型に、enum class（E キー）とインターフェース（I キー。仮想デストラクターだけの class）を足した |
 | 0.37.0 | 新しいヘッダー（VS の「クラスの追加」を含む）を開くと、class・struct・なし をボタン（C・S・N キー）で選べるようにした。struct には public: を書かない。なし は #pragma once と namespace だけ。Esc で閉じると何も書かない（設定で、今までどおり聞かずに class を書くこともできる） |

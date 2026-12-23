@@ -44,7 +44,7 @@ static class MoveTests
         string c1 = "#include \"a.h\"\n\nvoid A::Set(int v) {\n  x_ = v;\n}\n";
         Check("1行の getter",
             ToCpp(h1, c1, "Get"),
-            "class A {\n public:\n  int Get() const;\n  void Set(int v);\n private:\n  int x_;\n};\n=====\n#include \"a.h\"\n\nvoid A::Set(int v) {\n  x_ = v;\n}\n\nint A::Get() const {\n  return x_;\n}\n");
+            "class A {\n public:\n  int Get() const;\n  void Set(int v);\n private:\n  int x_;\n};\n=====\n#include \"a.h\"\n\nint A::Get() const {\n  return x_;\n}\n\nvoid A::Set(int v) {\n  x_ = v;\n}\n");
 
         string h2 = "class A {\n public:\n  void Run(int n) {\n    for (int i = 0; i < n; ++i) {\n      Step(i);\n    }\n  }\n  void Step(int i);\n};\n";
         Check("複数行(インデントを外す)",
@@ -112,13 +112,13 @@ static class MoveTests
         string tc1 = "#include \"a.h\"\n\nvoid A::Set(int v)\n{\n\tx_ = v;\n}\n";
         Check("タブ: 1行 getter",
             ToCpp(t1, tc1, "Get"),
-            "class A {\npublic:\n\tint Get() const;\n\tvoid Set(int v);\n};\n=====\n#include \"a.h\"\n\nvoid A::Set(int v)\n{\n\tx_ = v;\n}\n\nint A::Get() const\n{\n\treturn x_;\n}\n");
+            "class A {\npublic:\n\tint Get() const;\n\tvoid Set(int v);\n};\n=====\n#include \"a.h\"\n\nint A::Get() const\n{\n\treturn x_;\n}\n\nvoid A::Set(int v)\n{\n\tx_ = v;\n}\n");
 
         string s4 = "class A {\npublic:\n    int Get() const { return x_; }\n    void Set(int v);\n};\n";
         string sc4 = "#include \"a.h\"\n\nvoid A::Set(int v) {\n    x_ = v;\n}\n";
         Check("空白4: 1行 getter",
             ToCpp(s4, sc4, "Get"),
-            "class A {\npublic:\n    int Get() const;\n    void Set(int v);\n};\n=====\n#include \"a.h\"\n\nvoid A::Set(int v) {\n    x_ = v;\n}\n\nint A::Get() const {\n    return x_;\n}\n");
+            "class A {\npublic:\n    int Get() const;\n    void Set(int v);\n};\n=====\n#include \"a.h\"\n\nint A::Get() const {\n    return x_;\n}\n\nvoid A::Set(int v) {\n    x_ = v;\n}\n");
 
         string s4b = "class A {\npublic:\n    void Run(int n) {\n        for (int i = 0; i < n; ++i) {\n            Step(i);\n        }\n    }\n    void Step(int i);\n};\n";
         Check("空白4: 複数行",

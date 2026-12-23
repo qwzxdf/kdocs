@@ -563,6 +563,18 @@ static class GenTests
             Check("orphan: free declaration", Orphans.FreeDeclaration(oc, api), "void Api();");
             var fe = Orphans.PlanFreeDeclaration(oh, api, "void Api();", "\n");
             Check("orphan: free declaration place", oh.Insert(fe.Position, fe.Text).Contains("void Free();\n\nvoid Api();\n}") ? "ok" : oh.Insert(fe.Position, fe.Text), "ok");
+            var placeH = "namespace P {\n\tclass U {\n\tpublic:\n\t\tU(int a);\n\t\t~U();\n\t\tvoid Begin();\n\t\tvoid Get();\n\t};\n}\n";
+            var placeCpp = "namespace P {\n\tU::U(int a)\n\t{\n\t}\n\n\tU::~U() = default;\n\n\tvoid U::Get()\n\t{\n\t}\n}\n";
+            Func<string, string, string, string> make = (h, c, fn) =>
+            {
+                string why;
+                var e = DefinitionGen.PlanDefinition(h, System.Linq.Enumerable.First(FunctionScan.Scan(h), s => s.Name == fn), c, "\n", out why, true);
+                return e == null ? why : c.Insert(e.Position, e.Text);
+            };
+            Check("place: header order (after destructor), indented", make(placeH, placeCpp, "Begin"), placeCpp.Replace("= default;\n", "= default;\n\n\tvoid U::Begin()\n\t{\n\t}\n"));
+            var placeCpp2 = "namespace P {\n\t// get\n\tvoid U::Get()\n\t{\n\t}\n}\n";
+            Check("place: before the next one", make(placeH, placeCpp2, "Begin"), placeCpp2.Replace("\t// get", "\tvoid U::Begin()\n\t{\n\t}\n\n\t// get"));
+            Check("place: empty namespace is indented", make(placeH, "namespace P {\n\n\n}\n", "Begin").Contains("\n\tvoid U::Begin()\n\t{\n\t}\n") ? "ok" : make(placeH, "namespace P {\n\n\n}\n", "Begin"), "ok");
             Check("wizard header: empty class", NewFileGen.ParseWizardHeader("#pragma once\nclass Foo\n{\n};\n", out head, out mems, out incs) && head == "class Foo" && mems.Count == 0 ? "ok" : "ng", "ok");
             Check("wizard header: hand-written member is not touched", NewFileGen.ParseWizardHeader("#pragma once\nclass Foo\n{\npublic:\n\tint x;\n};\n", out head, out mems, out incs).ToString(), "False");
             string ws = "#include \"pch.h\"\r\n#include \"RPCDispatcher.h\"\r\n\r\nRPCDispatcher::RPCDispatcher()\r\n{\r\n}\r\n\r\nRPCDispatcher::~RPCDispatcher()\r\n{\r\n}\r\n";

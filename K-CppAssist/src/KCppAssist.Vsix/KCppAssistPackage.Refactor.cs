@@ -271,7 +271,7 @@ namespace KCppAssist
                 if (FunctionScan.Scan(cppText).Any(s => SyncPlan.Counterpart(s, decl, true) > 0)) continue;
                 string cEol = cppText.Contains("\r\n") ? "\r\n" : a.Eol;
                 string why;
-                var def = DefinitionGen.PlanDefinition(a.Text, decl, cppText, cEol, out why);
+                var def = DefinitionGen.PlanDefinition(a.Text, decl, cppText, cEol, out why, true);
                 if (def == null) { failed.Add(decl.Name); continue; }
                 SyncService.Insert(buf, def.Position, def.Text, a.Undo, L.T("K-Cpp: 定義を作る"));
                 made++;

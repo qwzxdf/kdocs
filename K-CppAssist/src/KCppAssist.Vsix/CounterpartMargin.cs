@@ -65,6 +65,9 @@ namespace KCppAssist
             this.doc = doc;
             Width = Size_ + 2;
             ClipToBounds = true;
+            UseLayoutRounding = true;
+            SnapsToDevicePixels = true;
+            LayoutTransform = new ScaleTransform(view.ZoomLevel / 100, view.ZoomLevel / 100);
             // 打つたびには調べない。止まってから 0.6 秒
             timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
             timer.Tick += (s, e) => { timer.Stop(); var ignored = ThreadHelper.JoinableTaskFactory.RunAsync(RefreshAsync); };
@@ -183,12 +186,17 @@ namespace KCppAssist
                     BorderThickness = new Thickness(1),
                     Cursor = Cursors.Hand,
                     ToolTip = m.Header ? L.T("cpp に定義を作る") : L.T("ヘッダーに宣言を作る"),
-                    Child = new TextBlock
+                    // 小さい文字は拡大するとぼやけるので、「C」「H」は線で描く
+                    Child = new System.Windows.Shapes.Path
                     {
-                        Text = m.Header ? "C" : "H",
-                        FontSize = 9,
-                        FontWeight = FontWeights.Bold,
-                        Foreground = new SolidColorBrush(p.Fg),
+                        Data = Geometry.Parse(m.Header ? "M 8.5,3.5 C 7.8,2.6 7,2.2 6,2.2 C 3.9,2.2 2.8,3.9 2.8,6 C 2.8,8.1 3.9,9.8 6,9.8 C 7,9.8 7.8,9.4 8.5,8.5"
+                                                       : "M 3,2.2 L 3,9.8 M 9,2.2 L 9,9.8 M 3,6 L 9,6"),
+                        Stroke = new SolidColorBrush(p.Fg),
+                        StrokeThickness = 1.6,
+                        StrokeStartLineCap = PenLineCap.Round,
+                        StrokeEndLineCap = PenLineCap.Round,
+                        Width = 12,
+                        Height = 12,
                         HorizontalAlignment = HorizontalAlignment.Center,
                         VerticalAlignment = VerticalAlignment.Center,
                     },
@@ -196,7 +204,7 @@ namespace KCppAssist
                 var mark = m;
                 box.MouseLeftButtonDown += (s, e) => { e.Handled = true; Click(mark); };
                 SetLeft(box, 1);
-                SetTop(box, line.TextTop - view.ViewportTop + (line.TextHeight - Size_) / 2);
+                SetTop(box, Math.Round(line.TextTop - view.ViewportTop + (line.TextHeight - Size_) / 2));
                 Children.Add(box);
             }
         }
