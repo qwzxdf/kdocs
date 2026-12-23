@@ -30,7 +30,7 @@ namespace KCppAssist
     /// Alt+Q はローカル変数(その場に型を足す)、Alt+W はクラスのメンバー変数(ヘッダーに足す)。
     /// </summary>
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
-    [InstalledProductRegistration("K-CppUltimateAssist", "C++ の宣言・include・引数の同期・ファイル名の同期・呼び出しのチェック・エラーログ・書き換えと生成", "0.38.0")]
+    [InstalledProductRegistration("K-CppUltimateAssist", "C++ の宣言・include・引数の同期・ファイル名の同期・呼び出しのチェック・エラーログ・書き換えと生成", "0.39.0")]
     [ProvideMenuResource("Menus.ctmenu", 1)]
     [ProvideOptionPage(typeof(OptionsPage), "K-CppUltimateAssist", "全般", 0, 0, true)]
     [ProvideToolWindow(typeof(KCppAssist.Vcpkg.VcpkgToolWindow), Style = VsDockStyle.Float, Transient = true, Width = 1500, Height = 950)]
@@ -674,8 +674,53 @@ namespace KCppAssist
             else await CreateDeclarationAsync(view, path, text, sig, label, adapters, undo, dte);
         }
 
+        /// <summary>左の印を押したとき。position は関数の「(」の位置。宣言なら定義を(cpp がなければ作って)、定義なら宣言を作る。</summary>
+        internal void RunCreateFromMark(IWpfTextView view, int position)
+        {
+            _ = JoinableTaskFactory.RunAsync(async () =>
+            {
+                try
+                {
+                    await JoinableTaskFactory.SwitchToMainThreadAsync();
+                    var model = (IComponentModel)await GetServiceAsync(typeof(SComponentModel));
+                    var adapters = model.GetService<IVsEditorAdaptersFactoryService>();
+                    var undo = model.GetService<Microsoft.VisualStudio.Text.Operations.ITextUndoHistoryRegistry>();
+                    var dte = (DTE)await GetServiceAsync(typeof(DTE));
+                    ITextDocument doc;
+                    if (!view.TextDataModel.DocumentBuffer.Properties.TryGetProperty(typeof(ITextDocument), out doc)) return;
+                    string path = doc.FilePath;
+                    string text = view.TextSnapshot.GetText();
+                    var sig = FunctionScan.Scan(text).FirstOrDefault(s => s.Open == position);
+                    if (sig == null) return;
+                    string label = (sig.Class == null ? "" : sig.Class + "::") + sig.Name;
+                    if (!sig.HasBody) await CreateDefinitionAsync(view, path, text, sig, label, adapters, undo, dte, true);
+                    else if (sig.Class != null) await CreateDeclarationAsync(view, path, text, sig, label, adapters, undo, dte);
+                    else await CreateFreeDeclarationAsync(path, text, sig, label, adapters, undo);
+                }
+                catch (Exception ex) { await ReportAsync(L.F("例外: {0}", ex.Message), true); Log(ex.ToString()); }
+            });
+        }
+
+        /// <summary>クラスに属さない関数の宣言を、同じ名前のヘッダーに足す。</summary>
+        private async Task CreateFreeDeclarationAsync(string path, string text, FunctionScan.Sig sig, string label,
+            IVsEditorAdaptersFactoryService adapters, Microsoft.VisualStudio.Text.Operations.ITextUndoHistoryRegistry undo)
+        {
+            await JoinableTaskFactory.SwitchToMainThreadAsync();
+            string dir = Path.GetDirectoryName(path), stem = Path.GetFileNameWithoutExtension(path);
+            string header = new[] { ".h", ".hpp", ".hh", ".hxx" }.Select(e => Path.Combine(dir, stem + e)).FirstOrDefault(File.Exists);
+            string declaration = Orphans.FreeDeclaration(text, sig);
+            if (header == null || declaration == null) { await ReportAsync(L.F("{0}: 宣言を足すヘッダーがありません", label), true); return; }
+            ITextBuffer buf = SyncService.OpenForEdit(header, adapters);
+            if (buf == null) { await ReportAsync(L.F("{0} を開けませんでした", Path.GetFileName(header)), true); return; }
+            string h = buf.CurrentSnapshot.GetText();
+            var edit = Orphans.PlanFreeDeclaration(h, sig, declaration, CppText.Eol(h, CppText.Eol(text)));
+            SyncService.Insert(buf, edit.Position, edit.Text, undo, L.T("K-Cpp: 宣言を作る"));
+            ReturnTo(path, header);
+            await ReportAsync(L.F("{0} を {1} に足しました", declaration, Path.GetFileName(header)), false);
+        }
+
         private async Task CreateDefinitionAsync(IWpfTextView view, string path, string text, FunctionScan.Sig sig, string label,
-            IVsEditorAdaptersFactoryService adapters, Microsoft.VisualStudio.Text.Operations.ITextUndoHistoryRegistry undo, DTE dte)
+            IVsEditorAdaptersFactoryService adapters, Microsoft.VisualStudio.Text.Operations.ITextUndoHistoryRegistry undo, DTE dte, bool makeCpp = false)
         {
             if (!IncludeService.IsHeader(path)) { await ReportAsync(L.T("宣言から定義を作るのは、ヘッダーで押してください"), true); return; }
             var opt = SyncService.Options;
@@ -688,6 +733,14 @@ namespace KCppAssist
             if (existing.Count > 0) { await ReportAsync(L.F("{0} の定義は、すでに {1} にあります", label, Path.GetFileName(existing[0].File)), true); return; }
 
             var sources = files.Where(f => !IncludeService.IsHeader(f)).ToList();
+            if (sources.Count == 0 && makeCpp)
+            {
+                int ownClasses = sig.Class != null ? 1 : 0;
+                string ns = string.Join("::", sig.Chain.Take(Math.Max(0, sig.Chain.Count - ownClasses)));
+                string made = await EnsureCppAsync(path, dte, sig.Class, ns);
+                await JoinableTaskFactory.SwitchToMainThreadAsync();
+                sources.Add(made);
+            }
             if (sources.Count == 0) { await ReportAsync(L.F("{0} の定義を足す .cpp が見つかりません ({1}.cpp を作ってください)", label, Path.GetFileNameWithoutExtension(path)), true); return; }
             string cppFile = sources[0];
             if (sources.Count > 1)

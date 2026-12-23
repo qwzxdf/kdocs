@@ -481,6 +481,11 @@ namespace KCppAssist
         [LocDescription("電球で定数として宣言するとき、クラスの区画(public: か private:)のどこに置くか。AfterTypes: 型・using の直後(なければ区画の先頭)。SectionTop: 区画の一番上(型・using よりも前)。BeforeMembers: メンバー変数の直前。")]
         public ConstantPlacement ConstantPlacement { get; set; } = ConstantPlacement.AfterTypes;
 
+        [LocCategory("関数")]
+        [LocDisplayName("片方だけの関数の左に印を出す")]
+        [LocDescription("True(初期値)のとき、ヘッダーに宣言だけがある関数と、cpp に定義だけがある関数の行の左に、小さい印を出します。押すと相手を作ります。static・無名 namespace・main など、cpp だけに置く関数には出しません。")]
+        public bool ShowCounterpartMarks { get; set; } = true;
+
         [LocCategory("switch")]
         [LocDisplayName("switch を打ったら、case と default を自動で入れる")]
         [LocDescription("True のとき、enum / enum class の値を switch (値) { で受けて改行すると、本体が空なら、値ごとの「case 値: break;」と「default: break;」を自動で入れます。enum の型が決められない switch(整数など)では、何もしません。Ctrl+Z 1 回で消えます。")]

@@ -385,7 +385,7 @@ namespace KCppAssist
             if (existing != null) return existing;
             string root = IncludeService.RootFor(a.Path);
             var opt = SyncService.Options;
-            var others = await Task.Run(() => SyncService.Candidates(a.Path, cls.Name, root, true, opt).Where(f => !IncludeService.IsHeader(f)).ToList());
+            var others = cls.Name == null ? new List<string>() : await Task.Run(() => SyncService.Candidates(a.Path, cls.Name, root, true, opt).Where(f => !IncludeService.IsHeader(f)).ToList());
             if (others.Count > 0) return others[0];
             await JoinableTaskFactory.SwitchToMainThreadAsync();
 
@@ -398,7 +398,7 @@ namespace KCppAssist
             File.WriteAllText(cppPath, src, new UTF8Encoding(true));
             try
             {
-                var proj = a.Dte.ActiveDocument.ProjectItem?.ContainingProject;
+                var proj = (a.Dte.Solution.FindProjectItem(a.Path) ?? a.Dte.ActiveDocument.ProjectItem)?.ContainingProject;
                 if (proj != null) proj.ProjectItems.AddFromFile(cppPath);
             }
             catch (Exception ex) { Log("make cpp: add to project failed: " + ex.Message); }

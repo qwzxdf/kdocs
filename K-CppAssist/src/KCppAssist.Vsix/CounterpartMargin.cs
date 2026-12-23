@@ -1,0 +1,233 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel.Composition;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.VisualStudio.ComponentModelHost;
+using Microsoft.VisualStudio.Editor;
+using Microsoft.VisualStudio.Shell;
+using Microsoft.VisualStudio.Text;
+using Microsoft.VisualStudio.Text.Editor;
+using Microsoft.VisualStudio.Text.Formatting;
+using Microsoft.VisualStudio.Utilities;
+using Task = System.Threading.Tasks.Task;
+
+namespace KCppAssist
+{
+    /// <summary>
+    /// 宣言か定義の片方しかない関数の行の左に、小さい印を常に出す。押すと、相手を作る。
+    /// 印の「C」は cpp に定義を作る、「H」はヘッダーに宣言を作る。
+    /// </summary>
+    [Export(typeof(IWpfTextViewMarginProvider))]
+    [Name(CounterpartMargin.MarginName)]
+    [ContentType("C/C++")]
+    [TextViewRole(PredefinedTextViewRoles.Document)]
+    [MarginContainer(PredefinedMarginNames.LeftSelection)]
+    [Order(After = PredefinedMarginNames.LineNumber)]
+    internal sealed class CounterpartMarginProvider : IWpfTextViewMarginProvider
+    {
+        [Import] internal Microsoft.VisualStudio.Text.ITextDocumentFactoryService Documents { get; set; }
+
+        public IWpfTextViewMargin CreateMargin(IWpfTextViewHost host, IWpfTextViewMargin container)
+        {
+            ITextDocument doc;
+            if (Documents == null || !Documents.TryGetTextDocument(host.TextView.TextDataModel.DocumentBuffer, out doc)) return null;
+            return new CounterpartMargin(host.TextView, doc);
+        }
+    }
+
+    internal sealed class CounterpartMargin : Canvas, IWpfTextViewMargin
+    {
+        public const string MarginName = "K-CppAssist Counterpart";
+        private const double Size_ = 14;
+
+        private sealed class Mark
+        {
+            public ITrackingPoint Point;    // 関数名の位置
+            public bool Header;             // ヘッダーの印(cpp に作る)
+        }
+
+        private readonly IWpfTextView view;
+        private readonly ITextDocument doc;
+        private readonly DispatcherTimer timer;
+        private List<Mark> marks = new List<Mark>();
+        private int generation;
+        private bool disposed;
+
+        public CounterpartMargin(IWpfTextView view, ITextDocument doc)
+        {
+            this.view = view;
+            this.doc = doc;
+            Width = Size_ + 2;
+            ClipToBounds = true;
+            // 打つたびには調べない。止まってから 0.6 秒
+            timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+            timer.Tick += (s, e) => { timer.Stop(); var ignored = ThreadHelper.JoinableTaskFactory.RunAsync(RefreshAsync); };
+            view.TextBuffer.Changed += OnChanged;
+            view.LayoutChanged += OnLayout;
+            view.ZoomLevelChanged += OnZoom;
+            view.GotAggregateFocus += OnFocus;          // 相手のファイルを直して戻ってきたときに、調べ直す
+            timer.Start();
+        }
+
+        private void OnChanged(object s, TextContentChangedEventArgs e) { timer.Stop(); timer.Start(); }
+        private void OnFocus(object s, EventArgs e) { timer.Stop(); timer.Start(); }
+        private void OnLayout(object s, TextViewLayoutChangedEventArgs e) { Draw(); }
+        private void OnZoom(object s, ZoomLevelChangedEventArgs e) { LayoutTransform = e.ZoomTransform; Draw(); }
+
+        private async Task RefreshAsync()
+        {
+            try
+            {
+                await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+                if (disposed) return;
+                var opt = IncludeService.Options;
+                int mine = ++generation;
+                string path = doc.FilePath;
+                if (opt == null) { timer.Start(); return; }      // パッケージの読み込み前に開いたファイルは、少し後でもう一度
+                if (!opt.ShowCounterpartMarks || string.IsNullOrEmpty(path)) { marks.Clear(); Draw(); return; }
+                bool header = IncludeService.IsHeader(path);
+                string ext = Path.GetExtension(path).ToLowerInvariant();
+                if (!header && ext != ".cpp" && ext != ".cc" && ext != ".cxx") return;
+
+                var snapshot = view.TextBuffer.CurrentSnapshot;
+                string text = snapshot.GetText();
+                string root = IncludeService.RootFor(path);
+                var skip = IncludeService.SkipDirs(opt);
+                if (IsOutside(path, root, skip)) { marks.Clear(); Draw(); return; }
+                string dir = Path.GetDirectoryName(path), stem = Path.GetFileNameWithoutExtension(path);
+                string same = header ? null : new[] { ".h", ".hpp", ".hh", ".hxx" }.Select(e => Path.Combine(dir, stem + e)).FirstOrDefault(File.Exists);
+
+                // 相手がありそうなファイルを集める(クラス名ごと)
+                var files = await Task.Run(() =>
+                {
+                    var classes = FunctionScan.Scan(text).Where(s => header ? !s.HasBody : s.HasBody && !s.InClass).Select(s => s.Class).Distinct().ToList();
+                    if (classes.Count == 0) return new List<string>();
+                    if (!header) IncludeService.Index.Refresh(root, skip, false);
+                    return classes.SelectMany(c => SyncService.Candidates(path, c, root, header, opt))
+                        .Where(f => !string.Equals(f, path, StringComparison.OrdinalIgnoreCase) && IncludeService.IsHeader(f) != header)
+                        .Distinct(StringComparer.OrdinalIgnoreCase).Take(30).ToList();
+                });
+                await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+                if (disposed || mine != generation) return;
+
+                // 開いているファイルは、エディターの文字(保存前の内容)を使う
+                var model = Package.GetGlobalService(typeof(SComponentModel)) as IComponentModel;
+                var adapters = model == null ? null : model.GetService<IVsEditorAdaptersFactoryService>();
+                var open = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                if (adapters != null)
+                    foreach (string f in files)
+                    {
+                        var b = SyncService.OpenBuffer(f, adapters);
+                        if (b != null) open[f] = b.CurrentSnapshot.GetText();
+                    }
+
+                var found = await Task.Run(() =>
+                {
+                    var texts = new List<string>();
+                    string sameText = null;
+                    foreach (string f in files)
+                    {
+                        string t;
+                        if (!open.TryGetValue(f, out t))
+                        {
+                            try { t = File.ReadAllText(f); } catch (Exception swallowed) { Safe.Ignore(swallowed); continue; }
+                        }
+                        texts.Add(t);
+                        if (string.Equals(f, same, StringComparison.OrdinalIgnoreCase)) sameText = t;
+                    }
+                    return header ? Orphans.InHeader(text, texts) : Orphans.InSource(text, texts, sameText);
+                });
+                await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+                if (disposed || mine != generation) return;
+                marks = found.Select(s => new Mark { Point = snapshot.CreateTrackingPoint(s.Open, PointTrackingMode.Positive), Header = header }).ToList();
+                Draw();
+            }
+            catch (Exception ex) { KCppAssistPackage.Log("counterpart marks failed: " + ex.Message); }
+        }
+
+        /// <summary>ソリューションの外や、外部ライブラリのフォルダーのファイルには、印を出さない。</summary>
+        private static bool IsOutside(string path, string root, ISet<string> skip)
+        {
+            if (string.IsNullOrEmpty(root) || !path.StartsWith(root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) return true;
+            var parts = path.Substring(root.TrimEnd('\\').Length + 1).Split('\\');
+            var libs = new[] { "thirdparty", "third_party", "3rdparty", "external", "externals", "extern", "vendor", "deps" };
+            return parts.Take(parts.Length - 1).Any(p => skip.Contains(p) || libs.Contains(p.ToLowerInvariant()));
+        }
+
+        private void Draw()
+        {
+            if (disposed || view.IsClosed || view.InLayout) return;
+            Children.Clear();
+            if (marks.Count == 0 || view.TextViewLines == null) return;
+            var snapshot = view.TextSnapshot;
+            var drawn = new HashSet<int>();
+            var p = KDialog.Colors();
+            foreach (var m in marks)
+            {
+                var point = m.Point.GetPoint(snapshot);
+                ITextViewLine line = view.TextViewLines.GetTextViewLineContainingBufferPosition(point);
+                if (line == null || line.VisibilityState == VisibilityState.Hidden || !drawn.Add(line.Start.Position)) continue;
+                var box = new Border
+                {
+                    Width = Size_,
+                    Height = Size_,
+                    CornerRadius = new CornerRadius(4),
+                    Background = new SolidColorBrush(p.AccentSoft),
+                    BorderBrush = new SolidColorBrush(p.Accent),
+                    BorderThickness = new Thickness(1),
+                    Cursor = Cursors.Hand,
+                    ToolTip = m.Header ? L.T("cpp に定義を作る") : L.T("ヘッダーに宣言を作る"),
+                    Child = new TextBlock
+                    {
+                        Text = m.Header ? "C" : "H",
+                        FontSize = 9,
+                        FontWeight = FontWeights.Bold,
+                        Foreground = new SolidColorBrush(p.Fg),
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    },
+                };
+                var mark = m;
+                box.MouseLeftButtonDown += (s, e) => { e.Handled = true; Click(mark); };
+                SetLeft(box, 1);
+                SetTop(box, line.TextTop - view.ViewportTop + (line.TextHeight - Size_) / 2);
+                Children.Add(box);
+            }
+        }
+
+        private void Click(Mark m)
+        {
+            try
+            {
+                var point = m.Point.GetPoint(view.TextSnapshot);
+                view.Caret.MoveTo(point);
+                view.VisualElement.Focus();             // 作る処理は、アクティブなエディターを見る
+                var package = KCppAssistPackage.Instance;
+                if (package != null) package.RunCreateFromMark(view, point.Position);
+            }
+            catch (Exception ex) { KCppAssistPackage.Log("counterpart mark click failed: " + ex.Message); }
+        }
+
+        public FrameworkElement VisualElement { get { return this; } }
+        public double MarginSize { get { return ActualWidth; } }
+        public bool Enabled { get { return !disposed; } }
+        public ITextViewMargin GetTextViewMargin(string name) { return name == MarginName ? this : null; }
+
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            timer.Stop();
+            view.TextBuffer.Changed -= OnChanged;
+            view.LayoutChanged -= OnLayout;
+            view.ZoomLevelChanged -= OnZoom;
+            view.GotAggregateFocus -= OnFocus;
+        }
+    }
+}

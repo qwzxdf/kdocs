@@ -555,6 +555,14 @@ static class GenTests
             Check("kind: enum class", NewFileGen.Header("Foo", ko, out caret), "#pragma once\n\nenum class Foo {\n\t\n};\n\n");
             NewFileGen.Apply(ko, NewFileGen.TypeKind.Interface);
             Check("kind: interface", NewFileGen.Header("Foo", ko, out caret), "#pragma once\n\nclass Foo {\npublic:\n\tvirtual ~Foo() = default;\n\t\n};\n\n");
+            var oh = "namespace G {\nclass A {\npublic:\n\tvoid Done();\n\tvoid Missing(int x);\n\tvirtual void Pure() = 0;\n\tvoid Changed(int x);\n};\nvoid Free();\n}\n";
+            var oc = "#include \"a.h\"\nnamespace G {\nvoid A::Done()\n{\n}\nvoid A::Changed(float x)\n{\n}\nvoid A::OnlyCpp()\n{\n}\nstatic void S()\n{\n}\nnamespace {\nvoid Hidden()\n{\n}\n}\nvoid Helper()\n{\n}\nvoid Api()\n{\n\tHelper();\n}\n}\nint main()\n{\n}\n";
+            Check("orphan: header", string.Join(",", System.Linq.Enumerable.Select(Orphans.InHeader(oh, new[] { oc }), s => s.Name)), "Missing,Free");
+            Check("orphan: source", string.Join(",", System.Linq.Enumerable.Select(Orphans.InSource(oc, new[] { oh }, oh), s => s.Name)), "OnlyCpp,Api");
+            var api = System.Linq.Enumerable.First(FunctionScan.Scan(oc), s => s.Name == "Api");
+            Check("orphan: free declaration", Orphans.FreeDeclaration(oc, api), "void Api();");
+            var fe = Orphans.PlanFreeDeclaration(oh, api, "void Api();", "\n");
+            Check("orphan: free declaration place", oh.Insert(fe.Position, fe.Text).Contains("void Free();\n\nvoid Api();\n}") ? "ok" : oh.Insert(fe.Position, fe.Text), "ok");
             Check("wizard header: empty class", NewFileGen.ParseWizardHeader("#pragma once\nclass Foo\n{\n};\n", out head, out mems, out incs) && head == "class Foo" && mems.Count == 0 ? "ok" : "ng", "ok");
             Check("wizard header: hand-written member is not touched", NewFileGen.ParseWizardHeader("#pragma once\nclass Foo\n{\npublic:\n\tint x;\n};\n", out head, out mems, out incs).ToString(), "False");
             string ws = "#include \"pch.h\"\r\n#include \"RPCDispatcher.h\"\r\n\r\nRPCDispatcher::RPCDispatcher()\r\n{\r\n}\r\n\r\nRPCDispatcher::~RPCDispatcher()\r\n{\r\n}\r\n";
