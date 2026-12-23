@@ -19,10 +19,12 @@ namespace KCppAssist
         public enum Guard { PragmaOnce, IncludeGuard }
 
         /// <summary>新しいヘッダーに書く型の種類。</summary>
-        public enum TypeKind { Class, Struct, None }
+        public enum TypeKind { Class, Struct, EnumClass, Interface, None }
 
         public sealed class Options
         {
+            public bool IsEnum;                         // enum class にする
+            public bool IsInterface;                    // 仮想デストラクターだけを持つ class にする
             public Naming Naming = Naming.SameAsFile;
             public Guard Guard = Guard.PragmaOnce;
             public bool MakeClass = true;
@@ -45,6 +47,9 @@ namespace KCppAssist
         {
             o.MakeClass = kind != TypeKind.None;
             o.IsStruct = kind == TypeKind.Struct;
+            o.IsEnum = kind == TypeKind.EnumClass;
+            o.IsInterface = kind == TypeKind.Interface;
+            if (o.IsEnum) o.ClassHead = null;         // enum は、基底クラスを引き継げない
             if (o.ClassHead != null) o.ClassHead = Regex.Replace(o.ClassHead, @"^(class|struct)\b", o.IsStruct ? "struct" : "class");
         }
 
@@ -149,22 +154,30 @@ namespace KCppAssist
             if (o.Namespace.Length > 0) sb.Append("namespace ").Append(o.Namespace).Append(" {").Append(eol).Append(eol);
             if (o.MakeClass)
             {
-                string head = o.ClassHead ?? ((o.IsStruct ? "struct " : "class ") + ClassName(stem, o.Naming));
+                string head = o.ClassHead ?? ((o.IsEnum ? "enum class " : o.IsStruct ? "struct " : "class ") + ClassName(stem, o.Naming));
                 bool isStruct = head.StartsWith("struct", StringComparison.Ordinal);
+                bool isEnum = head.StartsWith("enum", StringComparison.Ordinal);
                 sb.Append(ind).Append(head).Append(" {").Append(eol);
-                if (!isStruct) sb.Append(ind).Append("public:").Append(eol);
-                var members = o.Members;
-                if ((members == null || members.Count == 0) && o.CtorDefault && !isStruct)
+                if (!isStruct && !isEnum) sb.Append(ind).Append("public:").Append(eol);
+                var members = isEnum ? null : o.Members;
+                if ((members == null || members.Count == 0) && (o.CtorDefault || o.IsInterface) && !isStruct && !isEnum)
                 {
                     // クラス名は、head の最後の識別子(「class Foo : public Bar」なら Foo)
                     var hm = Regex.Match(head, @"(?:class|struct)\s+(?:[A-Za-z_]\w*\s+)*?([A-Za-z_]\w*)\s*(?:final\s*)?(?::|$)");
                     string cn = hm.Success ? hm.Groups[1].Value : ClassName(stem, o.Naming);
-                    members = new List<string> { cn + "() = default;", "~" + cn + "() = default;" };
+                    members = o.IsInterface
+                        ? new List<string> { "virtual ~" + cn + "() = default;" }      // 基底のポインターで delete できるように
+                        : new List<string> { cn + "() = default;", "~" + cn + "() = default;" };
                 }
                 if (members != null && members.Count > 0)
                 {
                     foreach (string mem in members) sb.Append(ind).Append(o.Indent).Append(mem).Append(eol);
                     caret = sb.Length - eol.Length;                  // 最後の宣言の行末
+                    if (o.IsInterface)                               // 純粋仮想関数を書く行を空けて、そこにカーソルを置く
+                    {
+                        caret = sb.Length + ind.Length + o.Indent.Length;
+                        sb.Append(ind).Append(o.Indent).Append(eol);
+                    }
                 }
                 else
                 {

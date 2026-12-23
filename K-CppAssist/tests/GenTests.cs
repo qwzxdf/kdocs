@@ -550,6 +550,11 @@ static class GenTests
             ko = new NewFileGen.Options { Eol = "\n", Indent = "\t", ClassHead = "class Foo : public Bar", Members = new System.Collections.Generic.List<string> { "Foo();" } };
             NewFileGen.Apply(ko, NewFileGen.TypeKind.Struct);
             Check("kind: wizard class to struct", NewFileGen.Header("Foo", ko, out caret), "#pragma once\n\nstruct Foo : public Bar {\n\tFoo();\n};\n\n");
+            ko = new NewFileGen.Options { Eol = "\n", Indent = "\t", CtorDefault = true };
+            NewFileGen.Apply(ko, NewFileGen.TypeKind.EnumClass);
+            Check("kind: enum class", NewFileGen.Header("Foo", ko, out caret), "#pragma once\n\nenum class Foo {\n\t\n};\n\n");
+            NewFileGen.Apply(ko, NewFileGen.TypeKind.Interface);
+            Check("kind: interface", NewFileGen.Header("Foo", ko, out caret), "#pragma once\n\nclass Foo {\npublic:\n\tvirtual ~Foo() = default;\n\t\n};\n\n");
             Check("wizard header: empty class", NewFileGen.ParseWizardHeader("#pragma once\nclass Foo\n{\n};\n", out head, out mems, out incs) && head == "class Foo" && mems.Count == 0 ? "ok" : "ng", "ok");
             Check("wizard header: hand-written member is not touched", NewFileGen.ParseWizardHeader("#pragma once\nclass Foo\n{\npublic:\n\tint x;\n};\n", out head, out mems, out incs).ToString(), "False");
             string ws = "#include \"pch.h\"\r\n#include \"RPCDispatcher.h\"\r\n\r\nRPCDispatcher::RPCDispatcher()\r\n{\r\n}\r\n\r\nRPCDispatcher::~RPCDispatcher()\r\n{\r\n}\r\n";

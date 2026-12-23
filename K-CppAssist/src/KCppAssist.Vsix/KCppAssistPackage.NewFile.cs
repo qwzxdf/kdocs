@@ -321,29 +321,35 @@ namespace KCppAssist
             catch (Exception ex) { KCppAssistPackage.Log("new file fill failed: " + ex); }
         }
 
-        /// <summary>class / struct / なし を、ボタンで聞く。C・S・N キーでも選べる。閉じたら null。</summary>
+        /// <summary>class / struct / enum class / インターフェース / なし を、ボタンで聞く。C・S・E・I・N キーでも選べる。閉じたら null。</summary>
         private static NewFileGen.TypeKind? AskKind(string path, OptionsPage opt, string wizardText)
         {
             ThreadHelper.ThrowIfNotOnUIThread();
-            // VS の「クラスの追加」がコンストラクターを書いたときは、cpp に定義があるので「なし」を出さない
-            bool allowNone = true;
+            // VS の「クラスの追加」がコンストラクターを書いたときは、cpp に定義があるので、
+            // その定義が宙に浮く enum class・インターフェース・なし は出さない
+            bool allowNone = true, allowEnum = true;
             if (wizardText != null)
             {
                 string head; List<string> members, includes;
                 allowNone = NewFileGen.ParseWizardHeader(wizardText, out head, out members, out includes) && members.Count == 0;
+                allowEnum = allowNone && head.IndexOf(':') < 0;       // 基底クラスを選んでいたら、enum にはできない
             }
-            var f = KDialog.Create("何を書きますか", Path.GetFileName(path), 360);
+            var f = KDialog.Create("何を書きますか", Path.GetFileName(path), 600);
             NewFileGen.TypeKind? result = null;
             Action<NewFileGen.TypeKind> pick = k => { result = k; f.Window.Close(); };
             bool noneFirst = allowNone && !opt.NewFileClass;          // Enter で選ばれるボタン
             var cls = f.AddButton("class  (C)", !noneFirst, !noneFirst, false, () => pick(NewFileGen.TypeKind.Class));
             f.AddButton("struct  (S)", false, false, false, () => pick(NewFileGen.TypeKind.Struct));
+            if (allowEnum) f.AddButton("enum class  (E)", false, false, false, () => pick(NewFileGen.TypeKind.EnumClass));
+            if (allowNone) f.AddButton(L.T("インターフェース") + "  (I)", false, false, false, () => pick(NewFileGen.TypeKind.Interface));
             System.Windows.Controls.Button none = null;
             if (allowNone) none = f.AddButton(L.T("なし") + "  (N)", noneFirst, noneFirst, false, () => pick(NewFileGen.TypeKind.None));
             f.Window.KeyDown += (s, e) =>
             {
                 if (e.Key == System.Windows.Input.Key.C) pick(NewFileGen.TypeKind.Class);
                 else if (e.Key == System.Windows.Input.Key.S) pick(NewFileGen.TypeKind.Struct);
+                else if (e.Key == System.Windows.Input.Key.E && allowEnum) pick(NewFileGen.TypeKind.EnumClass);
+                else if (e.Key == System.Windows.Input.Key.I && allowNone) pick(NewFileGen.TypeKind.Interface);
                 else if (e.Key == System.Windows.Input.Key.N && allowNone) pick(NewFileGen.TypeKind.None);
             };
             f.Window.Loaded += (s, e) => (noneFirst ? none : cls).Focus();
