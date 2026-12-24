@@ -15,7 +15,7 @@ K-CppUltimateAssist はこの往復をキー 1 つにする Visual Studio 用の
 !!! note "名前を変えました"
     0.27.0 で、K-CppAssist から K-CppUltimateAssist に名前を変えました。メニュー・ステータスバー・ダイアログでは、短く「K-Cpp:」と出ます。上書きでインストールすれば、設定はそのまま引き継ぎます（ログは今までどおり `%LOCALAPPDATA%\K-CppAssist\vsix.log` です）。
 
-<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.41.0.vsix" download>K-CppUltimateAssist 0.41.0 をダウンロード（.vsix、約 740 KB）</a></p>
+<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.41.1.vsix" download>K-CppUltimateAssist 0.41.1 をダウンロード（.vsix、約 740 KB）</a></p>
 
 Visual Studio 2026（Community・Professional・Enterprise）で動きます。2022 にも入れられます。Windows の x64 が対象です。ダウンロードした `.vsix` をダブルクリックして、画面の指示に従ってインストールし、Visual Studio を再起動します。新しいバージョンに更新するときも同じ手順で上書きできます。アンインストールは Visual Studio の「拡張機能の管理」から行います。
 
@@ -895,6 +895,7 @@ vcpkg が見つからないと、窓に入れ方の案内が出ます。
 
 | バージョン | 内容 |
 | --- | --- |
+| 0.41.1 | エディターを拡大していると、左の印が下の行へずれて出るのを直した（拡大率を二重に掛けていた） |
 | 0.41.0 | class・struct の行に印を足した（押すと、定義のない関数をまとめて cpp に作る）。折りたたんだ所や、書き換えて位置が変わった所に印が重なって出るのを直した |
 | 0.40.0 | 定義を作る位置を、ヘッダーの宣言順にそろえた（デストラクター・operator を数えておらず、順番が入れ替わっていた。前の定義がなければ後ろの定義の前に入れる）。作った定義の字下げを、namespace の中の書き方に合わせた。左の印の「C」「H」を線で描くようにして、ぼやけを直した |
 | 0.39.0 | ヘッダーに宣言だけ・cpp に定義だけがある関数の行の左に印を出し、押すと相手を作るようにした（static・無名 namespace・main・同じ cpp で使う補助関数など、cpp だけに置くものには出さない。設定で切れる） |

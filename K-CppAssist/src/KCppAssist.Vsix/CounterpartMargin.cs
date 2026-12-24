@@ -68,13 +68,12 @@ namespace KCppAssist
             ClipToBounds = true;
             UseLayoutRounding = true;
             SnapsToDevicePixels = true;
-            LayoutTransform = new ScaleTransform(view.ZoomLevel / 100, view.ZoomLevel / 100);
+            // 拡大率は掛けない。左の余白は VS がエディターと一緒に拡大するので、掛けると二重になって下へずれていく
             // 打つたびには調べない。止まってから 0.6 秒
             timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
             timer.Tick += (s, e) => { timer.Stop(); var ignored = ThreadHelper.JoinableTaskFactory.RunAsync(RefreshAsync); };
             view.TextBuffer.Changed += OnChanged;
             view.LayoutChanged += OnLayout;
-            view.ZoomLevelChanged += OnZoom;
             view.GotAggregateFocus += OnFocus;          // 相手のファイルを直して戻ってきたときに、調べ直す
             timer.Start();
         }
@@ -82,7 +81,6 @@ namespace KCppAssist
         private void OnChanged(object s, TextContentChangedEventArgs e) { timer.Stop(); timer.Start(); }
         private void OnFocus(object s, EventArgs e) { timer.Stop(); timer.Start(); }
         private void OnLayout(object s, TextViewLayoutChangedEventArgs e) { Draw(); }
-        private void OnZoom(object s, ZoomLevelChangedEventArgs e) { LayoutTransform = e.ZoomTransform; Draw(); }
 
         private async Task RefreshAsync()
         {
@@ -249,7 +247,6 @@ namespace KCppAssist
             timer.Stop();
             view.TextBuffer.Changed -= OnChanged;
             view.LayoutChanged -= OnLayout;
-            view.ZoomLevelChanged -= OnZoom;
             view.GotAggregateFocus -= OnFocus;
         }
     }
