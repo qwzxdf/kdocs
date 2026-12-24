@@ -32,4 +32,12 @@ if ($LASTEXITCODE -ne 0) { throw 'callcheck compile failed' }
 & $outCall
 if ($LASTEXITCODE -ne 0) { $code = 1 }
 
+# 5. make_unique completion (MakeUniqueGen; no VS dependency)
+$outUniq = Join-Path ([System.IO.Path]::GetTempPath()) 'kcppassist-makeunique-tests.exe'
+$uniqFiles = Get-ChildItem $core -Filter *.cs | ForEach-Object FullName
+& $csc -nologo "-out:$outUniq" -langversion:latest (Join-Path $PSScriptRoot 'MakeUniqueTests.cs') @uniqFiles
+if ($LASTEXITCODE -ne 0) { throw 'makeunique compile failed' }
+& $outUniq
+if ($LASTEXITCODE -ne 0) { $code = 1 }
+
 exit $code

@@ -491,6 +491,11 @@ namespace KCppAssist
         [LocDescription("True のとき、enum / enum class の値を switch (値) { で受けて改行すると、本体が空なら、値ごとの「case 値: break;」と「default: break;」を自動で入れます。enum の型が決められない switch(整数など)では、何もしません。Ctrl+Z 1 回で消えます。")]
         public bool AutoSwitch { get; set; } = true;
 
+        [LocCategory("make_unique")]
+        [LocDisplayName("std::make_u・make_s・new を打ったら、続きを書く")]
+        [LocDescription("True のとき、スマート ポインターに入れる所で std::make_u・std::make_s まで打つと make_unique<型>(・make_shared<型>( まで、生ポインターへの = new では 型( まで書きます。型のコンストラクターがどれも引数を受け取らないなら ); まで書きます。Ctrl+Z 1 回で消えます。")]
+        public bool AutoMakeUnique { get; set; } = true;
+
         [LocCategory("新規ファイル")]
         [LocDisplayName("新しい空のファイルに、ひな形を書く")]
         [LocDescription("True のとき、プロジェクトに新しく足した空のヘッダーに #pragma once・namespace・class を、空の cpp に #include と namespace を書きます(作ってから 2 分以内の、空のファイルだけ)。")]

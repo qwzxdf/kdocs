@@ -15,7 +15,7 @@ K-CppUltimateAssist はこの往復をキー 1 つにする Visual Studio 用の
 !!! note "名前を変えました"
     0.27.0 で、K-CppAssist から K-CppUltimateAssist に名前を変えました。メニュー・ステータスバー・ダイアログでは、短く「K-Cpp:」と出ます。上書きでインストールすれば、設定はそのまま引き継ぎます（ログは今までどおり `%LOCALAPPDATA%\K-CppAssist\vsix.log` です）。
 
-<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.41.1.vsix" download>K-CppUltimateAssist 0.41.1 をダウンロード（.vsix、約 740 KB）</a></p>
+<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.42.0.vsix" download>K-CppUltimateAssist 0.42.0 をダウンロード（.vsix、約 750 KB）</a></p>
 
 Visual Studio 2026（Community・Professional・Enterprise）で動きます。2022 にも入れられます。Windows の x64 が対象です。ダウンロードした `.vsix` をダブルクリックして、画面の指示に従ってインストールし、Visual Studio を再起動します。新しいバージョンに更新するときも同じ手順で上書きできます。アンインストールは Visual Studio の「拡張機能の管理」から行います。
 
@@ -451,6 +451,25 @@ switch (state) {
 - 字下げは、`switch` の行がタブならタブ、そうでなければファイルで多いほう（判断できなければ空白 2 つ）です。
 - 入れるのは、本体が空の `switch` に、改行を打った直後だけです。入れたあとに `Ctrl+Z` を 1 回押せば、消えます。<strong>消した `switch`（本体を自分で消したときも含む）には、もう入れません。</strong>
 - 設定の「switch を打ったら、case と default を自動で入れる」で、オフにできます。
+
+## std::make_u まで打つと、make_unique を書く {#make-unique}
+
+`std::unique_ptr` のメンバーに値を入れるときは、左辺の型をもう一度 `make_unique<…>` に書くことになります。K-Cpp は、`std::make_u` まで打って少し（0.3 秒）止まると、左辺の型を調べて残りを書きます。`std::make_s` なら `std::shared_ptr` に対して `make_shared` を書き、生ポインターには `= new` で型の名前を書きます。
+
+```cpp
+job_executors_ = std::make_u            // → std::make_unique<JobExecutors>();
+pool_ = std::make_u                     // → std::make_unique<Pool>(        引数を取るコンストラクターがある
+config_ = std::make_s                   // → std::make_shared<Config>();    shared_ptr のメンバー
+return std::make_u                      // → 戻り値の型から
+jobs_.push_back(std::make_u             // → vector<unique_ptr<Job>> の要素の型から
+Game::Game() : input_(std::make_u       // → 初期化子リスト
+renderer_ = new                         // → renderer_ = new Renderer();    Renderer* のメンバー
+render_ = std::make_u                   // → std::make_unique<              IRender が抽象クラス
+```
+
+`);` まで書くのは、クラスの定義が見つかって、引数を受け取るコンストラクターが 1 つもないと分かるときだけです。`= delete` したものと、コピー・ムーブのコンストラクターは数えません。既定値つきの引数やテンプレートのコンストラクターがあるときと、定義が見つからないとき（外部ライブラリの型など）は、`(` で止めます。抽象クラスは作れないので `<` で止め、派生クラスの名前を打てるようにします（基底クラスから受け継いだ純粋仮想関数は見ていません）。`new` は、型の定義が見つからないときは何も書きません。
+
+左辺は、メンバー変数（`this->` 付きと基底クラスのものも）、同じ関数の変数と引数、`std::unique_ptr<T> p = std::make_u` の宣言に対応します。`obj.name` や配列の要素、関数の引数に直接渡す形は対象外です。書いた分は Ctrl+Z 1 回で消えます。オプションの「make_unique」で切れます。
 
 ## Alt+Enter の電球（ほとんどの機能） {#lightbulb}
 
@@ -895,6 +914,7 @@ vcpkg が見つからないと、窓に入れ方の案内が出ます。
 
 | バージョン | 内容 |
 | --- | --- |
+| 0.42.0 | `std::make_u` まで打つと、左辺が `std::unique_ptr` なら `make_unique<型>(` まで書く。引数を取るコンストラクターがなければ `);` まで書く。`make_shared`・`new`・`return`・`push_back`・初期化子リストにも対応 |
 | 0.41.1 | エディターを拡大していると、左の印が下の行へずれて出るのを直した（拡大率を二重に掛けていた） |
 | 0.41.0 | class・struct の行に印を足した（押すと、定義のない関数をまとめて cpp に作る）。折りたたんだ所や、書き換えて位置が変わった所に印が重なって出るのを直した |
 | 0.40.0 | 定義を作る位置を、ヘッダーの宣言順にそろえた（デストラクター・operator を数えておらず、順番が入れ替わっていた。前の定義がなければ後ろの定義の前に入れる）。作った定義の字下げを、namespace の中の書き方に合わせた。左の印の「C」「H」を線で描くようにして、ぼやけを直した |
