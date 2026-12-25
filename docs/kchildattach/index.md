@@ -12,10 +12,10 @@ K-ChildAttach は、この手作業をなくす Visual Studio 用の拡張です
 
 ## ダウンロード
 
-!!! warning "まだ動作確認が十分ではありません（0.1.1）"
+!!! warning "まだ動作確認が十分ではありません（0.1.3）"
     日本語版の Visual Studio 2026 で、C# の Editor から起動した C++ の子プロセスにアタッチできることは確かめました。ほかの構成での確認は、まだ十分ではありません。うまく付かないときは、出力ウィンドウの「K-ChildAttach」のログを見てください。
 
-<p><a class="md-button md-button--primary" href="K-ChildAttach-0.1.1.vsix" download>K-ChildAttach 0.1.1 をダウンロード（.vsix、約 19 KB）</a></p>
+<p><a class="md-button md-button--primary" href="K-ChildAttach-0.1.3.vsix" download>K-ChildAttach 0.1.3 をダウンロード（.vsix、約 19 KB）</a></p>
 
 Visual Studio 2022 と 2026 で動きます（Windows の x64）。ダウンロードした `.vsix` をダブルクリックして、画面の指示に従ってインストールし、Visual Studio を再起動します。アンインストールは、拡張機能の管理から行います。
 
@@ -50,7 +50,7 @@ Visual Studio には、子プロセスの作成を知らせるイベントがあ
 
 ### アタッチする exe 名・しない exe 名
 
-ファイル名で、アタッチする子プロセスを絞ります。`*` と `?` が使えて、複数は `;` で区切ります。初期値は、すべてにアタッチして、`conhost.exe` `cmd.exe` `WerFault.exe` などのデバッグに関係ないものだけを除外します。C# が起動する exe が `Game.exe` だけなら、「アタッチする exe 名」を `Game.exe` にすると、余計なプロセスに付きません。
+ファイル名で、アタッチする子プロセスを絞ります。`*` と `?` が使えて、複数は `;` で区切ります。初期値は、すべてにアタッチして、`conhost.exe` `cmd.exe` `WerFault.exe` などのシェル、`cl.exe` `link.exe` `vswhere.exe` `vcpkg*.exe` などのビルドの道具を除外します。一度保存した設定は、更新しても初期値に変わりません。C# が起動する exe が `Game.exe` だけなら、「アタッチする exe 名」を `Game.exe` にすると、余計なプロセスに付きません。
 
 ### .NET のプロセスにもアタッチする
 
@@ -73,5 +73,7 @@ Visual Studio には、子プロセスの作成を知らせるイベントがあ
 
 | 版 | 内容 |
 |---|---|
+| 0.1.3 | `vcpkg-2026-09-26.exe` のように名前に日付が付く vcpkg にもアタッチしないように、除外の初期値を `vcpkg*.exe` にする |
+| 0.1.2 | ビルドの道具（`cl.exe` `link.exe` `MSBuild.exe` `vswhere.exe` `git.exe` など）を、除外の初期値に足す |
 | 0.1.1 | ネイティブのエンジン名を指定したアタッチが「値が有効な範囲にありません」で失敗することがあったため、失敗したときは Visual Studio の自動選択にする。成功した方法を、出力ウィンドウに書く |
 | 0.1.0 | 初版 |

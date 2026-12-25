@@ -19,7 +19,7 @@ namespace KChildAttach
         [Category("対象")]
         [DisplayName("アタッチしない exe 名")]
         [Description("アタッチしない exe のファイル名（; 区切り、ワイルドカード可）。「アタッチする exe 名」より優先します。ここに入れた exe の子プロセスは、見つけて、条件に合えばアタッチします。")]
-        public string ExcludeNames { get; set; } = "conhost.exe;cmd.exe;WerFault.exe;vsjitdebugger.exe;msvsmon.exe;vsdbg.exe;vsdbg-ui.exe";
+        public string ExcludeNames { get; set; } = "conhost.exe;cmd.exe;WerFault.exe;vsjitdebugger.exe;msvsmon.exe;vsdbg.exe;vsdbg-ui.exe;vswhere.exe;MSBuild.exe;cl.exe;link.exe;lib.exe;rc.exe;mt.exe;cvtres.exe;mspdbsrv.exe;mspdbcmf.exe;vctip.exe;Tracker.exe;dxc.exe;fxc.exe;cmake.exe;ninja.exe;vcpkg*.exe;git.exe;where.exe;xcopy.exe;robocopy.exe;powershell.exe;pwsh.exe";
 
         [Category("対象")]
         [DisplayName(".NET のプロセスにもアタッチする")]

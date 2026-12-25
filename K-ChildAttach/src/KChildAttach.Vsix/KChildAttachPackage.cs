@@ -17,7 +17,7 @@ namespace KChildAttach
     /// デバッグの開始・終了は IVsDebuggerEvents で知り、子プロセスの検出は ChildWatcher が行う。
     /// </summary>
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
-    [InstalledProductRegistration("K-ChildAttach", "デバッグ中のプロセスが起動した子プロセスに、自動でアタッチする", "0.1.1")]
+    [InstalledProductRegistration("K-ChildAttach", "デバッグ中のプロセスが起動した子プロセスに、自動でアタッチする", "0.1.3")]
     [ProvideMenuResource("Menus.ctmenu", 1)]
     [ProvideOptionPage(typeof(OptionsPage), "K-ChildAttach", "全般", 0, 0, true)]
     [ProvideAutoLoad(VSConstants.UICONTEXT.SolutionExists_string, PackageAutoLoadFlags.BackgroundLoad)]
