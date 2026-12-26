@@ -246,6 +246,7 @@ tags:
 ```hlsl
 Texture2D<float> g_depth : register(t0);             // ビュー空間の Z（距離）
 Texture2D<float3> g_lit_scene : register(t1);        // 前のフレームのライティング済みの色
+Texture2D<float2> g_motion : register(t2);           // 前の uv − 今の uv（足した。向きはエンジンに合わせる）
 SamplerState g_point_clamp : register(s0);
 SamplerState g_linear_clamp : register(s1);
 
@@ -256,6 +257,7 @@ cbuffer Ssgi : register(b0) {
   float g_near_z;                                    // near plane（m）
   uint g_frame_index;
   float3 g_sky_ambient;                              // 当たらないときに使う環境光
+  float g_bounce_scale;                              // 1 未満。例: 0.9（バウンスの発散を防ぐ）
 };
 
 // 画素ごとに違う 0〜1 の値（Jimenez の Interleaved Gradient Noise）。
@@ -283,7 +285,10 @@ bool TraceScreenSpace(float3 origin_vs, float3 dir_vs, float2 pixel, out float3 
     float scene_z = g_depth.SampleLevel(g_point_clamp, uv, 0);
     float diff = p_vs.z - scene_z;                   // 正なら、レイは面より奥（左手系は前が +Z）
     if (diff > 0.0 && diff < g_thickness) {          // 厚みの内側だけを当たりにする
-      hit_color = g_lit_scene.SampleLevel(g_linear_clamp, uv, 0);
+      // 色は前のフレームのものなので、当たった画素が前にいた位置を読む。
+      float2 prev_uv = uv + g_motion.SampleLevel(g_point_clamp, uv, 0);
+      if (any(prev_uv < 0.0) || any(prev_uv > 1.0)) return false;  // 前は画面の外
+      hit_color = g_lit_scene.SampleLevel(g_linear_clamp, prev_uv, 0) * g_bounce_scale;
       return true;
     }
   }
