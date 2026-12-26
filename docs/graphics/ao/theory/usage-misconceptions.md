@@ -127,7 +127,7 @@ if (g_debug_mode == kDebugAoOnly) return float4(ao.xxx, 1.0);
 if (g_debug_mode == kDebugNoAo) return float4(AmbientLightingWithoutAo(...) + direct, 1.0);
 ```
 
-隅と接地面が 自然に暗く日向や大きな面が 暗くなっていないことそして、AO の効きが動いてもちらつかないことを確認します。
+隅と接地面が 自然に暗く日向や大きな面が 暗くなっていないこと、そして、AO の効きが動いてもちらつかないことを確認します。
 
 ## よくある誤解
 ??? failure "AO はライトの影の代わりになる"

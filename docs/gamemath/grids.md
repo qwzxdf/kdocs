@@ -6,7 +6,7 @@ tags:
 
 # 座標系と格子
 
-ゲームでは**同じ位置をいろいろな座標で表す**ことがよくあります。マウスの位置は画面のピクセル、キャラの位置はワールド座標、マップのマス目はタイル座標、全方位の弾は極座標、といった具合です。座標系どうしを行き来する計算を知っておくとタイルマップ・UI・レーダー・全方位の演出がすっきり書けます。このページでは極座標・グリッド座標・ヘックス座標・アイソメトリック・画面座標を説明します。3D の座標変換（行列）は[3D のセクション](../3d/index.md)を参照してください。
+ゲームでは**同じ位置をいろいろな座標で表す**ことがよくあります。マウスの位置は画面のピクセル、キャラの位置はワールド座標、マップのマス目はタイル座標、全方位の弾は極座標、といった具合です。座標系どうしを行き来する計算を知っておくと、タイルマップ・UI・レーダー・全方位の演出がすっきり書けます。このページでは極座標・グリッド座標・ヘックス座標・アイソメトリック・画面座標を説明します。3D の座標変換（行列）は[3D のセクション](../3d/index.md)を参照してください。
 
 !!! tip "ポイント"
     - 座標は<strong>「何を原点にして、どの向きに数えるか」</strong>で変わる。<strong>変換式を持っておく</strong>。
@@ -34,13 +34,13 @@ $$
 $$
 
 - $(x,\ y)$: デカルト座標の位置です。原点からの横と縦の距離です。
-- $r$: 原点からの距離です。0 以上の値で$x$ と $y$ を 2 辺とする直角三角形の斜辺なので、三平方の定理で求まります。
-- $\theta$: 原点から見た方向の角度です（ラジアン）。$+x$ 軸から$+y$ へ向かって測ります。
-- $\operatorname{atan2}(y,\ x)$: $y/x$ の逆正接ですが、$x$ と $y$ の符号から、象限を区別して $-\pi$〜$\pi$ を返します。普通の $\arctan(y/x)$ は、$-\pi/2$〜$\pi/2$ しか返せず$x=0$ で割り算が破綻します。引数の順番は $y$ が先です。
+- $r$: 原点からの距離です。0 以上の値で、$x$ と $y$ を 2 辺とする直角三角形の斜辺なので、三平方の定理で求まります。
+- $\theta$: 原点から見た方向の角度です（ラジアン）。$+x$ 軸から、$+y$ へ向かって測ります。
+- $\operatorname{atan2}(y,\ x)$: $y/x$ の逆正接ですが、$x$ と $y$ の符号から、象限を区別して $-\pi$〜$\pi$ を返します。普通の $\arctan(y/x)$ は、$-\pi/2$〜$\pi/2$ しか返せず、$x=0$ で割り算が破綻します。引数の順番は $y$ が先です。
 
-読み方は「原点からの距離と向いている角度に分けて表す」です。$x=r\cos\theta$ は斜辺 $r$ を角度 $\theta$ で横へ射影した長さ、$y=r\sin\theta$ は縦へ射影した長さです。
+読み方は「原点からの距離と、向いている角度に分けて表す」です。$x=r\cos\theta$ は斜辺 $r$ を角度 $\theta$ で横へ射影した長さ、$y=r\sin\theta$ は縦へ射影した長さです。
 
-数値で追います。$(3,\ 4)$ は$r=\sqrt{9+16}=5$、$\theta=\operatorname{atan2}(4,3)\approx0.927$ ラジアン（約 $53.1^\circ$）です。戻すと$5\cos0.927=3$、$5\sin0.927=4$ になります。$(-3,\ 4)$ なら $\theta\approx2.214$（約 $126.9^\circ$）で、第 2 象限を正しく返します。
+数値で追います。$(3,\ 4)$ は$r=\sqrt{9+16}=5$、$\theta=\operatorname{atan2}(4,3)\approx0.927$ ラジアン（約 $53.1^\circ$）です。戻すと、$5\cos0.927=3$、$5\sin0.927=4$ になります。$(-3,\ 4)$ なら $\theta\approx2.214$（約 $126.9^\circ$）で、第 2 象限を正しく返します。
 
 ```cpp
 struct Polar {
@@ -59,7 +59,7 @@ Vector2 FromPolar(Polar p) {
 
 - 渦巻き: `r` を時間で増やしながら、`θ` も増やす
 - 全方位の弾（弾幕）: `θ` を等間隔に変えて、同じ `r` の方向に撃つ
-- レーダー・ミニマップ: 距離を縮め角度を保って描く
+- レーダー・ミニマップ: 距離を縮め、角度を保って描く
 - 円形のメニュー: 角度から、選択された項目を決める
 - カメラの周回（オービット）: 注視点の周りを角度で回る
 
@@ -75,9 +75,9 @@ $$
 - $\theta$（方位角）: 水平面（XZ 平面）での回転です。$+x$ から $+z$ へ向かって測ります。
 - $\varphi$（天頂角・極角）: 上（$+y$）からの角度です。0 で真上、$\pi/2$ で水平、$\pi$ で真下です。
 
-$y$ は真上から $\varphi$ 傾けた分の高さなので $r\cos\varphi$ です。水平面に残る長さは $r\sin\varphi$ で、この長さを方位角 $\theta$ で、$x$ と $z$ に分けます。2 乗して足すと $x^2+y^2+z^2=r^2$ になり中心から距離 $r$ の球面の上の点になります。たとえば、$r=1,\ \theta=90^\circ,\ \varphi=60^\circ$ なら、$x=0,\ y=0.5,\ z\approx0.866$ です。
+$y$ は真上から $\varphi$ 傾けた分の高さなので $r\cos\varphi$ です。水平面に残る長さは $r\sin\varphi$ で、この長さを方位角 $\theta$ で、$x$ と $z$ に分けます。2 乗して足すと $x^2+y^2+z^2=r^2$ になり、中心から距離 $r$ の球面の上の点になります。たとえば、$r=1,\ \theta=90^\circ,\ \varphi=60^\circ$ なら、$x=0,\ y=0.5,\ z\approx0.866$ です。
 
-オービットカメラ（対象の周りを回るカメラ）は、θ と φ をマウスで動かし、r をズームにして位置を求めます。φ は 0 や π（真上・真下）に近づきすぎないように制限します。
+オービットカメラ（対象の周りを回るカメラ）は、θ と φ をマウスで動かし、r をズームにして、位置を求めます。φ は 0 や π（真上・真下）に近づきすぎないように、制限します。
 
 ## 画面座標・UV 座標・NDC
 
@@ -99,8 +99,8 @@ Vector2 NdcToScreen(Vector2 ndc, Vector2 size) {
 }
 ```
 
-- Y の向きが逆: 画面は下向き NDC は上向き。1 - y で反転
-- 解像度に依存しない UI: 画面を 0〜1 の割合で扱い描画時にピクセルへ変換
+- Y の向きが逆: 画面は下向き、NDC は上向き。1 - y で反転
+- 解像度に依存しない UI: 画面を 0〜1 の割合で扱い、描画時にピクセルへ変換
 - DPI・拡大率: 高 DPI の画面では、論理ピクセルと物理ピクセルが違う（[ImGui の DPI](../libs/imgui/style.md)）
 - ワールド座標との変換: 3D はビュー・射影の行列で（[3D：MVP](../3d/transforms-mvp.md)）
 
@@ -141,7 +141,7 @@ $$
 c_x = \left\lfloor \frac{p_x}{s} \right\rfloor, \qquad c_y = \left\lfloor \frac{p_y}{s} \right\rfloor
 $$
 
-$p_x, p_y$ はワールド座標、$s$ はタイル 1 枚の一辺の長さ（ワールドの単位）、$c_x, c_y$ はセル番号、$\lfloor\cdot\rfloor$ は小数を切り捨てて（負の無限大へ向かって）整数にする記号です。$s=32$ のとき$p_x=70$ はセル 2、$p_x=-5$ はセル $-1$ です。0 へ向かって切り捨てると $-5/32\approx-0.16$ が 0 になってしまうので、`floor` を使う理由がここにあります。
+$p_x, p_y$ はワールド座標、$s$ はタイル 1 枚の一辺の長さ（ワールドの単位）、$c_x, c_y$ はセル番号、$\lfloor\cdot\rfloor$ は小数を切り捨てて（負の無限大へ向かって）整数にする記号です。$s=32$ のとき、$p_x=70$ はセル 2、$p_x=-5$ はセル $-1$ です。0 へ向かって切り捨てると $-5/32\approx-0.16$ が 0 になってしまうので、`floor` を使う理由がここにあります。
 
 - 1 次元配列: $\mathrm{index} = y \times W + x$（$W$ は幅）。メモリが連続で速い。幅 10 のマップで $(3, 2)$ は $2\times10+3=23$ 番
 - 範囲外の確認: $0 \le x < W$ かつ $0 \le y < H$ を確かめてから、アクセス
@@ -165,7 +165,7 @@ int ToIndex(Cell c, int width) {
 | 8 近傍 | 斜めも含む | チェビシェフ距離 $\max(\lvert dx\rvert,\ \lvert dy\rvert)$ |
 | ユークリッド距離 | 直線 | $\sqrt{dx^2 + dy^2}$（円形の範囲） |
 
-$dx, dy$ は 2 つのセルの番号の差（横・縦）です。$(3,\ 4)$ 離れたセルで比べると、マンハッタンは 7、チェビシェフは 4、ユークリッドは 5 です。同じ 2 点でも「何歩かかるか」の数え方で値が変わります。ユークリッドを大小の比較だけに使うなら$dx^2+dy^2$ のまま（平方根を取らずに）比べると速くなります。
+$dx, dy$ は 2 つのセルの番号の差（横・縦）です。$(3,\ 4)$ 離れたセルで比べると、マンハッタンは 7、チェビシェフは 4、ユークリッドは 5 です。同じ 2 点でも、「何歩かかるか」の数え方で値が変わります。ユークリッドを大小の比較だけに使うなら、$dx^2+dy^2$ のまま（平方根を取らずに）比べると速くなります。
 
 | 場面 | 距離の選び方 |
 | --- | --- |
@@ -173,7 +173,7 @@ $dx, dy$ は 2 つのセルの番号の差（横・縦）です。$(3,\ 4)$ 離�
 | 斜めも 1 歩 | チェビシェフ |
 | 範囲攻撃（円形） | ユークリッド（2 乗のまま比較） |
 
-斜めの移動が 1 歩で実際は $\sqrt{2}\approx1.414$ 倍長いことが、経路探索で問題になります（コストを 14 と 10 にするなど。[アルゴリズム](../optimize/algorithms.md)）。
+斜めの移動が 1 歩で、実際は $\sqrt{2}\approx1.414$ 倍長いことが、経路探索で問題になります（コストを 14 と 10 にする、など。[アルゴリズム](../optimize/algorithms.md)）。
 
 ## ヘックス（六角形）グリッド
 
@@ -206,7 +206,7 @@ int HexDistance(Hex a, Hex b) {
 | 範囲（半径 $N$） | $\lvert x\rvert,\ \lvert y\rvert,\ \lvert z\rvert \le N$ のセル |
 | ピクセルとの変換 | 六角形の大きさから、決まった式で（尖った上向き・平らな上向きで違う） |
 
-まず軸座標で保存し計算するときにキューブ座標へと使い分けます。軸座標 $(q,\ r)$ をキューブ座標へ直すには、$x=q,\ z=r,\ y=-q-r$ とします。3 つの合計が 0 になるので、2 つの値から残りの 1 つが決まります。
+まず軸座標で保存し、計算するときにキューブ座標へと使い分けます。軸座標 $(q,\ r)$ をキューブ座標へ直すには、$x=q,\ z=r,\ y=-q-r$ とします。3 つの合計が 0 になるので、2 つの値から残りの 1 つが決まります。
 
 2 つのセルの差を軸座標で $(dq,\ dr)$ とすると、距離は次のとおりです。
 
@@ -214,7 +214,7 @@ $$
 d = \max\bigl(\lvert dq\rvert,\ \lvert dr\rvert,\ \lvert dq + dr\rvert\bigr) = \frac{\lvert dq\rvert + \lvert dr\rvert + \lvert dq + dr\rvert}{2}
 $$
 
-3 つ目の $dq+dr$ はキューブ座標の $\lvert dy\rvert$ にあたります（$dy=-dq-dr$ だから）。右の式は 3 つの絶対値のうち最大のものが、残り 2 つの和になることを使って、`max` を書かずに済ませた形で上のコードの `HexDistance` と同じです。$(dq,\ dr)=(2,\ -3)$ なら $dq+dr=-1$ で、$\max(2,3,1)=3$、右の式でも $(2+3+1)/2=3$ です。半径 $N$ の範囲に入るセルの数は $3N(N+1)+1$ で、$N=2$ なら 19 個です。
+3 つ目の $dq+dr$ はキューブ座標の $\lvert dy\rvert$ にあたります（$dy=-dq-dr$ だから）。右の式は 3 つの絶対値のうち最大のものが、残り 2 つの和になることを使って、`max` を書かずに済ませた形で、上のコードの `HexDistance` と同じです。$(dq,\ dr)=(2,\ -3)$ なら $dq+dr=-1$ で、$\max(2,3,1)=3$、右の式でも $(2+3+1)/2=3$ です。半径 $N$ の範囲に入るセルの数は $3N(N+1)+1$ で、$N=2$ なら 19 個です。
 
 <svg class="fig illust" data-fig="grids-neighbors" viewBox="0 0 780 300" role="img" aria-label="グリッドの隣"><text x="20" y="24" class="fig-title">四角グリッドは 4 方向か 8 方向、六角グリッドは 6 方向（どれも距離が同じ）</text><rect x="40" y="60" width="40" height="40" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="80" y="60" width="40" height="40" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="120" y="60" width="40" height="40" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="160" y="60" width="40" height="40" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="200" y="60" width="40" height="40" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="40" y="100" width="40" height="40" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="80" y="100" width="40" height="40" fill="#e5484d" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="120" y="100" width="40" height="40" fill="#2ea043" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="160" y="100" width="40" height="40" fill="#e5484d" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="200" y="100" width="40" height="40" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="40" y="140" width="40" height="40" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="80" y="140" width="40" height="40" fill="#2ea043" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="120" y="140" width="40" height="40" fill="#e5aa28" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="160" y="140" width="40" height="40" fill="#2ea043" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="200" y="140" width="40" height="40" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="40" y="180" width="40" height="40" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="80" y="180" width="40" height="40" fill="#e5484d" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="120" y="180" width="40" height="40" fill="#2ea043" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="160" y="180" width="40" height="40" fill="#e5484d" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="200" y="180" width="40" height="40" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="40" y="220" width="40" height="40" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="80" y="220" width="40" height="40" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="120" y="220" width="40" height="40" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="160" y="220" width="40" height="40" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><rect x="200" y="220" width="40" height="40" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><text x="40" y="280" style="font-size:12px;">緑：4 近傍　緑＋赤：8 近傍</text><text x="40" y="298" style="font-size:12px;">斜めは距離 √2（直進の 1.41 倍）</text><polygon points="437.6,138.0 437.6,162.0 416.9,174.0 396.1,162.0 396.1,138.0 416.9,126.0" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><polygon points="458.4,174.0 458.4,198.0 437.6,210.0 416.9,198.0 416.9,174.0 437.6,162.0" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><polygon points="479.2,210.0 479.2,234.0 458.4,246.0 437.6,234.0 437.6,210.0 458.4,198.0" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><polygon points="458.4,102.0 458.4,126.0 437.6,138.0 416.9,126.0 416.9,102.0 437.6,90.0" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><polygon points="479.2,138.0 479.2,162.0 458.4,174.0 437.6,162.0 437.6,138.0 458.4,126.0" fill="#2ea043" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><polygon points="500.0,174.0 500.0,198.0 479.2,210.0 458.4,198.0 458.4,174.0 479.2,162.0" fill="#2ea043" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><polygon points="520.8,210.0 520.8,234.0 500.0,246.0 479.2,234.0 479.2,210.0 500.0,198.0" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><polygon points="479.2,66.0 479.2,90.0 458.4,102.0 437.6,90.0 437.6,66.0 458.4,54.0" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><polygon points="500.0,102.0 500.0,126.0 479.2,138.0 458.4,126.0 458.4,102.0 479.2,90.0" fill="#2ea043" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><polygon points="520.8,138.0 520.8,162.0 500.0,174.0 479.2,162.0 479.2,138.0 500.0,126.0" fill="#e5aa28" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><polygon points="541.6,174.0 541.6,198.0 520.8,210.0 500.0,198.0 500.0,174.0 520.8,162.0" fill="#2ea043" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><polygon points="562.4,210.0 562.4,234.0 541.6,246.0 520.8,234.0 520.8,210.0 541.6,198.0" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><polygon points="520.8,66.0 520.8,90.0 500.0,102.0 479.2,90.0 479.2,66.0 500.0,54.0" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><polygon points="541.6,102.0 541.6,126.0 520.8,138.0 500.0,126.0 500.0,102.0 520.8,90.0" fill="#2ea043" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><polygon points="562.4,138.0 562.4,162.0 541.6,174.0 520.8,162.0 520.8,138.0 541.6,126.0" fill="#2ea043" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><polygon points="583.1,174.0 583.1,198.0 562.4,210.0 541.6,198.0 541.6,174.0 562.4,162.0" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><polygon points="562.4,66.0 562.4,90.0 541.6,102.0 520.8,90.0 520.8,66.0 541.6,54.0" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><polygon points="583.1,102.0 583.1,126.0 562.4,138.0 541.6,126.0 541.6,102.0 562.4,90.0" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><polygon points="603.9,138.0 603.9,162.0 583.1,174.0 562.4,162.0 562.4,138.0 583.1,126.0" fill="none" fill-opacity="0.45" stroke="currentColor" stroke-opacity="0.5"/><text x="430" y="262" style="font-size:12px;">六角グリッド：隣は 6 つ、どれも距離が等しい</text></svg>
 
@@ -229,12 +229,12 @@ $$
 $$
 
 - $(x,\ y)$: タイル座標（セル番号）です。$x$ が右下へ$y$ が左下へ進む向きに数えます。
-- $w,\ h$: タイル 1 枚の画面上の幅と高さ（ピクセル）です。2:1 ならたとえば $w=64,\ h=32$ です。
+- $w,\ h$: タイル 1 枚の画面上の幅と高さ（ピクセル）です。2:1 なら、たとえば $w=64,\ h=32$ です。
 - $(\mathrm{screen}_x,\ \mathrm{screen}_y)$: そのセルの画面上の位置です。
 
-$x$ が 1 増えると画面では右へ $w/2$、下へ $h/2$ 動きます。$y$ が 1 増えると左へ $w/2$、下へ $h/2$ 動きます。2 つの軸が画面の斜め 2 方向になる仕組みです。
+$x$ が 1 増えると、画面では右へ $w/2$、下へ $h/2$ 動きます。$y$ が 1 増えると、左へ $w/2$、下へ $h/2$ 動きます。2 つの軸が画面の斜め 2 方向になる仕組みです。
 
-逆変換は$a = \mathrm{screen}_x / (w/2)$、$b = \mathrm{screen}_y / (h/2)$ とおくと、$x = (a+b)/2,\ y = (b-a)/2$ です。$w=64,\ h=32$ で、セル $(3,\ 1)$ なら$\mathrm{screen}=(2\times32,\ 4\times16)=(64,\ 64)$ です。戻すと$a=2,\ b=4$ なので $(3,\ 1)$ になります。
+逆変換は$a = \mathrm{screen}_x / (w/2)$、$b = \mathrm{screen}_y / (h/2)$ とおくと、$x = (a+b)/2,\ y = (b-a)/2$ です。$w=64,\ h=32$ で、セル $(3,\ 1)$ なら、$\mathrm{screen}=(2\times32,\ 4\times16)=(64,\ 64)$ です。戻すと、$a=2,\ b=4$ なので $(3,\ 1)$ になります。
 
 ```cpp
 Vector2 IsoToScreen(Cell c, float tile_w, float tile_h) {
@@ -252,12 +252,12 @@ Vector2 ScreenToIso(Vector2 s, float tile_w, float tile_h) {
 - 逆変換でクリック位置から、セルを求める: `ScreenToIso` の結果を `floor`
 - タイルの縦横比は 2:1 が定番: きれいな斜めの線になる
 - 描画の順番: 奥（$x + y$ が小さい）から手前へ。順番を間違えると手前の物が奥に隠れる
-- 高さ（z）: `screen_y` から `z × 高さ` を引く（上へずらす）
+- 高さ（z）: `screen_y` から、`z × 高さ` を引く（上へずらす）
 - 当たり判定: 元のタイル座標（見えない直交座標）で行う（画面上の斜めではやらない）
 
 ## 座標の「向き」の違い
 
-**ツール・ライブラリ・API で座標の向きが違う**ためにモデルが反転したり、上下逆になったりします。
+**ツール・ライブラリ・API で座標の向きが違う**ために、モデルが反転したり、上下逆になったりします。
 
 - 画面座標（Win32・ImGui）: 原点が左上、Y が下向き
 - 数学・物理: Y が上向き
@@ -341,13 +341,13 @@ Vector2 ScreenToIso(Vector2 s, float tile_w, float tile_h) {
 ## よくあるミス
 
 ??? failure "負の座標を `static_cast<int>` で切り捨てて、セルがずれる"
-    `std::floor` で丸めてから整数にします。
+    `std::floor` で丸めてから、整数にします。
 
 ??? failure "画面座標の Y が下向きなのを忘れて、上下が逆になる"
-    変換で `1 - y` や符号の反転をします。
+    変換で `1 - y` や、符号の反転をします。
 
 ??? failure "タイル座標の配列で、範囲外にアクセスする"
-    境界を確かめてからアクセスします。
+    境界を確かめてから、アクセスします。
 
 ??? failure "アイソメトリックの当たり判定を画面の斜めの座標で行う"
     元のタイル座標で判定します。

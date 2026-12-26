@@ -23,7 +23,7 @@ $$
 J = \left(1 + \frac{\partial D_x}{\partial x}\right)\left(1 + \frac{\partial D_z}{\partial z}\right) - \frac{\partial D_x}{\partial z}\,\frac{\partial D_z}{\partial x}
 $$
 
-- $\mathbf{P}_0$: 波が立つ前の水面の格子点の位置です。
+- $\mathbf{P}_0$: 波が立つ前の、水面の格子点の位置です。
 - $\mathbf{P}$: 変位したあとの位置です。
 - $D_x$、$D_z$: 変位の水平の 2 成分です（m）。
 - $\partial D_x / \partial x$ ほか: 位置を 1 m ずらしたとき、変位がどれだけ変わるか（偏微分）です。
@@ -31,7 +31,7 @@ $$
 
 行列式の形なのは位置の写像 $\mathbf{P}_0 \mapsto \mathbf{P}$ の傾き（ヤコビ行列）が $\begin{pmatrix} 1 + \partial D_x/\partial x & \partial D_x/\partial z \\ \partial D_z/\partial x & 1 + \partial D_z/\partial z \end{pmatrix}$ で、その行列式が面積の倍率になるからです。「1 +」は変位がなければ位置がそのままなので、単位行列の分です。
 
-値を入れます。$\partial D_x/\partial x = -0.5$、$\partial D_z/\partial z = 0$、ほかの 2 つが 0 なら$J = 0.5 \times 1 = 0.5$ で、$x$ 方向に半分に縮んでいます。$\partial D_x/\partial x = -1.2$ なら $J = -0.2 < 0$ で、粒子が追い越して折れています。4 つとも使う例では$(1 - 0.5)(1 - 0.2) - 0.1 \times 0.1 = 0.39$ です。
+値を入れます。$\partial D_x/\partial x = -0.5$、$\partial D_z/\partial z = 0$、ほかの 2 つが 0 なら、$J = 0.5 \times 1 = 0.5$ で、$x$ 方向に半分に縮んでいます。$\partial D_x/\partial x = -1.2$ なら $J = -0.2 < 0$ で、粒子が追い越して折れています。4 つとも使う例では$(1 - 0.5)(1 - 0.2) - 0.1 \times 0.1 = 0.39$ です。
 
 | 値 | 意味 |
 | --- | --- |
@@ -66,7 +66,7 @@ float crest_mask = saturate((foam_threshold - jacobian) / foam_softness);
 
 この方法は Tessendorf の "Simulating Ocean Water"（SIGGRAPH Course Notes、2001）で提案されたもので、波の水平方向の変位（Gerstner 波の尖り）から、波が折れる場所を判定します。
 
-FFT では水平変位マップの差分からヤコビアンを求め別のテクスチャに書き出すのが定番です。
+FFT では水平変位マップの差分からヤコビアンを求め、別のテクスチャに書き出すのが定番です。
 
 <!-- fig:jacobian-fold:begin -->
 
@@ -490,7 +490,7 @@ $$
 - 0 に近づく: 面積がつぶれる（波頭。頂点が集まる）
 - 負: 写像が裏返る（頂点が追い越して波頭が折れている）
 
-`J` が小さい（しきい値より小さい）場所に泡を出します。
+`J` が小さい（しきい値より、小さい）場所に泡を出します。
 
 ```hlsl
 // ヤコビアンがしきい値（たとえば 0.5）より小さい場所を泡にする。
@@ -499,10 +499,10 @@ float foam = saturate((foam_threshold - jacobian) / foam_softness);
 
 | パラメーター | 目安 | 効果 |
 | --- | --- | --- |
-| `foam_threshold` | 0.3〜0.8 | 大きいほど多くの場所に泡が出る |
-| `foam_softness` | 0.1〜0.5 | 大きいほど泡の縁がなだらか |
+| `foam_threshold` | 0.3〜0.8 | 大きいほど、多くの場所に泡が出る |
+| `foam_softness` | 0.1〜0.5 | 大きいほど、泡の縁がなだらか |
 
-## Gerstner 波のヤコビアン
+## Gerstner 波の、ヤコビアン
 
 Gerstner 波では水平変位の偏微分が <strong>解析的</strong>に求まります（[Gerstner Waves](../waves/gerstner.md)）。
 
@@ -514,7 +514,7 @@ $$
 \frac{\partial D_x}{\partial z} = \frac{\partial D_z}{\partial x} = -\sum Q A \omega D_x D_z \sin\theta
 $$
 
-$\theta$ は波の位相、$D_x$、$D_z$ は波の向きの成分です。$D_x$ の水平変位 $Q A D_x \cos\theta$ を $x$ で微分すると、$\theta$ の $x$ 微分が $\omega D_x$ なので、この形になります。$z$ 微分と交差項も同様で、$\partial D_x/\partial z$ と $\partial D_z/\partial x$ は等しくなります。単一の波、向き $(1, 0)$、$Q A \omega = 0.47$、$\sin\theta = 1$ なら$\partial D_x/\partial x = -0.47$、ほかは 0 で$J = 0.53$ です。
+$\theta$ は波の位相、$D_x$、$D_z$ は波の向きの成分です。$D_x$ の水平変位 $Q A D_x \cos\theta$ を $x$ で微分すると、$\theta$ の $x$ 微分が $\omega D_x$ なので、この形になります。$z$ 微分と交差項も同様で、$\partial D_x/\partial z$ と $\partial D_z/\partial x$ は等しくなります。単一の波、向き $(1, 0)$、$Q A \omega = 0.47$、$\sin\theta = 1$ なら、$\partial D_x/\partial x = -0.47$、ほかは 0 で、$J = 0.53$ です。
 
 ```hlsl
 // 各波について、足し込む。
@@ -550,7 +550,7 @@ float jacobian = (1.0 + ddx_.x) * (1.0 + ddz_.y) - ddz_.x * ddx_.y;
 
 ## 泡のためる・消す
 
-ヤコビアンが小さい瞬間だけ泡を出すと <strong>一瞬で消えてちらつきます</strong>。泡をためてゆっくり消すと波頭が通り過ぎた後にも泡が尾を引いて残ります（[Persistent Foam](foam-history.md)）。
+ヤコビアンが小さい瞬間だけ泡を出すと、<strong>一瞬で消えてちらつきます</strong>。泡をためてゆっくり消すと波頭が通り過ぎた後にも泡が尾を引いて残ります（[Persistent Foam](foam-history.md)）。
 
 ```hlsl
 // 泡の蓄積: 新しい泡と、前の泡（減衰させたもの）の、大きい方を取る。
@@ -560,7 +560,7 @@ float foam = max(new_foam, prev_foam * exp(-decay_rate * dt));
 
 ## 泡の位置の補正
 
-ヤコビアンは <strong>動く前の位置 `P₀`</strong> の関数です。泡を 画面のどこに出すかは動いた後の位置 `P` です。頂点シェーダーでヤコビアンを求めて、補間してピクセルへ渡すなら自動で、合います。テクスチャに焼く場合は `P₀` の座標に書かれるので波頭の位置と泡がわずかにずれて見えることがあります。変位を足して `P` の位置で読むように補正します（水平変位は頂点シェーダーがすでに、反映しているので頂点の `P₀` を UV として読めばよい）。
+ヤコビアンは <strong>動く前の位置 `P₀`</strong> の関数です。泡を 画面のどこに出すかは動いた後の位置 `P` です。頂点シェーダーでヤコビアンを求めて、補間してピクセルへ渡すなら自動で、合います。テクスチャに焼く場合は `P₀` の座標に書かれるので波頭の位置と泡がわずかにずれて見えることがあります。変位を足して `P` の位置で読むように、補正します（水平変位は頂点シェーダーがすでに、反映しているので頂点の `P₀` を UV として読めばよい）。
 
 ## よくあるミス
 

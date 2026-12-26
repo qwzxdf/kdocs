@@ -104,7 +104,7 @@ if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET) {
 
 - `DXGI_ERROR_DEVICE_HUNG`: GPU が応答しなくなった（重すぎる無限ループのシェーダー）
 - `DXGI_ERROR_DEVICE_REMOVED`: GPU が取り外されたまたは、ドライバーが更新された
-- `DXGI_ERROR_DEVICE_RESET`: 不正な描画命令でリセットされた
+- `DXGI_ERROR_DEVICE_RESET`: 不正な描画命令で、リセットされた
 - `DXGI_ERROR_DRIVER_INTERNAL_ERROR`: ドライバーの内部エラー
 - `DXGI_ERROR_INVALID_CALL`: API の使い方が間違っていた
 

@@ -7,7 +7,7 @@ tags:
 
 # 世界の初期化と更新
 
-Jolt の**物理の世界**は`PhysicsSystem` です。物体（Body）・制約（Constraint）がこの中に入り毎フレームの `Update` で時間が進みます。このページはアプリの最初にやる初期化、`PhysicsSystem::Init` の引数の意味、`Update` の使い方、固定タイムステップ、一時メモリ（`TempAllocator`）とジョブ システム（スレッド）、終了時の片付けをまとめます。
+Jolt の**物理の世界**は`PhysicsSystem` です。物体（Body）・制約（Constraint）がこの中に入り、毎フレームの `Update` で時間が進みます。このページはアプリの最初にやる初期化、`PhysicsSystem::Init` の引数の意味、`Update` の使い方、固定タイムステップ、一時メモリ（`TempAllocator`）とジョブ システム（スレッド）、終了時の片付けをまとめます。
 
 !!! tip "ポイント"
     - 初期化の順番：<strong>① メモリ確保の登録 → ② `Factory` → ③ `RegisterTypes` → ④ `TempAllocator`・`JobSystem` → ⑤ `PhysicsSystem::Init`</strong>。
@@ -98,11 +98,11 @@ system.Init(max_bodies, num_body_mutexes, max_body_pairs, max_contact_constraint
 | **`max_bodies`** | 同時に存在できる物体の最大数 | 実際の最大数に余裕を持たせる（数千〜数万） |
 | `num_body_mutexes` | 物体のロック（ミューテックス）の数（0 で自動） | 通常は 0 |
 | `max_body_pairs` | ブロードフェーズが保持するペアの最大数 | 物体の数 × 数倍（足りないと、衝突が検出されない） |
-| `max_contact_constraints` | 接触の制約の最大数 | 同時に接触する数（足りないと貫通する） |
+| `max_contact_constraints` | 接触の制約の最大数 | 同時に接触する数（足りないと、貫通する） |
 | レイヤー設定 3 つ | どの物体が衝突するか | [レイヤー](layers.md) |
 
 !!! warning "上限を超えると、無言で失敗する"
-    `max_body_pairs` や `max_contact_constraints` を超えると衝突が検出されない（物体がすり抜ける）ことがあります。Debug では警告が出ることがあります。物体が多いシーンですり抜けが起きたらまずこの上限を疑います。メモリは事前確保なので必要な分だけにします。
+    `max_body_pairs` や `max_contact_constraints` を超えると衝突が検出されない（物体がすり抜ける）ことがあります。Debug では警告が出ることがあります。物体が多いシーンですり抜けが起きたらまずこの上限を疑います。メモリは事前確保なので、必要な分だけにします。
 
 ## 世界の設定
 
@@ -139,7 +139,7 @@ void Update(float dt, int collision_steps, TempAllocator* temp_allocator, JobSys
 
 ### 固定タイムステップ
 
-可変の `dt`（フレームごとに違う値）を渡すと物理が不安定になります（物体が跳ねる・すり抜ける・震える）。固定の刻み（`1/60` 秒）で何度も進めます。
+可変の `dt`（フレームごとに違う値）を渡すと物理が不安定になります（物体が跳ねる・すり抜ける・震える）。固定の刻み（`1/60` 秒）で、何度も進めます。
 
 ```cpp
 constexpr float kPhysicsDt = 1.0f / 60.0f;
@@ -163,7 +163,7 @@ void Frame(float frame_dt) {
 - 補間（`alpha`）: 描画は前回と今回の物理の位置の間を補間して、滑らかに（[統合](integration.md)）
 
 !!! note "高速な物体と collision_steps"
-    弾のように速い物体は 1 回の `Update` で壁を通り抜ける（トンネリング）ことがあります。`collision_steps` を 2 以上にして 1 ステップの移動量を小さくするか物体の `mMotionQuality = LinearCast`（連続衝突判定）を使います（[物体](bodies.md)）。
+    弾のように速い物体は 1 回の `Update` で壁を通り抜ける（トンネリング）ことがあります。`collision_steps` を 2 以上にして、1 ステップの移動量を小さくするか物体の `mMotionQuality = LinearCast`（連続衝突判定）を使います（[物体](bodies.md)）。
 
 ## 一時メモリ（TempAllocator）
 
@@ -173,9 +173,9 @@ void Frame(float frame_dt) {
 TempAllocatorImpl temp_allocator(10 * 1024 * 1024);
 ```
 
-- 大きさ: 10MB がよく使われる値。物体・接触が多いと足りないことがある
+- 大きさ: 10MB が、よく使われる値。物体・接触が多いと足りないことがある
 - 足りないと: `malloc` にフォールバックする（遅くなる）。Debug で警告が出ることがある
-- `Update` ごとに使い回される: 毎フレーム確保しないので速い
+- `Update` ごとに使い回される: 毎フレーム確保しないので、速い
 
 ## ジョブ システム（スレッド）
 
@@ -200,16 +200,16 @@ JobSystemThreadPool job_system(cMaxPhysicsJobs, cMaxPhysicsBarriers,
 system.OptimizeBroadPhase();
 ```
 
-**最初に大量の物体を追加した後**に1 回呼ぶと衝突判定の空間分割（ブロードフェーズ）が最適化されます。ステージのロード後に呼ぶのが、定番です。
+**最初に大量の物体を追加した後**に1 回呼ぶと衝突判定の、空間分割（ブロードフェーズ）が最適化されます。ステージのロード後に呼ぶのが、定番です。
 
 ## 物理の更新をほかの処理と順番づける
 
 - **1. 入力・ゲームロジック**: 力・速度の設定（`AddForce`、`SetLinearVelocity`）、キネマティック物体の移動
-- 2. 物理の `Update`: 固定ステップで何回か
+- 2. 物理の `Update`: 固定ステップで、何回か
 - 3. 結果の読み取り: 物体の位置・向きをゲームのオブジェクトに反映（[統合](integration.md)）
 - 4. 描画: 補間した位置で描く
 
-物理の `Update` の最中に物体を追加・削除・変更してはいけません（別スレッドで動いているため）。`Update` の外（前後）で行います。接触リスナーの中で直接、物体を消さない（通知してあとで処理）。
+物理の `Update` の最中に物体を追加・削除・変更してはいけません（別スレッドで動いているため）。`Update` の外（前後）で行います。接触リスナーの中で直接、物体を消さない（通知して、あとで処理）。
 
 ## 終了処理
 
@@ -233,7 +233,7 @@ Factory::sInstance = nullptr;
 
 Jolt の多くのクラスは `RefTarget` を継承した参照カウントのオブジェクトです。`ShapeSettings`、`Shape`、`ConstraintSettings`、`Constraint`、`PhysicsMaterial`、`GroupFilter`、`PhysicsScene`、`SoftBodySharedSettings`、`VehicleCollisionTester`、`VehicleController`、`WheelSettings`、`CharacterBaseSettings`、`CharacterBase`、`RagdollSettings`、`Ragdoll`、`Skeleton`、`SkeletalAnimation`、`SkeletonMapper` がそうです。
 
-カウントは 0 から始まります。`AddRef()` で参照を足し `Release()` で減らして、0 になると破棄されます。オブジェクトを別のオブジェクトに渡すと（`ShapeSettings` を `CompoundShapeSettings` に渡す `Shape` を物体に渡すなど）、受け取った側が参照を持つので、自分で `AddRef` する必要はありません。参照を誰も取らなかったなら `new` で作ったものを `delete` しても構いませんが、安全なのは参照カウントを自動で扱う `Ref` と `RefConst` を使うことです。
+カウントは 0 から始まります。`AddRef()` で参照を足し、`Release()` で減らして、0 になると破棄されます。オブジェクトを別のオブジェクトに渡すと（`ShapeSettings` を `CompoundShapeSettings` に渡す、`Shape` を物体に渡すなど）、受け取った側が参照を持つので、自分で `AddRef` する必要はありません。参照を誰も取らなかったなら、`new` で作ったものを `delete` しても構いませんが、安全なのは参照カウントを自動で扱う `Ref` と `RefConst` を使うことです。
 
 例外は `Body` です。`BodyInterface::DestroyBody` で破棄します（[物体](bodies.md)）。
 
@@ -248,7 +248,7 @@ Jolt の多くのクラスは `RefTarget` を継承した参照カウントの�
     固定タイムステップにします。
 
 ??? failure "`max_body_pairs` を小さくしすぎて、物体がすり抜ける"
-    物体の数に合わせて増やします。
+    物体の数に合わせて、増やします。
 
 ??? failure "`Update` の最中に別スレッドから物体を追加・削除する"
     `Update` の外で行います。

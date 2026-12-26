@@ -193,7 +193,7 @@ ShapeRefC big_box = new ScaledShape(box_shape, Vec3(2, 1, 2));
 | `GetMassProperties()` | 質量・慣性（密度から） |
 | `GetSubType()` | 形の種類（`EShapeSubType::Box` など） |
 
-## 形の種類と選ぶときの注意（公式の資料から）
+## 形の種類と、選ぶときの注意（公式の資料から）
 
 公式の資料は形を計算コストの小さい順に並べています。球 `SphereShape`、箱 `BoxShape`、カプセル `CapsuleShape`、先細りのカプセル `TaperedCapsuleShape`、円柱 `CylinderShape`、先細りの円柱 `TaperedCylinderShape`、凸包 `ConvexHullShape`、三角形 `TriangleShape`、平面 `PlaneShape`、複合形状（`StaticCompoundShape` と `MutableCompoundShape`）、メッシュ `MeshShape`、ハイトフィールド `HeightFieldShape`、何ともぶつからない `EmptyShape` です。
 
@@ -201,54 +201,54 @@ ShapeRefC big_box = new ScaledShape(box_shape, Vec3(2, 1, 2));
 
 - 円柱と先細りの円柱は最も安定しない形です。資料はできれば別の形（カプセルや凸包）を使うよう勧めています
 - `TriangleShape` は 1 枚の三角形です。複数なら `MeshShape` を使います
-- `PlaneShape` は無限に広い平面で負の側の半空間が中身になります
+- `PlaneShape` は無限に広い平面で、負の側の半空間が中身になります
 - `HeightFieldShape` を使う物体は静的でなければなりません
-- `StaticCompoundShape` は作ったあとで変えられない代わりに子を木で持つので速く `MutableCompoundShape` は、実行時に子を変えられる代わりに子をリストで持ちます
-- `EmptyShape` は場所取りの形で何とも衝突しません
+- `StaticCompoundShape` は作ったあとで変えられない代わりに、子を木で持つので速く、`MutableCompoundShape` は、実行時に子を変えられる代わりに、子をリストで持ちます
+- `EmptyShape` は場所取りの形で、何とも衝突しません
 
-形を包んで性質を変える形（デコレーター）が 3 つあります。`ScaledShape` は子を拡大・縮小し `RotatedTranslatedShape` は子の位置と向きをずらし、`OffsetCenterOfMassShape` は子の形はそのままで重心だけをずらします（車の重心を下げて、横転しにくくする用途です）。
+形を包んで性質を変える形（デコレーター）が 3 つあります。`ScaledShape` は子を拡大・縮小し、`RotatedTranslatedShape` は子の位置と向きをずらし、`OffsetCenterOfMassShape` は子の形はそのままで、重心だけをずらします（車の重心を下げて、横転しにくくする用途です）。
 
 ## 作成の細部
 
 ### 設定を変えて Create し直すときの落とし穴
 
-`ShapeSettings::Create()` の結果は最初の 1 回でキャッシュされます。設定のメンバーを書き換えてもう一度 `Create()` を呼んでも同じ形が返ってきます。変えた設定で作り直すには先に `ClearCachedResult()` を呼びます。
+`ShapeSettings::Create()` の結果は最初の 1 回でキャッシュされます。設定のメンバーを書き換えてもう一度 `Create()` を呼んでも、同じ形が返ってきます。変えた設定で作り直すには先に `ClearCachedResult()` を呼びます。
 
 ### 重心は作るときに原点へ移される
 
-形は作られるときに自分の重心が原点にくるよう内部でずらされます。重心は `Shape::GetCenterOfMass()` で分かります。多くの関数はこの重心を原点とした空間で動きます。名前に `WS`（ワールド空間）や `SS`（形の空間）が付く関数だけは、作ったときの元の空間を使います。
+形は作られるときに、自分の重心が原点にくるよう、内部でずらされます。重心は `Shape::GetCenterOfMass()` で分かります。多くの関数はこの重心を原点とした空間で動きます。名前に `WS`（ワールド空間）や `SS`（形の空間）が付く関数だけは、作ったときの元の空間を使います。
 
-たとえば、半サイズ 1 の箱を X 方向へ 10 ずらして作った形にレイキャストを飛ばすとします。レイの原点から `GetCenterOfMass()` を引いてから渡さないと外れます。`GetLocalBounds()` が返す境界は原点が中心になっているので、元の空間の位置に直すには `GetCenterOfMass()` を足します。`BroadPhaseQuery`、`NarrowPhaseQuery`、`TransformedShape` はこの変換を自分でやってくれます。
+たとえば、半サイズ 1 の箱を X 方向へ 10 ずらして作った形にレイキャストを飛ばすとします。レイの原点から `GetCenterOfMass()` を引いてから渡さないと、外れます。`GetLocalBounds()` が返す境界は原点が中心になっているので、元の空間の位置に直すには `GetCenterOfMass()` を足します。`BroadPhaseQuery`、`NarrowPhaseQuery`、`TransformedShape` はこの変換を自分でやってくれます。
 
 ### どの部分に当たったか：SubShapeID
 
-メッシュの三角形や複合形状の子のように形の中のどの部分に当たったかを表すのが `SubShapeID` です。32 ビットの値で形の階層を根から葉まで、たどった経路を表します。
+メッシュの三角形や、複合形状の子のように、形の中のどの部分に当たったかを表すのが `SubShapeID` です。32 ビットの値で、形の階層を根から葉まで、たどった経路を表します。
 
-ビットは下位から順に階層ごとにその階層の子を区別するのに必要なだけ使われます。たとえば、子が 5 つの複合形状は 3 ビット、その子の複合形状（子が 3 つ）は 2 ビット、さらにその中のメッシュが三角形を区別するのに 7 ビットを使います。何も指さない空の ID は全ビットが立った `0xFFFFFFFF` で、`SubShapeID::IsEmpty()` で調べられます。
+ビットは下位から順に階層ごとに、その階層の子を区別するのに必要なだけ使われます。たとえば、子が 5 つの複合形状は 3 ビット、その子の複合形状（子が 3 つ）は 2 ビット、さらにその中のメッシュが三角形を区別するのに 7 ビットを使います。何も指さない空の ID は全ビットが立った `0xFFFFFFFF` で、`SubShapeID::IsEmpty()` で調べられます。
 
-ルートの形から葉の形や素材を引くには `Shape::GetLeafShape`、`Shape::GetMaterial`（`PhysicsMaterial`）、`Shape::GetSubShapeUserData` を使います。
+ルートの形から、葉の形や素材を引くには `Shape::GetLeafShape`、`Shape::GetMaterial`（`PhysicsMaterial`）、`Shape::GetSubShapeUserData` を使います。
 
-形の構造が変わると `SubShapeID` は無効になります。`MutableCompoundShape` から子を 1 つ取り除くとその複合形状の ID がずれます。接触の ID を次のフレームまで保存しておくときは、`ContactListener` の `OnContactPersisted` と `OnContactRemoved` を踏まえて使います。
+形の構造が変わると、`SubShapeID` は無効になります。`MutableCompoundShape` から子を 1 つ取り除くと、その複合形状の ID がずれます。接触の ID を次のフレームまで保存しておくときは、`ContactListener` の `OnContactPersisted` と `OnContactRemoved` を踏まえて使います。
 
 ### 拡大縮小
 
-`ScaledShape(shape, Vec3(x, y, z))` で形を拡大縮小します。ただし、どんな倍率もどんな形にも使えるわけではありません。`Shape::IsValidScale` で有効かどうかを調べられます。
+`ScaledShape(shape, Vec3(x, y, z))` で、形を拡大縮小します。ただし、どんな倍率もどんな形にも使えるわけではありません。`Shape::IsValidScale` で、有効かどうかを調べられます。
 
-倍率は `Shape::ScaleShape` で決めるのが勧められています。これは最も近い有効な倍率にして、新しい形を返します。回転した子を持つ複合形状に非一様な倍率をかけるときは、全体を `ScaledShape` で包むと子がせん断（ひし形にゆがむこと）して、Jolt はそれを扱えません。そこで、子を 1 つずつ拡大した複合形状を新しく作ります。
+倍率は `Shape::ScaleShape` で決めるのが勧められています。これは最も近い有効な倍率にして、新しい形を返します。回転した子を持つ複合形状に非一様な倍率をかけるときは、全体を `ScaledShape` で包むと、子がせん断（ひし形にゆがむこと）して、Jolt はそれを扱えません。そこで、子を 1 つずつ拡大した複合形状を新しく作ります。
 
-`ScaleShape` は形の原点を基準に拡大します。一方、`CollisionDispatch::sCollideShapeVsShape` など多くの関数は重心を基準に拡大します。基準が違う点に気をつけます。
+`ScaleShape` は形の原点を基準に拡大します。一方、`CollisionDispatch::sCollideShapeVsShape` など、多くの関数は重心を基準に拡大します。基準が違う点に気をつけます。
 
-`ScaledShape::SetScale` はありません。衝突のクエリがスレッド安全でなくなるためです。物体を作ったあとで拡大すると、「パイプより大きい球」のように解決できない状況が生まれることもあります（公式のサンプルに `DynamicScaledShape` があります）。
+`ScaledShape::SetScale` はありません。衝突のクエリがスレッド安全でなくなるためです。物体を作ったあとで拡大すると、「パイプより大きい球」のように、解決できない状況が生まれることもあります（公式のサンプルに `DynamicScaledShape` があります）。
 
 ### 凸半径の考え方
 
-凸な形は凸半径のぶんだけ内側へ縮められてから、同じぶんだけ膨らまされます。結果として、角が丸くなります。半径が大きいと高速になる代わりに正確さが落ちます。0 も指定できます。
+凸な形は凸半径のぶんだけ内側へ縮められてから、同じぶんだけ膨らまされます。結果として、角が丸くなります。半径が大きいと、高速になる代わりに、正確さが落ちます。0 も指定できます。
 
 ### 動的なメッシュ
 
 メッシュは通常は静的に使います。キネマティックや動的にもできますが、ほかのメッシュやハイトフィールドと衝突する場合は、アサートして衝突を無視します。メッシュは質量と慣性を計算できないので、`MassAndInertiaProvided` で自分で与えます（[物体](bodies.md)）。公式は動的メッシュは高価なので避けるよう勧めています。
 
-メッシュにははっきりした内側と外側がありません。三角形が相手に交わったときだけ衝突するので物体が、メッシュの中に入り込んで出られなくなることがあります。
+メッシュにははっきりした内側と外側がありません。三角形が相手に交わったときだけ衝突するので、物体が、メッシュの中に入り込んで出られなくなることがあります。
 
 ## 形を保存する
 
@@ -256,11 +256,11 @@ ShapeRefC big_box = new ScaledShape(box_shape, Vec3(2, 1, 2));
 
 1 つ目は加工していないデータを `ObjectStream`（バイナリかテキスト）で保存する方法です。バージョンをまたいで互換性が保たれやすい形式ですが、保証はされません。
 
-2 つ目は加工（クッキング）したデータを `SaveBinaryState` で保存する方法です。読み込みが速くなるよう最適化されていますが、バージョンが変わると形式が変わりやすいので、主な保存形式にしてはいけません。`JPH_DOUBLE_PRECISION` と `JPH_OBJECT_LAYER_BITS` の設定にも依存します。ヘルパーとして `Shape::SaveWithChildren` と `Shape::sRestoreWithChildren` があります。
+2 つ目は加工（クッキング）したデータを `SaveBinaryState` で保存する方法です。読み込みが速くなるよう最適化されていますが、バージョンが変わると形式が変わりやすいので、主な保存形式にしてはいけません。`JPH_DOUBLE_PRECISION` と `JPH_OBJECT_LAYER_BITS` の設定にも依存します。ヘルパーとして、`Shape::SaveWithChildren` と `Shape::sRestoreWithChildren` があります。
 
-公式の推奨は自分の形式で元のデータを持ちコンテンツのビルド時にクッキングして、`SaveBinaryState` で保存しライブラリを更新したときに強制的にクッキングし直せるようにしておくことです。
+公式の推奨は自分の形式で元のデータを持ち、コンテンツのビルド時にクッキングして、`SaveBinaryState` で保存し、ライブラリを更新したときに、強制的にクッキングし直せるようにしておくことです。
 
-信頼できないデータを読み込むときは注意が必要です。オブジェクト ストリームは構造しか検査せず `RestoreBinaryState` は何も検査しません。チェックサムや署名で改ざんを防ぎます。
+信頼できないデータを読み込むときは注意が必要です。オブジェクト ストリームは構造しか検査せず、`RestoreBinaryState` は何も検査しません。チェックサムや署名で、改ざんを防ぎます。
 
 ## 独自の形を作る
 
@@ -268,11 +268,11 @@ ShapeRefC big_box = new ScaledShape(box_shape, Vec3(2, 1, 2));
 
 1. `Shape` を継承する。凸なら `ConvexShape`、複数の子なら `CompoundShape`、1 つの形を包むなら `DecoratedShape` を継承します
 2. `ShapeSettings` を継承した `MyShapeSettings` を作って、`Create()` を実装する
-3. 設定をシリアライズしたいなら `Factory::sInstance->Register(RTTI_OF(MyShapeSettings))` で登録する
+3. 設定をシリアライズしたいなら、`Factory::sInstance->Register(RTTI_OF(MyShapeSettings))` で登録する
 4. `EShapeType` と `EShapeSubType` を選ぶ（`EShapeType::User1`、`EShapeSubType::User1` など）。`ConvexShape` を継承するなら `EShapeSubType::UserConvex1` が使えて、衝突の関数を書かずに済みます
 5. 基底クラスの仮想関数を実装する。使わない機能はダミーで構いません（浮力を使わないなら `GetSubmergedVolume` など）
-6. `MyShape::sRegister()` を書いて `RegisterTypes()` のあとで呼ぶ。参考は `MeshShape::sRegister` です
-7. `CollisionDispatch::sRegisterCollideShape` と `sRegisterCastShape` で衝突とキャストの関数を登録する。`sReversedCollideShape` と `sReversedCastShape` を使うと A 対 B の関数から B 対 A が作れます
+6. `MyShape::sRegister()` を書いて、`RegisterTypes()` のあとで呼ぶ。参考は `MeshShape::sRegister` です
+7. `CollisionDispatch::sRegisterCollideShape` と `sRegisterCastShape` で、衝突とキャストの関数を登録する。`sReversedCollideShape` と `sReversedCastShape` を使うと、A 対 B の関数から B 対 A が作れます
 
 ## よくあるミス
 

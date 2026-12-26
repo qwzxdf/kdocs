@@ -9,11 +9,11 @@ tags:
 
 エンジンを別のプロセスに分けたら、エディタとエンジンは何かで話さなければなりません。第 53 章ではその候補として名前付きパイプと TCP を比べました。この章からは TCP を選んで、<strong>エンジンの exe とエディタが実際に会話するところまで</strong>を最小の形で作ります。
 
-作るものは 2 つです。1 つは C++ の小さなサーバーで、`127.0.0.1` のポートで待ち受けて命令を 1 つ受け取るたびに返事を 1 つ返します。もう 1 つは C# のクライアントで、命令を送って返事を `await` で待ちます。複数の命令を同時に送っても返事を取り違えません。
+作るものは 2 つです。1 つは C++ の小さなサーバーで、`127.0.0.1` のポートで待ち受けて、命令を 1 つ受け取るたびに返事を 1 つ返します。もう 1 つは C# のクライアントで、命令を送って返事を `await` で待ちます。複数の命令を同時に送っても、返事を取り違えません。
 
 エンジンの中身（描画やシーン）はこの章には出てきません。命令は `ping`（生きているかの確認）と `add`（足し算）の 2 つだけです。中身を空にしてあるのは <strong>通信の部分だけを先に完成させる</strong>ためです。
 
-この章は手を動かす順に進めます。TCP の性質はコードに必要になった所で、短く挟みます。詳しい仕組み（ウィンドウ、再送、切断の状態など）は第 62 章にまとめてあるので、先に読まなくても進めます。合言葉による守りやエンジンが固まったときの見つけ方も動くものができたあとの第 61 章で扱います。
+この章は手を動かす順に進めます。TCP の性質はコードに必要になった所で、短く挟みます。詳しい仕組み（ウィンドウ、再送、切断の状態など）は第 62 章にまとめてあるので、先に読まなくても進めます。合言葉による守りや、エンジンが固まったときの見つけ方も動くものができたあとの第 61 章で扱います。
 
 !!! abstract "この章で作るもの"
     - `TcpServer.cpp`（C++）：Winsock のサーバー。長さ付きの JSON を読んで、返事を書く
@@ -23,11 +23,11 @@ tags:
 
 ## なぜ TCP で繋ぐのか
 
-名前付きパイプでも同じことはできます。それでも TCP を選ぶのは、<strong>エディタ以外のプログラムが、エンジンに繋ぎやすくなる</strong>からです。Python のテスト スクリプトや第 58 章の MCP を橋渡しするプログラムは、ソケットならほぼどの言語からでも標準の機能だけで繋がります。
+名前付きパイプでも、同じことはできます。それでも TCP を選ぶのは、<strong>エディタ以外のプログラムが、エンジンに繋ぎやすくなる</strong>からです。Python のテスト スクリプトや、第 58 章の MCP を橋渡しするプログラムは、ソケットならほぼどの言語からでも標準の機能だけで繋がります。
 
 もう 1 つは接続先の決め方が単純になることです。名前付きパイプは名前の衝突を避けるために世代番号を付けるなどの工夫が要ります。TCP はポート 0 で待ち受ければ、OS が空いている番号を選んでくれます。
 
-性能は理由になりません。第 62 章で測ったとおり同じ PC の中ではパイプと TCP の往復の時間はほぼ同じです。
+性能は理由になりません。第 62 章で測ったとおり、同じ PC の中ではパイプと TCP の往復の時間はほぼ同じです。
 
 ## 1. メッセージの形を決める
 
@@ -49,25 +49,25 @@ TCP はバイトの流れを運ぶだけの仕組みです。たとえば 10 バ
 {"id": 8, "ok": false, "error": "unknown command: foo"}
 ```
 
-要求の `id` はクライアントが決める通し番号です。返事には同じ `id` を入れて返します。これで返事が来た順番を気にせずにどの要求への返事かを突き合わせられます。返事を待たずに次の要求を送れるので、待っている間も UI が止まりません。
+要求の `id` はクライアントが決める通し番号です。返事には同じ `id` を入れて返します。これで、返事が来た順番を気にせずに、どの要求への返事かを突き合わせられます。返事を待たずに次の要求を送れるので、待っている間も UI が止まりません。
 
-`ok` が `false` のときは `error` に理由を入れます。これは<strong>エンジンが「失敗です」と答えた</strong>場合で、接続は生きています。エンジンが消えて接続が切れた場合とは、別の失敗です。クライアントは前者を `EngineCommandException`、後者を `EngineDisconnectedException` として別の例外にします。
+`ok` が `false` のときは `error` に理由を入れます。これは<strong>エンジンが「失敗です」と答えた</strong>場合で、接続は生きています。エンジンが消えて接続が切れた場合とは、別の失敗です。クライアントは前者を `EngineCommandException`、後者を `EngineDisconnectedException` として、別の例外にします。
 
 ## 2. エンジン側：Winsock のサーバー
 
 C++ のサーバーから作ります。この章のサーバーは次の方針にします。
 
-- `127.0.0.1` だけで待ち受ける。`0.0.0.0` にすると LAN の他の PC からも繋がる入り口になってしまう
-- ポートは 0 にして OS に空いている番号を選ばせる。選ばれた番号はエンジンが標準出力に `port=NNNN` と書いて、エディタに知らせる
-- 繋ぐのは 1 人のエディタだけ。そのエディタが閉じたらエンジンも終わる
+- `127.0.0.1` だけで待ち受ける。`0.0.0.0` にすると、LAN の他の PC からも繋がる入り口になってしまう
+- ポートは 0 にして、OS に空いている番号を選ばせる。選ばれた番号はエンジンが標準出力に `port=NNNN` と書いて、エディタに知らせる
+- 繋ぐのは 1 人のエディタだけ。そのエディタが閉じたら、エンジンも終わる
 
 起動から終了までの流れは次のとおりです。
 
 <svg class="fig flow" viewBox="0 0 720 330" role="img" aria-label="エディタがエンジンを起動し、エンジンが 127.0.0.1 のポート 0 で待ち受けて標準出力にポート番号を書き、エディタが接続して要求と返事をやり取りし、エディタが閉じるとエンジンも終わる"><defs><marker id="teA" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="currentColor"/></marker></defs><text x="14" y="22" class="fig-title">起動から終了まで（番号の順に進む）</text><text x="110" y="50" text-anchor="middle" style="font-size:13px;font-weight:600">エディタ</text><text x="610" y="50" text-anchor="middle" style="font-size:13px;font-weight:600">エンジン</text><line x1="110" y1="60" x2="110" y2="318" stroke="#94a3b8" stroke-width="2"/><line x1="610" y1="60" x2="610" y2="318" stroke="#94a3b8" stroke-width="2"/><line x1="110" y1="80" x2="610" y2="80" stroke="currentColor" stroke-width="2" marker-end="url(#teA)"/><text x="360" y="74" text-anchor="middle" style="font-size:12px;font-weight:600">① プロセスを起動</text><rect x="470" y="94" width="236" height="30" rx="8" fill="rgba(76,139,245,0.22)" stroke="#4c8bf5" stroke-width="2"/><text x="588" y="109" text-anchor="middle" dominant-baseline="central" style="font-size:11px;font-weight:600">127.0.0.1 のポート 0 で listen</text><line x1="610" y1="154" x2="110" y2="154" stroke="currentColor" stroke-width="2" marker-end="url(#teA)"/><text x="360" y="148" text-anchor="middle" style="font-size:12px;font-weight:600">② 標準出力：port=NNNN</text><line x1="110" y1="190" x2="610" y2="190" stroke="currentColor" stroke-width="2" marker-end="url(#teA)"/><text x="360" y="184" text-anchor="middle" style="font-size:12px;font-weight:600">③ connect</text><rect x="14" y="204" width="196" height="30" rx="8" fill="rgba(229,170,40,0.28)" stroke="#e5aa28" stroke-width="2"/><text x="112" y="219" text-anchor="middle" dominant-baseline="central" style="font-size:11px;font-weight:600">要求と返事（EngineClient）</text><line x1="110" y1="264" x2="610" y2="264" stroke="currentColor" stroke-width="2" marker-end="url(#teA)"/><text x="360" y="258" text-anchor="middle" style="font-size:12px;font-weight:600">④ エディタが接続を閉じる</text><text x="360" y="304" text-anchor="middle" style="font-size:12px">⑤ エンジンの読み取りが終わり、終了コード 0 で終わる。</text></svg>
 
-②でエディタはエンジンの標準出力を読んで待つだけです。`connect` は番号が分かってから 1 回だけ呼びます。
+②でエディタはエンジンの標準出力を読んで待つだけです。`connect` は番号が分かってから、1 回だけ呼びます。
 
-C++ はヘッダーと道具になる小さなクラスから始めます。
+C++ はヘッダーと、道具になる小さなクラスから始めます。
 
 ```cpp title="EngineHost/TcpServer.cpp（新規）"
 #include <winsock2.h>   // Winsock 本体。windows.h より先に include する
@@ -100,9 +100,9 @@ class WinsockSession {
 };
 ```
 
-`winsock2.h` は `windows.h` より先に include します。順序を逆にすると古い `winsock.h` が先に取り込まれて、定義が衝突します。
+`winsock2.h` は `windows.h` より先に include します。順序を逆にすると、古い `winsock.h` が先に取り込まれて、定義が衝突します。
 
-`WSAStartup` は Winsock を使う前に必ず 1 回呼ぶ関数です。呼び忘れるとすべてのソケット関数が失敗します。Microsoft Learn はこれを RAII のクラスで `WSACleanup` と対にして、どの出口でも後片付けが走るようにすることを勧めています。
+`WSAStartup` は Winsock を使う前に必ず 1 回呼ぶ関数です。呼び忘れると、すべてのソケット関数が失敗します。Microsoft Learn はこれを RAII のクラスで `WSACleanup` と対にして、どの出口でも後片付けが走るようにすることを勧めています。
 
 ```cpp title="EngineHost/TcpServer.cpp（続き：SOCKET の RAII）"
 // ---- SOCKET を持つだけの小さな RAII。コピー不可、ムーブ可 ----
@@ -156,7 +156,7 @@ Socket ListenLoopback(uint16_t port, uint16_t* bound_port) {
 
 呼ぶ順番は `socket`（作る）→ `bind`（アドレスとポートに結びつける）→ `listen`（待ち受けを始める）です。`htons` と `ntohs` はポート番号を手元の並びとネットワーク バイト オーダー（ビッグ エンディアン）の間で変換します。この章の「長さ付きメッセージ」の長さはリトル エンディアンなので、2 つが別の約束であることに注意してください。
 
-`inet_pton` で文字列の `127.0.0.1` をアドレスの構造体に変換します。ここで `INADDR_ANY` を渡すと LAN に開いてしまいます。この 1 行が守りの最初の一歩です。ポートを 0 にして `bind` すると、OS が空いている番号を選びます。それを `getsockname` で聞き出して `bound_port` に返します。固定の番号にしない理由は前回のエンジンが残っていたり二重に起動したりしたときに、`bind` が失敗するからです。
+`inet_pton` で、文字列の `127.0.0.1` をアドレスの構造体に変換します。ここで `INADDR_ANY` を渡すと、LAN に開いてしまいます。この 1 行が守りの最初の一歩です。ポートを 0 にして `bind` すると、OS が空いている番号を選びます。それを `getsockname` で聞き出して、`bound_port` に返します。固定の番号にしない理由は前回のエンジンが残っていたり二重に起動したりしたときに、`bind` が失敗するからです。
 
 次は読み書きの道具です。
 
@@ -186,7 +186,7 @@ bool SendAll(SOCKET s, const void* buffer, int size) {
 }
 ```
 
-`recv` は欲しいバイト数より少なく返ることがあります。先ほど見た「送った単位は残らない」の受け取る側の姿です。そのため、必要なバイト数が揃うまでループで読み続けます。`recv` が 0 を返すのは相手が接続を閉じたときです。`send` も同じで一部だけ送って戻ることがあるので、戻り値の分だけ進めながら全部送り切るまで続けます。
+`recv` は欲しいバイト数より少なく返ることがあります。先ほど見た「送った単位は残らない」の、受け取る側の姿です。そのため、必要なバイト数が揃うまで、ループで読み続けます。`recv` が 0 を返すのは相手が接続を閉じたときです。`send` も同じで、一部だけ送って戻ることがあるので、戻り値の分だけ進めながら、全部送り切るまで続けます。
 
 ```cpp title="EngineHost/TcpServer.cpp（続き：長さ付きメッセージ）"
 constexpr uint32_t kMaxMessage = 16u * 1024 * 1024;
@@ -209,9 +209,9 @@ bool WriteMessage(SOCKET s, const std::string& body) {
 }
 ```
 
-`ReadMessage` は先に 4 バイトの長さを読んで、その長さの分だけ本文を読みます。`WriteMessage` が長さと本文を 1 つの配列にまとめて、1 回の `send` で送っているのには理由があります。小さな送信を 2 回に分けると、TCP の Nagle アルゴリズムと受け取る側の遅延 ACK が重なって、返事が数十ミリ秒遅れることがあります。この仕組みは第 62 章で詳しく見ます。
+`ReadMessage` は先に 4 バイトの長さを読んで、その長さの分だけ本文を読みます。`WriteMessage` が長さと本文を 1 つの配列にまとめて、1 回の `send` で送っているのには理由があります。小さな送信を 2 回に分けると、TCP の Nagle アルゴリズムと、受け取る側の遅延 ACK が重なって、返事が数十ミリ秒遅れることがあります。この仕組みは第 62 章で詳しく見ます。
 
-最後が 1 人のエディタの相手をする `ServeOnce` と命令の振り分けです。
+最後が 1 人のエディタの相手をする `ServeOnce` と、命令の振り分けです。
 
 ```cpp title="EngineHost/TcpServer.cpp（続き：待ち受けて、1 人の相手をする）"
 // ---- エディタが 1 人繋ぐまで待ち、繋がったら、その 1 人の相手をする ----
@@ -239,11 +239,11 @@ bool ServeOnce(const std::function<std::string(const std::string&)>& handler) {
 }  // client と listener のデストラクタが closesocket
 ```
 
-`std::printf("port=%u\n", port)` と `fflush` がエディタへの合図です。標準出力はパイプに繋がれていると、バッファされてすぐには流れません。`fflush` を忘れるとエディタがポートの通知を待ち続けます。標準出力はポートの通知だけに使って、ログは標準エラーに書いてください。
+`std::printf("port=%u\n", port)` と `fflush` が、エディタへの合図です。標準出力はパイプに繋がれていると、バッファされてすぐには流れません。`fflush` を忘れると、エディタがポートの通知を待ち続けます。標準出力はポートの通知だけに使って、ログは標準エラーに書いてください。
 
-`accept` はエディタが繋いでくるまでここで止まります。繋がったら `TCP_NODELAY` を設定して小さなメッセージを溜めずにすぐ送るようにします。あとは `ReadMessage` で要求を 1 つ読み `handler` で返事を作り `WriteMessage` で返すことをエディタが閉じるまで繰り返すだけです。
+`accept` はエディタが繋いでくるまでここで止まります。繋がったら `TCP_NODELAY` を設定して、小さなメッセージを溜めずにすぐ送るようにします。あとは `ReadMessage` で要求を 1 つ読み、`handler` で返事を作り、`WriteMessage` で返すことをエディタが閉じるまで繰り返すだけです。
 
-次が命令の振り分けです。要求 1 つにつき返事を 1 つ作ります。返事には要求の `id` をそのまま写します。
+次が命令の振り分けです。要求 1 つにつき、返事を 1 つ作ります。返事には要求の `id` をそのまま写します。
 
 ```cpp title="EngineHost/TcpServer.cpp（続き：命令の振り分けと main）"
 // ---- 命令の振り分け（代役）----
@@ -288,9 +288,9 @@ int main() {
 }
 ```
 
-`ping` は生きているかの確認で `pong` と返します。`add` は引数（`args` の `a` と `b`）を使う命令の例です。どちらでもない命令には `ok: false` と理由の `error` を返します。接続は生きたままでクライアントでは `EngineCommandException` になります。
+`ping` は生きているかの確認で、`pong` と返します。`add` は引数（`args` の `a` と `b`）を使う命令の例です。どちらでもない命令には `ok: false` と理由の `error` を返します。接続は生きたままで、クライアントでは `EngineCommandException` になります。
 
-`FindString` と `FindNumber` は文字列から `"cmd"` と数字を拾うだけの確認用の読み方です。本物のエンジンでは JSON ライブラリ（nlohmann など）で読んで、命令の名前から処理への表を引きます。命令を足すときは `if (cmd == "...")` を増やすか表に登録するだけです。
+`FindString` と `FindNumber` は文字列から `"cmd"` と数字を拾うだけの、確認用の読み方です。本物のエンジンでは JSON ライブラリ（nlohmann など）で読んで、命令の名前から処理への表を引きます。命令を足すときは `if (cmd == "...")` を増やすか、表に登録するだけです。
 
 `Dispatch` の中身を自分のエンジンの処理に替えれば、通信の部分はそのまま使えます。
 
@@ -302,11 +302,11 @@ Visual Studio の「Developer PowerShell」（または x64 の開発者コマ�
 cl /std:c++latest /EHsc /W4 /utf-8 TcpServer.cpp
 ```
 
-`/utf-8` はソースの文字コードを UTF-8 と見なす指定で、日本語のコメントのために必要です。付けないと既定の Shift_JIS 系のコード ページとして読まれて、コンパイルが失敗します。できた `TcpServer.exe` を次の C# のプログラムから起動します。
+`/utf-8` はソースの文字コードを UTF-8 と見なす指定で、日本語のコメントのために必要です。付けないと、既定の Shift_JIS 系のコード ページとして読まれて、コンパイルが失敗します。できた `TcpServer.exe` を次の C# のプログラムから起動します。
 
 ## 3. エディタ側：EngineClient
 
-C# 側の中心は `EngineClient` です。命令を送って返事を待つ役目を持ちます。TCP の細かいこと（ソケット、接続）は `Stream` を作る部分に分けておいて、`EngineClient` は `Stream` だけを知る作りにします。
+C# 側の中心は `EngineClient` です。命令を送って、返事を待つ役目を持ちます。TCP の細かいこと（ソケット、接続）は `Stream` を作る部分に分けておいて、`EngineClient` は `Stream` だけを知る作りにします。
 
 まず、`Stream` を作る窓口です。
 
@@ -321,9 +321,9 @@ public interface IEngineTransport
 }
 ```
 
-窓口が 1 つのメソッドだけなのは、通信路を差し替えられるようにするためです。この章では TCP 版を 1 つ作ります。名前付きパイプ版やテスト用の偽の通信路に替えるときも `EngineClient` は変わりません（第 61 章）。
+窓口が 1 つのメソッドだけなのは、通信路を差し替えられるようにするためです。この章では TCP 版を 1 つ作ります。名前付きパイプ版や、テスト用の偽の通信路に替えるときも `EngineClient` は変わりません（第 61 章）。
 
-次に、長さ付きメッセージの読み書きです。C++ の `ReadMessage` と `WriteMessage` の C# 版にあたります。
+次に、長さ付きメッセージの読み書きです。C++ の `ReadMessage` と `WriteMessage` の、C# 版にあたります。
 
 ```csharp title="Editor/Engine/Framing.cs（新規）"
 using System.Buffers.Binary;
@@ -358,7 +358,7 @@ public static class Framing
 }
 ```
 
-`ReadExactlyAsync` は指定したバイト数が揃うまで待つメソッドです。C++ の `RecvExact` と同じ役目で、細切れに届く TCP から長さも本文も正しく取り出します。相手が閉じれば `EndOfStreamException`（`IOException` の仲間）を投げます。
+`ReadExactlyAsync` は指定したバイト数が揃うまで待つメソッドです。C++ の `RecvExact` と同じ役目で、細切れに届く TCP から、長さも本文も正しく取り出します。相手が閉じれば `EndOfStreamException`（`IOException` の仲間）を投げます。
 
 次が TCP の窓口です。
 
@@ -399,13 +399,13 @@ public sealed class TcpTransport(int port) : IEngineTransport
 }
 ```
 
-接続先は `IPAddress.Loopback`（`127.0.0.1`）です。`localhost` という名前は使いません。名前だと IPv6 の `::1` を先に試して、待ち受けのない所で時間を取られることがあります。`NoDelay = true` はサーバーと同じく Nagle を切る設定です。
+接続先は `IPAddress.Loopback`（`127.0.0.1`）です。`localhost` という名前は使いません。名前だと、IPv6 の `::1` を先に試して、待ち受けのない所で時間を取られることがあります。`NoDelay = true` はサーバーと同じく Nagle を切る設定です。
 
-`OperationCanceledException` が出てしかも呼び出し側の `ct` が取り消されていないなら時間切れです。`TimeoutException` に翻訳します。接続の拒否は `SocketException`（`ConnectionRefused`）のまま上に伝えます。どちらの場合もソケットはここで破棄します。
+`OperationCanceledException` が出て、しかも呼び出し側の `ct` が取り消されていないなら、時間切れです。`TimeoutException` に翻訳します。接続の拒否は `SocketException`（`ConnectionRefused`）のまま、上に伝えます。どちらの場合もソケットはここで破棄します。
 
-最後の `return` で作る `NetworkStream` は必ず `ConnectAsync` が成功したあとに作ります。繋がる前のソケットを渡すと `IOException`（「非接続のソケットでは、この操作は許可されません」）になります。
+最後の `return` で作る `NetworkStream` は必ず `ConnectAsync` が成功したあとに作ります。繋がる前のソケットを渡すと、`IOException`（「非接続のソケットでは、この操作は許可されません」）になります。
 
-いよいよ `EngineClient` です。ファイルの先頭と 2 つの例外から始めます。
+いよいよ `EngineClient` です。ファイルの先頭と、2 つの例外から始めます。
 
 ```csharp title="Editor/Engine/EngineClient.cs（新規）"
 using System.Collections.Concurrent;
@@ -423,7 +423,7 @@ public sealed class EngineDisconnectedException : IOException
 public sealed class EngineCommandException(string message) : Exception(message);
 ```
 
-失敗を 2 つの例外に分けているのが、設計の要です。`EngineCommandException` はエンジンが「その操作はできません」と答えた場合で、画面にメッセージを出せば済みます。`EngineDisconnectedException` はエンジンのプロセスが消えた場合で、再接続や復旧の合図です。両方を同じ `Exception` で受けると「単なる失敗」と「相手が消えた」を見分けられません。
+失敗を 2 つの例外に分けているのが、設計の要です。`EngineCommandException` はエンジンが「その操作はできません」と答えた場合で、画面にメッセージを出せば済みます。`EngineDisconnectedException` はエンジンのプロセスが消えた場合で、再接続や復旧の合図です。両方を同じ `Exception` で受けると、「単なる失敗」と「相手が消えた」を見分けられません。
 
 ```csharp title="Editor/Engine/EngineClient.cs（続き：フィールドと接続）"
 public sealed class EngineClient : IAsyncDisposable
@@ -448,9 +448,9 @@ public sealed class EngineClient : IAsyncDisposable
     }
 ```
 
-`_pending` は「返事待ちの表」です。キーが要求の `id`、値が `TaskCompletionSource` でこれは「あとで結果を入れられる `Task`」を作る道具です。呼び出し側はこの `Task` を `await` します。返事を読むループが結果を入れた瞬間に続きが動き出します。複数のスレッドから触るので `ConcurrentDictionary` を使います。
+`_pending` は「返事待ちの表」です。キーが要求の `id`、値が `TaskCompletionSource` で、これは「あとで結果を入れられる `Task`」を作る道具です。呼び出し側はこの `Task` を `await` します。返事を読むループが結果を入れた瞬間に続きが動き出します。複数のスレッドから触るので、`ConcurrentDictionary` を使います。
 
-`ConnectAsync` は窓口から `Stream` を受け取って、<strong>返事を読むループを別のタスクで回し始めます</strong>。読むループを書く処理と別に回しておかないと両側が書き合ったときにどちらも読めずに動けなくなる危険があるからです（第 62 章「フロー制御」）。
+`ConnectAsync` は窓口から `Stream` を受け取って、<strong>返事を読むループを別のタスクで回し始めます</strong>。読むループを書く処理と別に回しておかないと、両側が書き合ったときに、どちらも読めずに動けなくなる危険があるからです（第 62 章「フロー制御」）。
 
 ```csharp title="Editor/Engine/EngineClient.cs（続き：要求を送って、返事を待つ）"
     // 命令を 1 つ送って、返事を待つ。返事が来るまで UI スレッドは止まらない（await）
@@ -485,9 +485,9 @@ public sealed class EngineClient : IAsyncDisposable
     }
 ```
 
-`Interlocked.Increment` は複数のスレッドが同時に呼んでも重ならない番号を振ります。各 `await` の後ろの `.ConfigureAwait(false)` は「続きを元のスレッドに戻さなくてよい」という指定です。WPF の UI スレッドには続きを UI スレッドで動かす仕組み（同期コンテキスト）があります。この指定がないと UI スレッドから `RequestAsync(...).Result` のように待った瞬間に続きが UI スレッドの空きを待ち、UI スレッドは結果を待つという行き違いで固まります。通信のような部品の中では付けておくのが決まりです。
+`Interlocked.Increment` は複数のスレッドが同時に呼んでも重ならない番号を振ります。各 `await` の後ろの `.ConfigureAwait(false)` は「続きを元のスレッドに戻さなくてよい」という指定です。WPF の UI スレッドには続きを UI スレッドで動かす仕組み（同期コンテキスト）があります。この指定がないと、UI スレッドから `RequestAsync(...).Result` のように待った瞬間に続きが UI スレッドの空きを待ち、UI スレッドは結果を待つという行き違いで固まります。通信のような部品の中では付けておくのが決まりです。
 
-`TaskCreationOptions.RunContinuationsAsynchronously` は返事を読むループが `TrySetResult` した瞬間に `await` の続きがそのスレッドで同期的に走ってしまうのを避ける指定です。これを付けないと返事を読むループの中で呼び出し側の処理が動いてしまい次の返事の読み取りが遅れます。
+`TaskCreationOptions.RunContinuationsAsynchronously` は返事を読むループが `TrySetResult` した瞬間に `await` の続きがそのスレッドで同期的に走ってしまうのを避ける指定です。これを付けないと、返事を読むループの中で呼び出し側の処理が動いてしまい、次の返事の読み取りが遅れます。
 
 時間切れは `CancellationTokenSource` に制限時間を渡して、時間が来たら `tcs` に例外を入れる仕組みです。時間切れで呼び出し側が諦めたあとに遅れて返事が届いても、`_pending` に `id` が残っていないので、読み取りのループがその返事を黙って捨てます。`finally` で `_pending` から必ず取り除くのは、表が増え続けないようにするためです。
 
@@ -512,7 +512,7 @@ public sealed class EngineClient : IAsyncDisposable
     }
 ```
 
-`SemaphoreSlim` の `_writeLock` は書き込みの順番待ちの列を作ります。2 つのタスクが同時に `WriteAsync` を呼ぶとバイトが途中で交ざって、受けた側の長さの解釈が壊れます。切れた接続への書き込みは `IOException` になるので、`EngineDisconnectedException` に翻訳します。
+`SemaphoreSlim` の `_writeLock` は書き込みの順番待ちの列を作ります。2 つのタスクが同時に `WriteAsync` を呼ぶと、バイトが途中で交ざって、受けた側の長さの解釈が壊れます。切れた接続への書き込みは `IOException` になるので、`EngineDisconnectedException` に翻訳します。
 
 ```csharp title="Editor/Engine/EngineClient.cs（続き：返事を読むループ）"
     private async Task ReadLoopAsync()
@@ -554,22 +554,22 @@ public sealed class EngineClient : IAsyncDisposable
 }
 ```
 
-読むループは返事を 1 つ読むたびに `id` で返事待ちの表から探して、結果を入れます。`finally` で返事待ちの全員に `EngineDisconnectedException` を渡すのは、待っている呼び出しが永遠に待ち続けないためです。`Disconnected` は自分から閉じたとき（`_closing`）には出しません。自分で閉じただけなのに「エンジンが落ちた」と受け取られるのを防ぐためです。
+読むループは返事を 1 つ読むたびに、`id` で返事待ちの表から探して、結果を入れます。`finally` で、返事待ちの全員に `EngineDisconnectedException` を渡すのは、待っている呼び出しが永遠に待ち続けないためです。`Disconnected` は自分から閉じたとき（`_closing`）には出しません。自分で閉じただけなのに、「エンジンが落ちた」と受け取られるのを防ぐためです。
 
 ### 同期のコードから呼ぶとき
 
-`RequestAsync` は `Task` を返す非同期のメソッドです。エンジンへの命令が同期のコードの中にあるなら結果を待ってから進む形にできます。
+`RequestAsync` は `Task` を返す非同期のメソッドです。エンジンへの命令が同期のコードの中にあるなら、結果を待ってから進む形にできます。
 
 ```csharp
 // 同期のコードから呼ぶ。UI スレッドでは呼ばない（エンジンが固まると、時間切れまで UI が固まる）
 JsonElement reply = client.RequestAsync("add", new { a = 1, b = 2 }).GetAwaiter().GetResult();
 ```
 
-`.GetAwaiter().GetResult()` は `.Result` や `.Wait()` と違って失敗したときに `AggregateException` に包まず元の例外（`EngineCommandException` など）をそのまま投げ直します。呼ぶ側が `catch (EngineCommandException)` と書けるのはこの性質のおかげです。ただし、UI スレッドから呼んではいけません。エンジンが固まったとき時間切れまでウィンドウが固まります。描画スレッドのような専用のスレッドから呼んでください。
+`.GetAwaiter().GetResult()` は `.Result` や `.Wait()` と違って、失敗したときに `AggregateException` に包まず、元の例外（`EngineCommandException` など）をそのまま投げ直します。呼ぶ側が `catch (EngineCommandException)` と書けるのはこの性質のおかげです。ただし、UI スレッドから呼んではいけません。エンジンが固まったとき、時間切れまでウィンドウが固まります。描画スレッドのような専用のスレッドから呼んでください。
 
 ## 4. 動かして確かめる
 
-エンジンとクライアントを実際に動かします。C# のコンソール アプリを作って `IEngineTransport.cs`、`Framing.cs`、`TcpTransport.cs`、`EngineClient.cs` を追加します。`Program.cs` は次のとおりです。
+エンジンとクライアントを実際に動かします。C# のコンソール アプリを作って、`IEngineTransport.cs`、`Framing.cs`、`TcpTransport.cs`、`EngineClient.cs` を追加します。`Program.cs` は次のとおりです。
 
 ```csharp title="Program.cs"
 using System.Diagnostics;
@@ -629,24 +629,24 @@ add(20, 22) -> 42
 エンジンの終了コード: 0
 ```
 
-`ping` と `add` がエンジンから返ってきました。知らない命令には `ok: false` の返事が返りクライアントでは `EngineCommandException` になります。接続は生きたままです。100 件を返事を待たずに同時に送っても、すべて正しい返事が正しい要求に結びつきました。`id` の対応づけが働いています。最後にエディタが接続を閉じると、エンジンの読み取りが終わって、終了コード 0 で終わります。
+`ping` と `add` が、エンジンから返ってきました。知らない命令には `ok: false` の返事が返り、クライアントでは `EngineCommandException` になります。接続は生きたままです。100 件を返事を待たずに同時に送っても、すべて正しい返事が正しい要求に結びつきました。`id` の対応づけが働いています。最後にエディタが接続を閉じると、エンジンの読み取りが終わって、終了コード 0 で終わります。
 
 このコードは MSVC と .NET 10 で、実際にコンパイルして動かして確かめました。
 
-## ここまででできたこと
+## ここまでで、できたこと
 
 エディタとエンジンが別のプロセスとして、TCP で会話できるようになりました。このあとの章はこの最小の形に足していく順に進みます。
 
-- 第 60 章：この通信を Prest のエディタの構造に組み込む。エンジンの起動と `IEngineService` の差し替え
+- 第 60 章：この通信を Prest のエディタの構造に組み込む。エンジンの起動と、`IEngineService` の差し替え
 - 第 61 章：動いたものを安全で壊れにくくする。合言葉、固まりの検出、行儀のよい終了、テスト
 - 第 62 章：TCP の仕組みを詳しく知る。困ったときに引く章
 
-この章の最小の形にはまだ足りない所が残っています。他のプログラムが同じポートに繋いでくるエンジンが固まっても気づけない、閉じ方が乱暴、といった点です。動くものを先に作ってから直したほうが、何を守っているのかが分かるので、第 61 章にまとめてあります。
+この章の最小の形にはまだ足りない所が残っています。他のプログラムが同じポートに繋いでくる、エンジンが固まっても気づけない、閉じ方が乱暴、といった点です。動くものを先に作ってから直したほうが、何を守っているのかが分かるので、第 61 章にまとめてあります。
 
 ## よくあるミス
 
 ??? failure "標準出力の fflush を忘れる"
-    何が起きるか：パイプに繋がった標準出力は、バッファされます。`port=NNNN` がバッファに留まったままエディタが待ち続けます。
+    何が起きるか：パイプに繋がった標準出力は、バッファされます。`port=NNNN` がバッファに留まったまま、エディタが待ち続けます。
 
     対処：`std::fflush(stdout)` を呼びます。標準出力はポートの通知だけにして、ログは標準エラーに書きます。
 
@@ -656,7 +656,7 @@ add(20, 22) -> 42
     対処：`ConnectAsync` が成功してから、`NetworkStream` を作ります。
 
 ??? failure "recv や Read を 1 回呼んで、メッセージが全部届いたと思う"
-    何が起きるか：細切れに届いたときに長さや本文が足りないまま処理して、データが壊れます。普段は動いて負荷が高いときや大きなメッセージのときだけ壊れるので、見つけにくい不具合になります。
+    何が起きるか：細切れに届いたときに、長さや本文が足りないまま処理して、データが壊れます。普段は動いて、負荷が高いときや大きなメッセージのときだけ壊れるので、見つけにくい不具合になります。
 
     対処：必要なバイト数が揃うまで読み続けます（C++ の `RecvExact`、C# の `ReadExactlyAsync`）。
 
@@ -668,14 +668,14 @@ add(20, 22) -> 42
 ## これだけ覚える
 
 - TCP はバイトの流れ。メッセージの切れ目はアプリが決める。この章では 4 バイトの長さ＋ UTF-8 の JSON にした。
-- 要求には `id` を付けて返事に写す。返事は `id` で返事待ちの表から探す。
-- 失敗は 2 種類。エンジンの「失敗です」（`EngineCommandException`）と接続の切れ（`EngineDisconnectedException`）。
+- 要求には `id` を付けて、返事に写す。返事は `id` で、返事待ちの表から探す。
+- 失敗は 2 種類。エンジンの「失敗です」（`EngineCommandException`）と、接続の切れ（`EngineDisconnectedException`）。
 - 読むループは書く処理とは別のタスクで、常に回す。
 - 待ち受けは `127.0.0.1` だけ。ポートは 0 で OS に選ばせて、エンジンが標準出力で知らせる。
 
-## 確かめたもの確かめていないもの
+## 確かめたもの、確かめていないもの
 
-!!! note "確かめたもの確かめていないもの"
+!!! note "確かめたもの、確かめていないもの"
     確かめたもの：`TcpServer.cpp` は MSVC でコンパイルが通った。C# の `EngineClient`、`TcpTransport`、`Framing`、`Program.cs` は .NET 10 でコンパイルして、`TcpServer.exe` と実際に繋いで動かした（上の実行結果）。
     確かめていないもの：本物のエンジンの命令処理とは繋いでいない。複数のエディタが同時に繋ぐ構成（このサーバーは 1 人を相手にして終わる）。`FindString` と `FindNumber` は確認用の簡易な読み方で、エスケープを含む JSON は正しく読めない。
 
@@ -683,6 +683,6 @@ add(20, 22) -> 42
 
 - [第 60 章 TCP 編 2：Prest のエディタに組み込む](60-tcp-editor.md)（次の章。エンジンの起動と `IEngineService` の差し替え）
 - [第 61 章 TCP 編 3：安全で壊れにくくする](61-tcp-hardening.md)（合言葉、ハートビート、行儀のよい終了、テスト）
-- [第 62 章 TCP を深く知る：バイトの流れとして使うために](62-tcp-deep.md)（Nagle、ウィンドウ、切断などこの章で出た話の詳細）
+- [第 62 章 TCP を深く知る：バイトの流れとして使うために](62-tcp-deep.md)（Nagle、ウィンドウ、切断など、この章で出た話の詳細）
 - [第 53 章 プロセスを分ける：落ちても生きる構成](53-process-split.md)
 - [第 54 章 IEngineService を差し替える](54-remote-engine-service.md)

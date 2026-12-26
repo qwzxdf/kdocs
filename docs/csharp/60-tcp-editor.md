@@ -7,15 +7,15 @@ tags:
 
 # 第 60 章 TCP 編 2：Prest のエディタに組み込む
 
-第 59 章でエンジンの exe とエディタが TCP で会話できるようになりました。ただしそれは、確認用のコンソール アプリの上の話です。この章では同じ仕組みを<strong>実際のエディタ（Prest）の構造に組み込みます</strong>。エディタが起動したらエンジンのプロセスを起動して、ポートが分かるまで待って繋ぎこれまで P/Invoke で呼んでいた `IEngineService` の中身を、通信に置き換えます。
+第 59 章で、エンジンの exe とエディタが TCP で会話できるようになりました。ただしそれは、確認用のコンソール アプリの上の話です。この章では同じ仕組みを<strong>実際のエディタ（Prest）の構造に組み込みます</strong>。エディタが起動したらエンジンのプロセスを起動して、ポートが分かるまで待って繋ぎ、これまで P/Invoke で呼んでいた `IEngineService` の中身を、通信に置き換えます。
 
-この章でもまず動かすことを優先します。合言葉による守りやエンジンが固まったときの見つけ方は、動くものができたあとの第 61 章で足します。
+この章でも、まず動かすことを優先します。合言葉による守りや、エンジンが固まったときの見つけ方は、動くものができたあとの第 61 章で足します。
 
 !!! abstract "この章で足す・直すもの"
     - `Editor/Engine/EngineProcess.cs`（新規）：エンジンの exe を起動して、ポート番号を受け取る
     - `Editor/Engine/RemoteEngineService.cs`（新規）：`IEngineService` を `EngineClient` 越しに実装する
     - `Editor/App.xaml.cs`（変更）：登録を `PInvokeEngineService` から差し替える
-    - `EngineHost/TcpServer.cpp`（変更）：`Dispatch` にエンジンを動かす命令を足す
+    - `EngineHost/TcpServer.cpp`（変更）：`Dispatch` に、エンジンを動かす命令を足す
 
 ## いまの構造を見る
 
@@ -35,9 +35,9 @@ public interface IEngineService : IDisposable
 }
 ```
 
-実装は `PInvokeEngineService` で `PrestAPI.dll` の `pe_engine_create` や `pe_engine_tick` を直接呼んでいます。呼び出し側の `RenderLoop` は `IEngineService` しか知りません。だから、別プロセスにするときも <strong>呼び出し側を変えずに `IEngineService` の実装だけを差し替えれば済みます</strong>。窓口の後ろ側を替えるだけという第 54 章の考え方がそのまま使えます。
+実装は `PInvokeEngineService` で、`PrestAPI.dll` の `pe_engine_create` や `pe_engine_tick` を直接呼んでいます。呼び出し側の `RenderLoop` は `IEngineService` しか知りません。だから、別プロセスにするときも <strong>呼び出し側を変えずに、`IEngineService` の実装だけを差し替えれば済みます</strong>。窓口の後ろ側を替えるだけという、第 54 章の考え方がそのまま使えます。
 
-もう 1 つ確かめておくことがあります。`RenderLoop` は `IEngineService` の各メソッドを `Render` という名前の専用のスレッドから呼びます（`RenderLoop.Run` の中で `_engine.Initialize` を呼んでいます）。UI スレッドではありません。だから、`IEngineService` の同期的なメソッドの中で通信の返事を待っても、ウィンドウは固まりません。第 59 章で「同期のコードから呼ぶときは UI スレッドを避ける」と書いた条件が、ここでは満たされています。
+もう 1 つ、確かめておくことがあります。`RenderLoop` は `IEngineService` の各メソッドを `Render` という名前の専用のスレッドから呼びます（`RenderLoop.Run` の中で `_engine.Initialize` を呼んでいます）。UI スレッドではありません。だから、`IEngineService` の同期的なメソッドの中で通信の返事を待っても、ウィンドウは固まりません。第 59 章で「同期のコードから呼ぶときは UI スレッドを避ける」と書いた条件が、ここでは満たされています。
 
 ## 1. エンジンを起動する
 
@@ -66,7 +66,7 @@ public static class EngineProcess
         process.BeginErrorReadLine();         // 標準エラーは、読み捨てる（ログに回すなら、ここで受ける）
 ```
 
-`RedirectStandardOutput = true` でエンジンの標準出力をエディタが読める状態にします。`RedirectStandardError` も有効にして `BeginErrorReadLine` を呼んでいるのは、読み手がいないとパイプのバッファが満杯になって、エンジンのログの書き込みが止まってしまうからです。ここでは読み捨てるだけにしてあります。エディタのログに流したいときはこの行にイベントを付けます。
+`RedirectStandardOutput = true` で、エンジンの標準出力をエディタが読める状態にします。`RedirectStandardError` も有効にして `BeginErrorReadLine` を呼んでいるのは、読み手がいないとパイプのバッファが満杯になって、エンジンのログの書き込みが止まってしまうからです。ここでは読み捨てるだけにしてあります。エディタのログに流したいときはこの行にイベントを付けます。
 
 ```csharp title="Editor/Engine/EngineProcess.cs（続き）"
         try
@@ -103,9 +103,9 @@ public static class EngineProcess
 }
 ```
 
-`Task.WhenAny` で 3 つのうち最初に終わったものを待ちます。「ポートの行が来た」「プロセスが終わった」「時間切れ」です。標準出力を読む作りなら短い間隔で `HasExited` を見て回る必要がなく、3 つのどれが先かが一度に分かります。
+`Task.WhenAny` で、3 つのうち最初に終わったものを待ちます。「ポートの行が来た」「プロセスが終わった」「時間切れ」です。標準出力を読む作りなら、短い間隔で `HasExited` を見て回る必要がなく、3 つのどれが先かが一度に分かります。
 
-プロセスが起動の途中で終わった場合は、標準出力が閉じられて `lineTask` が `null` で終わります。`exitTask` もほぼ同時に終わります。`WhenAny` はどちらが先に見えるか決まっていないので、どちらも「起動中に終わった」として扱い終了コードを例外に載せます。
+プロセスが起動の途中で終わった場合は、標準出力が閉じられて、`lineTask` が `null` で終わります。`exitTask` もほぼ同時に終わります。`WhenAny` はどちらが先に見えるか決まっていないので、どちらも「起動中に終わった」として扱い、終了コードを例外に載せます。
 
 手元で 4 つの場合を確かめました。
 
@@ -116,7 +116,7 @@ public static class EngineProcess
 [D] 想定外の出力: InvalidDataException: 想定外の出力: hello (41 ms)
 ```
 
-正常なら 28 ミリ秒でポートが分かりました。起動してすぐ終わる場合は終了コードつきの例外になります。何も出力しない場合は指定した 1 秒で時間切れです。「待たされたあげくの時間切れ」ではなく、「すぐ分かる理由つきの失敗」になるという設計が、そのまま働いています（B は `cmd /c exit 3`、C は 5 秒黙る `cmd`、D は `echo hello` で再現しました）。
+正常なら 28 ミリ秒でポートが分かりました。起動してすぐ終わる場合は終了コードつきの例外になります。何も出力しない場合は指定した 1 秒で時間切れです。「待たされたあげくの時間切れ」ではなく、「すぐ分かる、理由つきの失敗」になるという設計が、そのまま働いています（B は `cmd /c exit 3`、C は 5 秒黙る `cmd`、D は `echo hello` で再現しました）。
 
 ## 2. IEngineService を通信で実装する
 
@@ -186,15 +186,15 @@ public sealed class RemoteEngineService : IEngineService
 }
 ```
 
-`Initialize` の中でエンジンの起動と接続まで行うのがこの作りの要です。`PInvokeEngineService.Initialize` が `pe_engine_create` を呼んでいた場所で、代わりに「プロセスを起動して繋ぐ」ことになります。これで `RenderLoop` からも DI の登録からも起動の処理が見えなくなります。`IEngineService` の約束は変わりません。
+`Initialize` の中で、エンジンの起動と接続まで行うのがこの作りの要です。`PInvokeEngineService.Initialize` が `pe_engine_create` を呼んでいた場所で、代わりに「プロセスを起動して繋ぐ」ことになります。これで、`RenderLoop` からも DI の登録からも起動の処理が見えなくなります。`IEngineService` の約束は変わりません。
 
-`Call` が `GetAwaiter().GetResult()` で同期的に待つのは、先ほど見たとおり `Render` スレッドから呼ばれるからです。`Tick` は毎フレーム呼ばれるので、1 フレームごとに 1 往復の通信が起きます。同じ PC の中の往復は 100 マイクロ秒に届かない速さです（第 62 章の実測）。60 fps（1 フレーム約 16.7 ミリ秒）なら通信が占める割合はごく小さいです。
+`Call` が `GetAwaiter().GetResult()` で同期的に待つのは、先ほど見たとおり `Render` スレッドから呼ばれるからです。`Tick` は毎フレーム呼ばれるので、1 フレームごとに 1 往復の通信が起きます。同じ PC の中の往復は 100 マイクロ秒に届かない速さです（第 62 章の実測）。60 fps（1 フレーム約 16.7 ミリ秒）なら、通信が占める割合はごく小さいです。
 
-`Dispose` は接続を閉じてエンジンが自分で終わるのを最大 2 秒待ち終わらなければ強制終了します。エンジンを残さないための最低限の後始末です。もっと行儀のよい閉じ方は第 61 章で扱います。
+`Dispose` は接続を閉じて、エンジンが自分で終わるのを最大 2 秒待ち、終わらなければ強制終了します。エンジンを残さないための、最低限の後始末です。もっと行儀のよい閉じ方は第 61 章で扱います。
 
 ## 3. エンジン側に命令を足す
 
-第 59 章の `Dispatch` にエンジンを動かす命令を足します。エンジンの exe は `PrestAPI` の関数を直接呼べるので、`PInvokeEngineService` が呼んでいた `pe_engine_create` などをそのまま使えます。
+第 59 章の `Dispatch` に、エンジンを動かす命令を足します。エンジンの exe は `PrestAPI` の関数を直接呼べるので、`PInvokeEngineService` が呼んでいた `pe_engine_create` などをそのまま使えます。
 
 ```cpp title="EngineHost/TcpServer.cpp（変更：Dispatch に命令を足す）"
 // 本物は、JSON ライブラリ（nlohmann など）で読む。ここでは、第 59 章の読み方に数値用を足す
@@ -252,11 +252,11 @@ std::string Dispatch(const std::string& request) {
 
 この断片の `PrestEngineDesc` のメンバー名、`PREST_OK` の名前、`pe_engine_destroy` を呼ぶ後始末の置き場所は Prest の `PrestAPI.h` に合わせて確かめてください。名前を推測で書いた所があります。`input` 命令は `pe_engine_send_input` に `PrestInputEvent` を作って渡す形で、`tick` と同じ要領で足せます。
 
-`g_engine` はエンジンが 1 つだけという前提のグローバル変数です。サーバーが 1 人のエディタだけを相手にする（第 59 章）ので、この形で足ります。プロセスが終わる前に `pe_engine_destroy` で壊す処理を `ServeOnce` を抜けたあとに足しておきます。
+`g_engine` はエンジンが 1 つだけという前提の、グローバル変数です。サーバーが 1 人のエディタだけを相手にする（第 59 章）ので、この形で足ります。プロセスが終わる前に `pe_engine_destroy` で壊す処理を `ServeOnce` を抜けたあとに足しておきます。
 
 ## 4. DI の登録を差し替える
 
-最後に、エディタの登録を差し替えます。`App.xaml.cs` の `RegisterTypes` のこの 1 行です。
+最後に、エディタの登録を差し替えます。`App.xaml.cs` の `RegisterTypes` の、この 1 行です。
 
 ```csharp title="Editor/App.xaml.cs（変更）"
 // before
@@ -269,38 +269,38 @@ containerRegistry.RegisterSingleton<IEngineService>(() =>
 
 `RemoteEngineService` のコンストラクターは exe のパスを 1 つ受け取るだけです。`RenderLoop` も `IRenderLoop` を使うほかのクラスも 1 行も変えません。通信路を TCP から別のものに替えたくなったときも `RemoteEngineService` の中の `TcpTransport` を差し替えるだけで済みます（第 59 章の `IEngineTransport`）。
 
-`PrestEngineHost.exe` は第 59 章の `TcpServer.cpp` に前の節の命令を足してビルドしたものです。エディタの出力フォルダに置いてください。名前と置き場所は Prest のビルドの設定に合わせて決めます。
+`PrestEngineHost.exe` は第 59 章の `TcpServer.cpp` に、前の節の命令を足してビルドしたものです。エディタの出力フォルダに置いてください。名前と置き場所は Prest のビルドの設定に合わせて決めます。
 
 ## 動かして確かめる順番
 
-この章の内容は Prest 本体では動かして確かめていません。手順を分けて 1 つずつ確かめると、どこで失敗したのかが分かります。
+この章の内容は Prest 本体では動かして確かめていません。手順を分けて、1 つずつ確かめると、どこで失敗したのかが分かります。
 
 1. エンジンの exe を単体で起動する。標準出力に `port=NNNN` が出ることを確かめる
 2. 第 59 章の `Program.cs` で、`ping` が返ることを確かめる
-3. `init`、`tick` を足してウィンドウなしで（または、固定のウィンドウで）呼べることを確かめる
-4. `RemoteEngineService` に差し替えてエディタを起動する
-5. エディタを閉じたときエンジンのプロセスが残っていないこと（タスク マネージャー）を確かめる
+3. `init`、`tick` を足して、ウィンドウなしで（または、固定のウィンドウで）呼べることを確かめる
+4. `RemoteEngineService` に差し替えて、エディタを起動する
+5. エディタを閉じたとき、エンジンのプロセスが残っていないこと（タスク マネージャー）を確かめる
 
 ## 残っていること
 
-この章でエンジンが別のプロセスとして動くところまでは来ました。ただし、次のことはまだ手をつけていません。
+この章で、エンジンが別のプロセスとして動くところまでは来ました。ただし、次のことはまだ手をつけていません。
 
-- <strong>描画先のウィンドウ</strong>：`init` に渡した `window` は、エディタのウィンドウのハンドルです。別のプロセスが他のプロセスのウィンドウに描画する構成は、そのままでは安定して動かない場合があります。第 56 章で描画結果の渡し方を扱います
+- <strong>描画先のウィンドウ</strong>：`init` に渡した `window` は、エディタのウィンドウのハンドルです。別のプロセスが他のプロセスのウィンドウに描画する構成は、そのままでは安定して動かない場合があります。第 56 章で、描画結果の渡し方を扱います
 - <strong>落ちたときの立て直し</strong>：エンジンのプロセスが落ちると、`RemoteEngineService` の呼び出しが `EngineDisconnectedException` で失敗します。再起動は第 57 章の仕組みで足します
-- <strong>安全と固まりの検出</strong>：合言葉、ハートビート、行儀のよい終了は第 61 章です
+- <strong>安全と、固まりの検出</strong>：合言葉、ハートビート、行儀のよい終了は第 61 章です
 
 ## これだけ覚える
 
-- `IEngineService` の窓口があるから実装を差し替えるだけで別プロセスにできる。呼び出し側は変えない。
+- `IEngineService` の窓口があるから、実装を差し替えるだけで別プロセスにできる。呼び出し側は変えない。
 - 起動は「プロセスを起動 → 標準出力の `port=` を待つ → 1 回だけ繋ぐ」。待つのはポートの行・プロセスの終了・時間切れの 3 つのうち最初のもの。
 - 同期のメソッドの中で通信を待ってよいのは、呼ぶのが UI スレッドではないとき。Prest では `Render` スレッドから呼ばれる。
 - エンジン側は `Dispatch` に命令を足すだけで増やせる。通信の部分はそのまま使える。
 
-## 確かめたもの確かめていないもの
+## 確かめたもの、確かめていないもの
 
-!!! note "確かめたもの確かめていないもの"
-    確かめたもの：`EngineProcess.StartAsync` は.NET 10 でコンパイルして、第 59 章の `TcpServer.exe` と実際に繋いで動かした（正常な起動、すぐ終わる何も出力しない想定外の出力の 4 つ）。
-    確かめていないもの：`RemoteEngineService` の C# とエンジン側に足した `Dispatch` の C++ は、Prest 本体に入れてコンパイルしていない（`PrestEngineDesc` や `PREST_OK` などの名前は、`PrestAPI.h` で確かめてください）。`input` 命令。`init` に渡したウィンドウ ハンドルを別のプロセスのエンジンが使って描画できるか。
+!!! note "確かめたもの、確かめていないもの"
+    確かめたもの：`EngineProcess.StartAsync` は.NET 10 でコンパイルして、第 59 章の `TcpServer.exe` と実際に繋いで動かした（正常な起動、すぐ終わる、何も出力しない、想定外の出力の 4 つ）。
+    確かめていないもの：`RemoteEngineService` の C# と、エンジン側に足した `Dispatch` の C++ は、Prest 本体に入れてコンパイルしていない（`PrestEngineDesc` や `PREST_OK` などの名前は、`PrestAPI.h` で確かめてください）。`input` 命令。`init` に渡したウィンドウ ハンドルを別のプロセスのエンジンが使って描画できるか。
 
 ## 関連ページ
 

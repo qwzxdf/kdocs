@@ -14,14 +14,14 @@ tags:
 `#include <cereal/archives/binary.hpp>`
 </div>
 
-**cereal**（シリアル）は C++ のオブジェクトをバイナリ・JSON・XMLに保存して、また読み戻すためのライブラリです。自分の型に `serialize` という関数を 1 つ書くだけで、同じ関数で保存と読み込みの両方ができるのが最大の特徴です（書く順番と読む順番がずれるミスが起きません）。`std::vector`、`std::map`、`std::string` などの STL のコンテナや `std::shared_ptr`・`std::unique_ptr`、さらに継承したクラス（ポリモーフィズム） の保存にも対応していて、クラスごとのバージョン番号の仕組みも最初から入っています。ヘッダオンリーで導入も簡単なので、「C++ でセーブデータをバイナリで保存する」ときの定番になっています。
+**cereal**（シリアル）は C++ のオブジェクトをバイナリ・JSON・XMLに保存して、また読み戻すためのライブラリです。自分の型に `serialize` という関数を 1 つ書くだけで、同じ関数で保存と読み込みの両方ができるのが最大の特徴です（書く順番と読む順番がずれるミスが起きません）。`std::vector`、`std::map`、`std::string` などの STL のコンテナや、`std::shared_ptr`・`std::unique_ptr`、さらに継承したクラス（ポリモーフィズム） の保存にも対応していて、クラスごとのバージョン番号の仕組みも最初から入っています。ヘッダオンリーで導入も簡単なので、「C++ でセーブデータをバイナリで保存する」ときの定番になっています。
 
 !!! tip "ポイント"
     - <strong>バイナリのセーブデータはまずこれ。</strong> 型に `serialize` を 1 つ書けば、保存と読み込みの両方ができる。
     - 使う型に合わせて **`cereal/types/vector.hpp`** などのヘッダを include する（忘れるとコンパイルエラー）。
     - アーカイブはスコープ `{}` で囲んで、必ず破棄してからファイルやデータを使う。
     - 後から形が変わる型には `CEREAL_CLASS_VERSION` と `serialize(Archive&, std::uint32_t version)` でバージョンを付ける。
-    - 普通のポインタ（`T*`）は保存できない。`unique_ptr` / `shared_ptr` にするか ID で保存する。
+    - 普通のポインタ（`T*`）は保存できない。`unique_ptr` / `shared_ptr` にするか、ID で保存する。
     - 違う CPU（エンディアン）の間でやり取りするなら `PortableBinaryArchive`。
 
 ## 導入 {#install}
@@ -37,15 +37,15 @@ tags:
 
 === "vcpkg"
 
-    1. 初回だけ Developer PowerShell で `vcpkg integrate install` を実行する（[準備](../../vs/libraries.md#vcpkg)）
+    1. 初回だけ、Developer PowerShell で `vcpkg integrate install` を実行する（[準備](../../vs/libraries.md#vcpkg)）
     2. ライブラリを入れる
 
         ```powershell
         vcpkg install cereal:x64-windows
         ```
 
-        （マニフェスト モードなら `vcpkg.json` の `dependencies` に `"cereal"` を足す）
-    3. プロジェクトには何も設定せずに `#include <cereal/archives/binary.hpp>` と書けば使える
+        （マニフェスト モードなら、`vcpkg.json` の `dependencies` に `"cereal"` を足す）
+    3. プロジェクトには何も設定せずに、`#include <cereal/archives/binary.hpp>` と書けば使える
 
     CMake から使うときは次のように書きます。
 
@@ -75,13 +75,13 @@ tags:
 
 ## 仕組み：アーカイブと serialize 関数
 
-cereal は**アーカイブ**（保存先・読み込み元の形式）と型ごとの `serialize` 関数の 2 つでできています。
+cereal は**アーカイブ**（保存先・読み込み元の形式）と、型ごとの `serialize` 関数の 2 つでできています。
 
 <div class="anim" data-type="graph" data-label="cereal：同じ serialize が、保存にも読み込みにも">
 n ser serialize関数 0 1 hit
 n out 出力アーカイブ 2 0
 n in 入力アーカイブ 2 2
-# 型ごとに serialize を 1 つだけ書く
+# 型ごとに、serialize を 1 つだけ書く
 ---
 n ser serialize関数 0 1
 n out 出力アーカイブ 2 0 hit
@@ -89,7 +89,7 @@ n in 入力アーカイブ 2 2 dim
 n file ファイル 4 0 new
 l ser out hit 保存
 l out file new 書く
-# 出力アーカイブを渡すと ar(a, b, c) は「書く」になる
+# 出力アーカイブを渡すと、ar(a, b, c) は「書く」になる
 ---
 n ser serialize関数 0 1
 n out 出力アーカイブ 2 0 dim
@@ -97,11 +97,11 @@ n in 入力アーカイブ 2 2 hit
 n file ファイル 4 2
 l ser in hit 読み込み
 l file in hit 読む
-# 入力アーカイブを渡すと同じ ar(a, b, c) が「読む」になる（順番がずれない）
+# 入力アーカイブを渡すと、同じ ar(a, b, c) が「読む」になる（順番がずれない）
 </div>
 
 
-`ar(name, level, items);` という同じ 1 行が保存用のアーカイブが渡されたときは「書く」、読み込み用のアーカイブが渡されたときは「読む」になります。そのため、保存と読み込みで順番がずれることがありません。アーカイブを入れ替えれば同じ `serialize` 関数でバイナリにも JSON にもなります。
+`ar(name, level, items);` という同じ 1 行が保存用のアーカイブが渡されたときは「書く」、読み込み用のアーカイブが渡されたときは「読む」になります。そのため、保存と読み込みで順番がずれることがありません。アーカイブを入れ替えれば、同じ `serialize` 関数でバイナリにも JSON にもなります。
 
 ## 関数一覧
 
@@ -227,7 +227,7 @@ bool LoadGame(SaveData& data, const char* path) {
 
 ## 型に対応させるヘッダ
 
-cereal は**使う型ごとにヘッダを include します。忘れると `cereal could not find any output serialization functions` のような長いエラーになります。
+cereal は**使う型ごとにヘッダを include します。忘れると、`cereal could not find any output serialization functions` のような長いエラーになります。
 
 - `cereal/types/string.hpp`: `std::string`
 - `cereal/types/vector.hpp`: `std::vector`
@@ -256,7 +256,7 @@ cereal は**使う型ごとにヘッダを include します。忘れると `cer
 | `JSONOutputArchive` / `JSONInputArchive` | `cereal/archives/json.hpp` | JSON | 人が読める。デバッグに便利。大きく遅い |
 | `XMLOutputArchive` / `XMLInputArchive` | `cereal/archives/xml.hpp` | XML | 人が読める。ほぼ使わない |
 
-開発中は JSON アーカイブで保存して中身を確認し、製品版ではバイナリにするという使い分けが同じ `serialize` 関数のままできます。
+開発中は JSON アーカイブで保存して中身を確認し、製品版ではバイナリにする、という使い分けが同じ `serialize` 関数のままできます。
 
 ## 自作の型を対応させる 5 つの書き方
 
@@ -315,15 +315,15 @@ int main() {
 Alice Lv.12 500G
 ```
 
-- 保存するとき cereal はその型のバージョン番号（4 バイト）をデータに書きます。同じ型が何度出てきても書くのは最初の 1 回だけです。
+- 保存するとき、cereal はその型のバージョン番号（4 バイト）をデータに書きます。同じ型が何度出てきても、書くのは最初の 1 回だけです。
 - 読み込むときはデータに書かれていたバージョン番号が `version` に入ってきます。古いセーブ（バージョン 1）を読むと `version` は 1 なので、`gold` は読まれずデフォルトの 0 のままになります。
-- `CEREAL_CLASS_VERSION` を書かない型はバージョン 0 として扱われバージョン番号はデータに書かれません。
+- `CEREAL_CLASS_VERSION` を書かない型はバージョン 0 として扱われ、バージョン番号はデータに書かれません。
 
 !!! warning "最初からバージョンを付けておく"
     バージョンを付けていなかった型に後から `CEREAL_CLASS_VERSION` を付けると、古いデータにはバージョン番号の 4 バイトが無いので、読み込みがずれて壊れます。リリースする（他の人に配る）型には最初から `CEREAL_CLASS_VERSION(T, 1)` を付けておきます。
 
 !!! note "バイナリは「順番」が全て"
-    バイナリアーカイブには名前もデータの種類も書かれていません。書いた順番に読むだけです。メンバの順番を入れ替える型を `int` から `std::int64_t` に変えるといった変更は、必ずバージョンで分岐させます。
+    バイナリアーカイブには名前もデータの種類も書かれていません。書いた順番に読むだけです。メンバの順番を入れ替える、型を `int` から `std::int64_t` に変える、といった変更は、必ずバージョンで分岐させます。
 
 ## 継承したクラスを保存する（ポリモーフィズム）
 
@@ -410,8 +410,8 @@ int main() {
 コウモリ HP10
 ```
 
-- `cereal::base_class<Enemy>(this)` で親クラスの部分も一緒に保存します。忘れると親のメンバ（`hp_`）が保存されません。
-- 登録マクロはヘッダではなく .cpp に書くかアーカイブのヘッダを include した後に書きます。DLL や静的ライブラリをまたぐときは `CEREAL_REGISTER_DYNAMIC_INIT` も必要になることがあります。
+- `cereal::base_class<Enemy>(this)` で、親クラスの部分も一緒に保存します。忘れると親のメンバ（`hp_`）が保存されません。
+- 登録マクロはヘッダではなく .cpp に書くか、アーカイブのヘッダを include した後に書きます。DLL や静的ライブラリをまたぐときは `CEREAL_REGISTER_DYNAMIC_INIT` も必要になることがあります。
 - 登録した型の名前（`"Slime"`）がデータに保存されるので、クラス名を変えると古いデータが読めなくなります。`CEREAL_REGISTER_TYPE_WITH_NAME(Slime, "slime")` で名前を固定しておくと安全です。
 
 ## ポインタの扱い
@@ -431,10 +431,10 @@ cereal はエラーを**例外**（`cereal::Exception`、`std::runtime_error` �
 
 - データが途中で切れている: `cereal::Exception`（`Failed to read N bytes from input stream!`）
 - JSON のキーが見つからない: `cereal::Exception`（JSON アーカイブのとき）
-- 型や順番がずれている（バイナリ）: エラーにならないことがある。おかしな値が読まれたり巨大な要素数を読んでメモリ不足（`std::bad_alloc`）になったりする
+- 型や順番がずれている（バイナリ）: エラーにならないことがある。おかしな値が読まれたり、巨大な要素数を読んでメモリ不足（`std::bad_alloc`）になったりする
 
 !!! danger "バイナリアーカイブは「間違ったデータ」を見分けられない"
-    バイナリアーカイブはデータの中に型の情報を持っていません。違う型のデータや壊れたデータを読むとエラーにならずにでたらめな値になることがあります。特に、要素数が壊れていると「40 億個の vector を確保しようとする」などが起きます。セーブデータには先頭にマジックナンバー（`'SAVE'` などの決まった値）とバージョン<strong>、</strong>最後にチェックサム（CRC32 など）<strong> を付けて、壊れていたら読まないようにします。インターネットから来るデータなど </strong>信用できないデータを cereal のバイナリで読むのは危険です。
+    バイナリアーカイブはデータの中に型の情報を持っていません。違う型のデータや壊れたデータを読むと、エラーにならずにでたらめな値になることがあります。特に、要素数が壊れていると「40 億個の vector を確保しようとする」などが起きます。セーブデータには先頭にマジックナンバー（`'SAVE'` などの決まった値）とバージョン<strong>、</strong>最後にチェックサム（CRC32 など）<strong> を付けて、壊れていたら読まないようにします。インターネットから来るデータなど、</strong>信用できないデータを cereal のバイナリで読むのは危険です。
 
 ## 速さとサイズの特徴
 
@@ -443,7 +443,7 @@ cereal はエラーを**例外**（`cereal::Exception`、`std::runtime_error` �
 - JSON アーカイブ: 中で RapidJSON を使う。バイナリよりずっと大きく遅いが、デバッグに便利
 - コンパイル時間: テンプレートを多く使うので、少し長くなる
 
-学生のゲームのセーブデータなら速さが問題になることはまずありません。
+学生のゲームのセーブデータなら、速さが問題になることはまずありません。
 
 ## 公式の Home・Quick Start・Archives・Serialization Functions から {#official}
 
@@ -451,51 +451,51 @@ cereal はエラーを**例外**（`cereal::Exception`、`std::runtime_error` �
 
 ### cereal の設計の狙い {#goals}
 
-cereal は C++11 のヘッダーオンリーのシリアライズ ライブラリで、外部のライブラリに依存しません。目標は速さ・小さいフットプリント・拡張のしやすさの 3 つです。公式は Boost.Serialization と比べて、普通はより速くバイナリの出力が小さく（小さなオブジェクトで特に差が出る）、ソースが読みやすいと書いています。構文は Boost にとても近く、移行しやすいうえ Boost と違って、どの種類の関数を探すかを指定しなくても、cereal が自動で見つけます。ライセンスは BSD（3 条項）です。
+cereal は C++11 のヘッダーオンリーのシリアライズ ライブラリで、外部のライブラリに依存しません。目標は速さ・小さいフットプリント・拡張のしやすさの 3 つです。公式は Boost.Serialization と比べて、普通はより速く、バイナリの出力が小さく（小さなオブジェクトで特に差が出る）、ソースが読みやすい、と書いています。構文は Boost にとても近く、移行しやすいうえ、Boost と違って、どの種類の関数を探すかを指定しなくても、cereal が自動で見つけます。ライセンスは BSD（3 条項）です。
 
 最大の違いは**オブジェクトの追跡をしない**ことです。Boost はオブジェクトの同一性を追跡するので、生ポインターや参照を保存できますが、そのぶん重くなります。cereal はこれをやめて小さく速くしたので、**生ポインターと参照は保存できません**。`std::shared_ptr` や `std::unique_ptr` のようなスマート ポインターは保存できます。
 
-公式の対応コンパイラは g++ 4.7.3 以上、clang++ 3.3 以上、MSVC 2013 以上です。ほかのコンパイラ（ICC など）でも動くことがありますが、優先されません。標準ライブラリは libstdc++ と libc++ の両方で動きます。このサイトの C++23 の設定ならまず問題になりません。
+公式の対応コンパイラは g++ 4.7.3 以上、clang++ 3.3 以上、MSVC 2013 以上です。ほかのコンパイラ（ICC など）でも動くことがありますが、優先されません。標準ライブラリは libstdc++ と libc++ の両方で動きます。このサイトの C++23 の設定なら、まず問題になりません。
 
 ### 使い方の約束（Quick Start） {#quickstart_rules}
 
 導入はリリースの `include/cereal` のフォルダーをインクルード パスの通った所へコピーするだけです（ビルドするものはありません）。使い方は 3 つの約束に収まります。型に `serialize` を 1 つ書く。使うアーカイブのヘッダーを include する。ストリームを包んだアーカイブを作って、`operator()` で値を渡す。
 
-アーカイブは RAII で使います。出力は**アーカイブが破棄されるまで書き終わる保証がありません**。XML は木をメモリに作って、破棄のときに初めて出力します。だから、アーカイブはブロックの中で作り閉じた「あと」で、ファイルを読み戻します。同じ関数の中でアーカイブを生かしたまま続けてファイルを読むと中身が空か途中までです。
+アーカイブは RAII で使います。出力は**アーカイブが破棄されるまで書き終わる保証がありません**。XML は木をメモリに作って、破棄のときに初めて出力します。だから、アーカイブはブロックの中で作り、閉じた「あと」で、ファイルを読み戻します。同じ関数の中でアーカイブを生かしたまま、続けてファイルを読むと、中身が空か途中までです。
 
 名前と値の組（NVP）は JSON と XML でだけ意味があります。`CEREAL_NVP(x)` は変数名をそのまま名前にします。`cereal::make_nvp("name", x)` は名前を自分で決めます。名前を付けない値には自動で名前が付きます。読むときは名前は必須ではなく、順番が違っても読めます（次の「順番の違うデータ」）。バイナリのアーカイブは名前を無視して値だけを書くので、同じ `ar(CEREAL_NVP(x))` のコードが全部のアーカイブで通ります。
 
-公式は cereal を長期保存の形式にするなと明記しています。**保存したときと読むときは同じ版の cereal を使ってください**。ゲームの場合、セーブ データを製品のバージョンをまたいで読む必要があるので、型ごとのバージョン管理（上の「バージョン管理」の節）で互換を取るか保存形式に JSON などを使うほうが安全です。
+公式は cereal を長期保存の形式にするな、と明記しています。**保存したときと読むときは同じ版の cereal を使ってください**。ゲームの場合、セーブ データを製品のバージョンをまたいで読む必要があるので、型ごとのバージョン管理（上の「バージョン管理」の節）で互換を取るか、保存形式に JSON などを使うほうが安全です。
 
 ### アーカイブごとの注意（Serialization Archives） {#archives_notes}
 
-バイナリ（`binary.hpp`）は一番速く出力が一番小さくなります。エンディアンの違いは考えません。`std::fstream` を使うときは `std::ios::binary` を付けます。付けないと Windows で改行の変換が起きて、データが壊れます。ポータブル バイナリ（`portable_binary.hpp`）は保存した機械と読む機械のエンディアンを記録して、変換します。少しだけ余計な処理がかかります。
+バイナリ（`binary.hpp`）は一番速く、出力が一番小さくなります。エンディアンの違いは考えません。`std::fstream` を使うときは `std::ios::binary` を付けます。付けないと、Windows で改行の変換が起きて、データが壊れます。ポータブル バイナリ（`portable_binary.hpp`）は保存した機械と読む機械のエンディアンを記録して、変換します。少しだけ余計な処理がかかります。
 
-XML（`xml.hpp`）は人が読める代わりにサイズが大きくなるので、サイズが重要な場面には向きません。名前は NVP で付け無いときは通し番号の名前が自動でつきます。動的なコンテナー（`std::vector` など）の要素の数は、保存しません。読むときに子の数を調べられるからです。データを手で挿入できるのは動的なコンテナーだけです。浮動小数点の桁数は設定できます。ビット単位で同じ値に戻したいなら `float` で約 10 桁、`double` で約 20 桁、`long double` で約 40 桁が目安です。既定は `double` に十分な桁数です。内部では RapidXML を使います。
+XML（`xml.hpp`）は人が読める代わりにサイズが大きくなるので、サイズが重要な場面には向きません。名前は NVP で付け、無いときは通し番号の名前が自動でつきます。動的なコンテナー（`std::vector` など）の要素の数は、保存しません。読むときに、子の数を調べられるからです。データを手で挿入できるのは動的なコンテナーだけです。浮動小数点の桁数は設定できます。ビット単位で同じ値に戻したいなら、`float` で約 10 桁、`double` で約 20 桁、`long double` で約 40 桁が目安です。既定は `double` に十分な桁数です。内部では RapidXML を使います。
 
-JSON（`json.hpp`）は名前の扱いが XML に近いです。動的なコンテナーは JSON の配列になり固定長のコンテナー（`std::array` など）は JSON のオブジェクトになります。配列には手で挿入できますがオブジェクトには挿入できません。数値は JSON の数として書かれますが、`long long`・`unsigned long long`・`long double` だけは**文字列**として書かれます（JSON の数値の精度を超えるためです）。他のプログラムが JSON を読むならこの点に注意します。内部では RapidJSON を使います。XML と JSON は `saveBinaryValue` と `loadBinaryValue` で、バイト列を base64 にして入れることもできます。
+JSON（`json.hpp`）は名前の扱いが XML に近いです。動的なコンテナーは JSON の配列になり、固定長のコンテナー（`std::array` など）は JSON のオブジェクトになります。配列には手で挿入できますが、オブジェクトには挿入できません。数値は JSON の数として書かれますが、`long long`・`unsigned long long`・`long double` だけは**文字列**として書かれます（JSON の数値の精度を超えるためです）。他のプログラムが JSON を読むなら、この点に注意します。内部では RapidJSON を使います。XML と JSON は `saveBinaryValue` と `loadBinaryValue` で、バイト列を base64 にして入れることもできます。
 
 アーカイブのヘッダーはポリモーフィズムのための型登録より前に include します。登録のあとにアーカイブを include すると、登録が効かないことがあります。
 
 ### 順番の違うデータを読む（XML と JSON） {#out_of_order}
 
-JSON と XML は既定では前から順に読みます。次に読む名前と NVP の名前が違うと cereal は、現在の階層の中でその名前を探して、そこへ移ります。見つからないと例外です。移ったあとはまたそこから順に読みます。そのため、書き出しの順番と違う順番でデータを読んでも名前が合っていれば動きます。
+JSON と XML は既定では前から順に読みます。次に読む名前と NVP の名前が違うと、cereal は、現在の階層の中でその名前を探して、そこへ移ります。見つからないと例外です。移ったあとはまたそこから順に読みます。そのため、書き出しの順番と違う順番でデータを読んでも、名前が合っていれば動きます。
 
 ### 保存関数の規則（Serialization Functions） {#function_rules}
 
-型に対応させる関数はメンバー関数でも（内部）、非メンバー関数でも（外部）かまいません。1 つの `serialize` にまとめても `load` と `save` に分けてもかまいません。公式は 1 つの内部 `serialize` を好むが、読み込みのときにメモリを確保するなど分けたい場面があるなら分けることを勧めています。複数の形が書いてあると cereal は存在するものを自動で選び決められないときは、コンパイル時の static_assert で止めます。`save` は const でなければならず const でない `save` は、static_assert になります。外部の関数はその型の名前空間か `cereal` 名前空間に置きます。
+型に対応させる関数はメンバー関数でも（内部）、非メンバー関数でも（外部）かまいません。1 つの `serialize` にまとめても、`load` と `save` に分けてもかまいません。公式は 1 つの内部 `serialize` を好むが、読み込みのときにメモリを確保するなど、分けたい場面があるなら、分けることを勧めています。複数の形が書いてあると、cereal は存在するものを自動で選び、決められないときは、コンパイル時の static_assert で止めます。`save` は const でなければならず、const でない `save` は、static_assert になります。外部の関数はその型の名前空間か、`cereal` 名前空間に置きます。
 
-private や protected の関数を使うならクラスに `friend class cereal::access;` を書きます（`<cereal/access.hpp>`）。これは分割した `save` と `load` にも同じです。cereal は型にデフォルト コンストラクターがあることを前提にします。デフォルト コンストラクターが無いスマート ポインター先の型には、`load_and_construct` という専用の仕組みがあります。
+private や protected の関数を使うなら、クラスに `friend class cereal::access;` を書きます（`<cereal/access.hpp>`）。これは分割した `save` と `load` にも同じです。cereal は型にデフォルト コンストラクターがあることを前提にします。デフォルト コンストラクターが無いスマート ポインター先の型には、`load_and_construct` という専用の仕組みがあります。
 
-`save_minimal` と `load_minimal` は型を 1 つの算術値か `std::string` に縮めて出す仕組みです。JSON や XML のような読める形式で、余計なオブジェクトのノードが 1 つ減ります。シグネチャは決まっていてアーカイブを const 参照で受け取ります。`save_minimal` は値を返し `load_minimal` はその値を const 参照で受け取ります。
+`save_minimal` と `load_minimal` は型を 1 つの算術値か `std::string` に縮めて出す仕組みです。JSON や XML のような読める形式で、余計なオブジェクトのノードが 1 つ減ります。シグネチャは決まっていて、アーカイブを const 参照で受け取ります。`save_minimal` は値を返し、`load_minimal` はその値を const 参照で受け取ります。
 
-型のバージョンは関数に `std::uint32_t const version` という引数を足すだけで使えます。引数はどの書き方にも付けられ省略もできます。型のバージョンは `CEREAL_CLASS_VERSION(型, 番号)` で決めます。書かなければ 0 です。**バージョンを付けて保存したデータは、バージョンの引数が無い関数では読めずその逆もできません**。バージョンを使うならその型のすべての関数（`load` も `save` も）に引数を付けます。
+型のバージョンは関数に `std::uint32_t const version` という引数を足すだけで使えます。引数はどの書き方にも付けられ、省略もできます。型のバージョンは `CEREAL_CLASS_VERSION(型, 番号)` で決めます。書かなければ 0 です。**バージョンを付けて保存したデータは、バージョンの引数が無い関数では読めず、その逆もできません**。バージョンを使うなら、その型のすべての関数（`load` も `save` も）に引数を付けます。
 
-継承では基底クラスの関数も派生クラスに引き継がれます。基底が `serialize` を持ち派生が `load` と `save` を持つという形になると、cereal はどちらを使うか決められず static_assert で止まります。直すには型を明示して `cereal::specialize` の `member_load_save` を指定するか `CEREAL_SPECIALIZE_FOR_ALL_ARCHIVES` を使います。`<cereal/macros.hpp>` には cereal が探す関数の名前を別の名前に変えるマクロもあります。
+継承では基底クラスの関数も派生クラスに引き継がれます。基底が `serialize` を持ち、派生が `load` と `save` を持つ、という形になると、cereal はどちらを使うか決められず、static_assert で止まります。直すには型を明示して、`cereal::specialize` の `member_load_save` を指定するか、`CEREAL_SPECIALIZE_FOR_ALL_ARCHIVES` を使います。`<cereal/macros.hpp>` には cereal が探す関数の名前を別の名前に変えるマクロもあります。
 
 ### アーカイブ ごとに処理を変える（Archive Specialization） {#archive_special}
 
-特定のアーカイブだけで挙動を変えたいときは、テンプレート引数ではなくアーカイブの具体的な型を書いたオーバーロードを作ります。たとえば、`std::complex` の XML 向けの `save` は次のように書けます。公式は 1 つの `serialize` よりも `save` と `load` の組を勧めています。`serialize` は入力と出力の両方から呼ばれて、区別しづらいからです。
+特定のアーカイブだけで挙動を変えたいときは、テンプレート引数ではなく、アーカイブの具体的な型を書いたオーバーロードを作ります。たとえば、`std::complex` の XML 向けの `save` は次のように書けます。公式は 1 つの `serialize` よりも `save` と `load` の組を勧めています。`serialize` は入力と出力の両方から呼ばれて、区別しづらいからです。
 
 ```cpp
 // XML アーカイブのときだけ使われる std::complex の保存（cereal 名前空間に書く）
@@ -503,7 +503,7 @@ template <class T>
 void save(cereal::XMLOutputArchive& ar, std::complex<T> const& comp);
 ```
 
-型の側を限定したいなら `std::map<std::string, std::string>` のように型の一部を決めた特殊化を書きます。特殊化には cereal の汎用版より優先される、テンプレート パラメーターが少なくとも 1 つ必要です。つまり、最低 1 つは具体的な型で明示しておきます。自作の型では同じやり方を `save_minimal` と `load_minimal` に使えます。テキストのアーカイブには `EnableIf`、バイナリには `DisableIf` を付けて `traits::is_text_archive` で分けます。
+型の側を限定したいなら、`std::map<std::string, std::string>` のように、型の一部を決めた特殊化を書きます。特殊化には cereal の汎用版より優先される、テンプレート パラメーターが少なくとも 1 つ必要です。つまり、最低 1 つは具体的な型で明示しておきます。自作の型では同じやり方を `save_minimal` と `load_minimal` に使えます。テキストのアーカイブには `EnableIf`、バイナリには `DisableIf` を付けて、`traits::is_text_archive` で分けます。
 
 ```cpp
 // バイナリ以外（JSON と XML）のときだけ有効になる save_minimal の例
@@ -513,13 +513,13 @@ template <class Archive,
 int save_minimal(Archive&) const;  // 公式のページの例。実際の戻り値は型に合わせる
 ```
 
-トレイトは `<cereal/details/traits.hpp>` にあります。`EnableIf` と `DisableIf` は引数のすべての bool が true のときに有効になります（AND）。OR の条件は自分で書きます。`is_same_archive` は `std::is_same` と似ていますがラッパーと cv 修飾を外して比べます。`is_text_archive` は `TextArchive` のタグが付いたアーカイブ（JSON と XML）で true です。`strip_minimal` は自作の `save_minimal` と `load_minimal` を作るときに cereal の内部のラップで失敗しないために使います。
+トレイトは `<cereal/details/traits.hpp>` にあります。`EnableIf` と `DisableIf` は引数のすべての bool が true のときに有効になります（AND）。OR の条件は自分で書きます。`is_same_archive` は `std::is_same` と似ていますが、ラッパーと cv 修飾を外して比べます。`is_text_archive` は `TextArchive` のタグが付いたアーカイブ（JSON と XML）で true です。`strip_minimal` は自作の `save_minimal` と `load_minimal` を作るときに、cereal の内部のラップで失敗しないために使います。
 
-自作のアーカイブを作るには `cereal::OutputArchive` か `cereal::InputArchive` から継承します。型を保存する前後に呼ばれる `prologue` と `epilogue` を特殊化でき算術型と `NameValuePair<T>` の特殊化は必須です。`BinaryData<T>` や `std::string`、最小表現の出力は任意です。定義の直後に `CEREAL_REGISTER_ARCHIVE` で登録します。この自作アーカイブの手順は Serialization Archives のページの要約から書いており、Archive Specialization のページには、手順の詳細がありませんでした。実際に書くときは公式のドキュメントとヘッダーのソースを読んでください。
+自作のアーカイブを作るには `cereal::OutputArchive` か `cereal::InputArchive` から継承します。型を保存する前後に呼ばれる `prologue` と `epilogue` を特殊化でき、算術型と `NameValuePair<T>` の特殊化は必須です。`BinaryData<T>` や `std::string`、最小表現の出力は任意です。定義の直後に `CEREAL_REGISTER_ARCHIVE` で登録します。この自作アーカイブの手順は Serialization Archives のページの要約から書いており、Archive Specialization のページには、手順の詳細がありませんでした。実際に書くときは公式のドキュメントとヘッダーのソースを読んでください。
 
 ### 標準ライブラリのヘッダー一覧 {#stl_headers}
 
-公式の Doxygen の STL Support には、23 個のヘッダーが載っています。`array`・`atomic`・`bitset`・`chrono`・`complex`・`deque`・`forward_list`・`functional`・`list`・`map`・`memory`・`optional`・`queue`・`set`・`stack`・`string`・`tuple`・`unordered_map`・`unordered_set`・`utility`・`valarray`・`variant`・`vector` です。全部 `cereal/types/` の下にあります。上の「型に対応させるヘッダ」の一覧に無かった `atomic`・`complex`・`forward_list`・`functional`・`queue`・`stack`・`valarray` が、ここで分かります。ヘッダーごとに対応する型の一覧はそのページには載っておらず読めていません。「対応する型の ヘッダーを include し忘れる」ときのエラーは、`cereal could not find any output serialization functions` のような文面です。
+公式の Doxygen の STL Support には、23 個のヘッダーが載っています。`array`・`atomic`・`bitset`・`chrono`・`complex`・`deque`・`forward_list`・`functional`・`list`・`map`・`memory`・`optional`・`queue`・`set`・`stack`・`string`・`tuple`・`unordered_map`・`unordered_set`・`utility`・`valarray`・`variant`・`vector` です。全部 `cereal/types/` の下にあります。上の「型に対応させるヘッダ」の一覧に無かった `atomic`・`complex`・`forward_list`・`functional`・`queue`・`stack`・`valarray` が、ここで分かります。ヘッダーごとに対応する型の一覧はそのページには載っておらず、読めていません。「対応する型の ヘッダーを include し忘れる」ときのエラーは、`cereal could not find any output serialization functions` のような文面です。
 
 ## 関数の詳しい説明
 
@@ -539,7 +539,7 @@ void serialize(Archive& ar, const std::uint32_t version);
 | `version` | `const std::uint32_t` | 読み込むときはデータに書かれたバージョン、保存するときは `CEREAL_CLASS_VERSION` の値 |
 
 - `private` にしたいときはクラスの中に `friend class cereal::access;` を書きます。
-- 保存のときは `const` なオブジェクトでも呼ばれます（cereal が中で `const` を外して呼びます）。この関数の中でメンバの値を変更してはいけません。
+- 保存のときは `const` なオブジェクトでも呼ばれます（cereal が中で `const` を外して呼びます）。この関数の中で、メンバの値を変更してはいけません。
 
 ```cpp
 class Inventory {
@@ -635,7 +635,7 @@ void serialize(Archive& ar, T& value, const std::uint32_t version);
 | `version` | `const std::uint32_t` | バージョン |
 
 - 自分では変更できない型（数学ライブラリの `glm::vec3` など）に使います。
-- その型と同じ名前空間か `cereal` 名前空間に書きます。
+- その型と同じ名前空間か、`cereal` 名前空間に書きます。
 
 ```cpp
 namespace glm {
@@ -663,9 +663,9 @@ void save(Archive& ar, const std::uint32_t version) const;
 | `ar` | `Archive&` | 出力用のアーカイブ |
 | `version` | `const std::uint32_t` | 保存するバージョン（`CEREAL_CLASS_VERSION` の値） |
 
-- 保存のときだけ呼ばれます。`serialize` の代わりに `load` と必ず組で書きます。`serialize` と同時に書いてはいけません。
+- 保存のときだけ呼ばれます。`serialize` の代わりに、`load` と必ず組で書きます。`serialize` と同時に書いてはいけません。
 - `const` メンバ関数にします（保存でオブジェクトを変えないため）。
-- 保存するときに計算した値を書く、キャッシュなど保存しなくてよいメンバを飛ばすといったときに使います。
+- 保存するときに計算した値を書く、キャッシュなど保存しなくてよいメンバを飛ばす、といったときに使います。
 
 ```cpp
 template <class Archive>
@@ -711,8 +711,8 @@ void load(Archive& ar) {
 | `T` | メンバ変数 | メンバ（変数名がそのままキーになる） |
 
 - NVP は「Name-Value Pair（名前と値の組）」の略です。JSON・XML アーカイブで、キーの名前になります。
-- バイナリアーカイブでは名前は無視されるので、付けても大きさは変わりません。JSON でも使うかもしれないなら最初から付けておくと便利です。
-- 名前を付けないと JSON では `"value0"`、`"value1"` という名前になります。
+- バイナリアーカイブでは名前は無視されるので、付けても大きさは変わりません。JSON でも使うかもしれないなら、最初から付けておくと便利です。
+- 名前を付けないと、JSON では `"value0"`、`"value1"` という名前になります。
 
 ### make_nvp {#make_nvp}
 
@@ -804,7 +804,7 @@ class JSONInputArchive {
 | --- | --- | --- |
 | `stream` | `std::istream&` | 読み込み元 |
 
-- 例外: JSON が壊れている、キーが見つからない型が違うと `cereal::Exception`
+- 例外: JSON が壊れている、キーが見つからない、型が違うと `cereal::Exception`
 - 名前付き（NVP）の値は名前で探して読みます。ただし、基本は書いたときと同じ順番で読む前提です。順番が違うとその分だけ探すので遅くなります。
 - 人が書いた JSON を読むのには向いていません（キーが足りないとエラーになるため）。人が書く JSON は [nlohmann/json](nlohmann-json.md) で読みます。
 
@@ -852,7 +852,7 @@ class PortableBinaryOutputArchive {
 | `stream` | `std::ostream&` | 書き込み先 |
 | `options` | `Options` | 保存するエンディアン（`Options::LittleEndian()` / `BigEndian()` / `Default()`） |
 
-- 先頭にエンディアンの情報を書き読み込むときに必要なら並び替えます。PC とエンディアンが違う機械の間でデータをやり取りするときに使います。
+- 先頭にエンディアンの情報を書き、読み込むときに必要なら並び替えます。PC と、エンディアンが違う機械の間でデータをやり取りするときに使います。
 - 今の PC・スマホ・ゲーム機はほぼすべてリトルエンディアンなので、普通は `BinaryArchive` で十分です。
 
 ### save_minimal {#save_minimal}
@@ -867,7 +867,7 @@ ValueType save_minimal(const Archive& ar) const;
 | `ar` | `const Archive&` | アーカイブ（`const`。読み書きには使わない） |
 
 - 戻り値: 保存する値。数値か `std::string`
-- 型を1 つの数値か文字列として保存します。JSON では `"id": {"value0": 7}` ではなく `"id": 7` のようにオブジェクトにならずに値そのものになります。
+- 型を1 つの数値か文字列として保存します。JSON では `"id": {"value0": 7}` ではなく `"id": 7` のように、オブジェクトにならずに値そのものになります。
 - ID 型、色（`"#ff0000"`）、enum の名前などに便利です。`load_minimal` と組で書きます。
 
 ```cpp
@@ -898,8 +898,8 @@ void load_minimal(const Archive& ar, const ValueType& value);
 | `ar` | `const Archive&` | アーカイブ（`const`） |
 | `value` | `T&` | 読み込まれた値。型は `save_minimal` の戻り値と同じにする |
 
-- `save_minimal` で保存した値からオブジェクトを作り直します。
-- `value` の型が `save_minimal` の戻り値の型と違うとコンパイルエラーになります。
+- `save_minimal` で保存した値から、オブジェクトを作り直します。
+- `value` の型が `save_minimal` の戻り値の型と違うと、コンパイルエラーになります。
 
 ### load_and_construct {#load_and_construct}
 
@@ -928,8 +928,8 @@ BinaryData<T> binary_data(T&& data, std::size_t size);
 | `data` | `T*` | 配列の先頭のポインタ |
 | `size` | `std::size_t` | バイト数（要素の数ではない） |
 
-- 配列を 1 要素ずつではなく、まとめてバイトのまま保存します。地形の高さマップなど大きな数値の配列で速くなります。
-- バイナリアーカイブ専用です（JSON では Base64 の文字列になります）。要素数は保存されないので別に保存しておきます。
+- 配列を 1 要素ずつではなく、まとめてバイトのまま保存します。地形の高さマップなど、大きな数値の配列で速くなります。
+- バイナリアーカイブ専用です（JSON では Base64 の文字列になります）。要素数は保存されないので、別に保存しておきます。
 
 ```cpp
 template <class Archive>
@@ -950,7 +950,7 @@ SizeTag<T> make_size_tag(T&& sz);
 | --- | --- | --- |
 | `sz` | `size_type&` | 要素の数（保存のときは値、読み込みのときは受け取る変数） |
 
-- 自作のコンテナを保存するときに要素数を保存します。JSON アーカイブでは配列として正しく出力されるようになります。
+- 自作のコンテナを保存するときに、要素数を保存します。JSON アーカイブでは配列として正しく出力されるようになります。
 
 ### XMLOutputArchive {#xml_output}
 
@@ -966,7 +966,7 @@ class XMLOutputArchive {
 | 引数 | 型 | 意味 |
 | --- | --- | --- |
 | `stream` | `std::ostream&` | 書き込み先 |
-| `options` | `Options` | 小数の桁数、字下げ型の情報を出すかなど |
+| `options` | `Options` | 小数の桁数、字下げ、型の情報を出すかなど |
 
 - XML で保存します。ゲームで使うことはほとんどありません。
 
@@ -996,7 +996,7 @@ JSONOutputArchive::Options(int precision = std::numeric_limits<double>::max_digi
 
 ### 設定マクロ
 
-- `CEREAL_THREAD_SAFE=1`: 複数のスレッドで同時にアーカイブを使うときに内部の登録情報をロックで守る
+- `CEREAL_THREAD_SAFE=1`: 複数のスレッドで同時にアーカイブを使うときに、内部の登録情報をロックで守る
 - `CEREAL_SERIALIZE_FUNCTION_NAME` など: `serialize` / `save` / `load` の関数名を変える（Google Style の名前に合わせたいときなど）
 - `CEREAL_RAPIDJSON_NAMESPACE`: 中で使う RapidJSON の名前空間を変える（自分でも RapidJSON を使っていてぶつかるとき）
 
@@ -1013,10 +1013,10 @@ JSONOutputArchive::Options(int precision = std::numeric_limits<double>::max_digi
     `std::vector` のメンバを保存するのに `cereal/types/vector.hpp` を include していないと、とても長いコンパイルエラーになります。エラーの中に `could not find any output serialization functions` と出ていたら、まずヘッダを疑います。
 
 ??? failure "アーカイブを破棄する前にデータを使う"
-    JSON アーカイブは破棄されるまで最後の `}` を書きません。バイナリでもファイルを閉じる前にアーカイブを破棄するのが安全です。アーカイブは必ず `{ }` のスコープの中で作ります。
+    JSON アーカイブは破棄されるまで最後の `}` を書きません。バイナリでも、ファイルを閉じる前にアーカイブを破棄するのが安全です。アーカイブは必ず `{ }` のスコープの中で作ります。
 
 ??? failure "ファイルを binary モードで開かない"
-    Windows でファイルを `std::ios::binary` なしで開くと `\n`（0x0A）のバイトが `\r\n` に変換されて、データが壊れます。
+    Windows でファイルを `std::ios::binary` なしで開くと、`\n`（0x0A）のバイトが `\r\n` に変換されて、データが壊れます。
 
 ??? failure "後からバージョンを付ける"
     `CEREAL_CLASS_VERSION` の無い状態でリリースした型に後からバージョンを付けると、古いデータが読めなくなります。最初から付けておきます。
@@ -1025,7 +1025,7 @@ JSONOutputArchive::Options(int precision = std::numeric_limits<double>::max_digi
     `Enemy* target;` はコンパイルエラーになります。所有しているなら `unique_ptr`、参照しているだけなら ID で保存します。
 
 ??? failure "子クラスで base_class を忘れる"
-    子の `serialize` で `cereal::base_class<Enemy>(this)` を書かないと親のメンバが保存されません。エラーにはならないので気づきにくいです。
+    子の `serialize` で `cereal::base_class<Enemy>(this)` を書かないと、親のメンバが保存されません。エラーにはならないので気づきにくいです。
 
 ## 類似ライブラリ
 
