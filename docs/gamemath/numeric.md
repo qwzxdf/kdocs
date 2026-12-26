@@ -6,19 +6,19 @@ tags:
 
 # 浮動小数点と数値の注意
 
-ゲームの計算は、ほとんど `float`（浮動小数点）で行います。しかし、**浮動小数点は実数を近似したもの**で誤差があります。`0.1 + 0.2 == 0.3` が成り立たない、`==` で比べると当たらない、原点から遠くでキャラが震える、といった現象は、どれも浮動小数点の性質から来ます。このページでは、ゲームで困りやすい数値の問題と、その対策をまとめます。
+ゲームの計算はほとんど `float`（浮動小数点）で行います。しかし、**浮動小数点は実数を近似したもの**で誤差があります。`0.1 + 0.2 == 0.3` が成り立たない `==` で比べると当たらない、原点から遠くでキャラが震えるといった現象は、どれも浮動小数点の性質から来ます。このページではゲームで困りやすい数値の問題とその対策をまとめます。
 
 !!! tip "ポイント"
     - `float` は<strong>約 7 桁</strong>の精度。<strong>`double` は約 16 桁</strong>。
     - `==` で小数を比べない。許容誤差（イプシロン）で比べる。
     - 大きな値と小さな値の足し算は、小さい値が消える（桁落ち）。
-    - 原点から遠いほど、精度が下がる。ワールドが広いと原点を動かす。
+    - 原点から遠いほど精度が下がる。ワールドが広いと原点を動かす。
     - NaN・無限大は伝染する。ゼロ除算・負の平方根・`acos` の範囲外に注意。
-    - 決定性（毎回同じ結果）が必要なら、固定小数点や環境を固定する。
+    - 決定性（毎回同じ結果）が必要なら固定小数点や環境を固定する。
 
 ## 浮動小数点の仕組み
 
-`float`（32 ビット）は、**符号 1 ビット・指数 8 ビット・仮数 23 ビット**で数を表します。科学的記数法（$1.234 \times 10^5$）の 2 進数版です。
+`float`（32 ビット）は**符号 1 ビット・指数 8 ビット・仮数 23 ビット**で数を表します。科学的記数法（$1.234 \times 10^5$）の 2 進数版です。
 
 | 型 | ビット数 | 有効桁数（10 進） | 表せる範囲 | 使いどころ |
 | --- | --- | --- | --- | --- |
@@ -28,7 +28,7 @@ tags:
 
 ### 誤差が出る理由
 
-0.1 は、2 進数で表すと無限に続く小数（0.000110011...）になり、有限のビット数で切る必要があります。そのため、ほんのわずかな誤差を持ちます。
+0.1 は 2 進数で表すと無限に続く小数（0.000110011...）になり、有限のビット数で切る必要があります。そのため、ほんのわずかな誤差を持ちます。
 
 ```cpp
 float a = 0.1f + 0.2f;
@@ -37,21 +37,21 @@ bool same = (a == 0.3f);
 
 この `same` は `false` になることがあります。
 
-### 精度は、値の大きさで変わる
+### 精度は値の大きさで変わる
 
-浮動小数点の刻み幅は、値が大きいほど粗くなります。
+浮動小数点の刻み幅は値が大きいほど粗くなります。
 
 - 1 付近: 0.0000001（$1.2 \times 10^{-7}$）
 - 1,000 付近: 0.00006
 - 100,000 付近: 0.008
 - 1,000,000 付近: 0.06
-- 16,777,216（$2^{24}$）以上: 整数でも、1 ずつ数えられない
+- 16,777,216（$2^{24}$）以上: 整数でも 1 ずつ数えられない
 
 原点から 10 km 離れた位置（1 単位 = 1 m）では、`float` の刻みは約 1 mm です。100 km 離れると約 8 mm、1000 km で約 6 cm になります。
 
 <svg class="fig illust" data-fig="numeric-float-density" viewBox="0 0 780 250" role="img" aria-label="float の目盛りの間隔"><text x="20" y="24" class="fig-title">2 倍ごとに区間の幅が倍になり、各区間の目盛りの数は同じ。大きい数ほど目盛りが粗い</text><rect x="40" y="80" width="160" height="40" fill="#4c8bf5" fill-opacity="0.12" stroke="currentColor" stroke-opacity="0.5"/><line x1="40.0" y1="80.0" x2="40.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="60.0" y1="80.0" x2="60.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="80.0" y1="80.0" x2="80.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="100.0" y1="80.0" x2="100.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="120.0" y1="80.0" x2="120.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="140.0" y1="80.0" x2="140.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="160.0" y1="80.0" x2="160.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="180.0" y1="80.0" x2="180.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="200.0" y1="80.0" x2="200.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><text x="40" y="150" style="font-size:13px;font-weight:700">1 〜 2</text><text x="40" y="172" style="font-size:11px;">間隔 ＝ 1 × 2⁻²³</text><rect x="210" y="80" width="160" height="40" fill="#4c8bf5" fill-opacity="0.16999999999999998" stroke="currentColor" stroke-opacity="0.5"/><line x1="210.0" y1="80.0" x2="210.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="230.0" y1="80.0" x2="230.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="250.0" y1="80.0" x2="250.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="270.0" y1="80.0" x2="270.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="290.0" y1="80.0" x2="290.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="310.0" y1="80.0" x2="310.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="330.0" y1="80.0" x2="330.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="350.0" y1="80.0" x2="350.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="370.0" y1="80.0" x2="370.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><text x="210" y="150" style="font-size:13px;font-weight:700">2 〜 4</text><text x="210" y="172" style="font-size:11px;">間隔 ＝ 2 × 2⁻²³</text><rect x="380" y="80" width="160" height="40" fill="#4c8bf5" fill-opacity="0.22" stroke="currentColor" stroke-opacity="0.5"/><line x1="380.0" y1="80.0" x2="380.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="400.0" y1="80.0" x2="400.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="420.0" y1="80.0" x2="420.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="440.0" y1="80.0" x2="440.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="460.0" y1="80.0" x2="460.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="480.0" y1="80.0" x2="480.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="500.0" y1="80.0" x2="500.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="520.0" y1="80.0" x2="520.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="540.0" y1="80.0" x2="540.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><text x="380" y="150" style="font-size:13px;font-weight:700">4 〜 8</text><text x="380" y="172" style="font-size:11px;">間隔 ＝ 4 × 2⁻²³</text><rect x="550" y="80" width="160" height="40" fill="#4c8bf5" fill-opacity="0.27" stroke="currentColor" stroke-opacity="0.5"/><line x1="550.0" y1="80.0" x2="550.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="570.0" y1="80.0" x2="570.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="590.0" y1="80.0" x2="590.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="610.0" y1="80.0" x2="610.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="630.0" y1="80.0" x2="630.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="650.0" y1="80.0" x2="650.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="670.0" y1="80.0" x2="670.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="690.0" y1="80.0" x2="690.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><line x1="710.0" y1="80.0" x2="710.0" y2="120.0" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/><text x="550" y="150" style="font-size:13px;font-weight:700">8 〜 16</text><text x="550" y="172" style="font-size:11px;">間隔 ＝ 8 × 2⁻²³</text><text x="40" y="60" style="font-size:12px;">どの区間にも、同じ数（約 840 万個）の float があるが、区間の「幅」は倍々に広がる</text><text x="40" y="212" style="font-size:12px;">→ 大きな座標では、1 つ隣の float までの間隔が広がる（ワールドが広いと、細かい動きが表せない）</text></svg>
 
-float の目盛りは、大きな数ほど粗くなります。誤差の許容値（イプシロン）を値の大きさに合わせる理由はここにあります。
+float の目盛りは大きな数ほど粗くなります。誤差の許容値（イプシロン）を値の大きさに合わせる理由はここにあります。
 
 ## 比較の方法
 
@@ -70,9 +70,9 @@ bool NearlyEqual(float a, float b, float epsilon = 1e-5f) {
 | 組み合わせ | 両方を使う（絶対誤差 $\le \varepsilon_{\mathrm{abs}}$ または 相対誤差の式） |
 | ULP 比較 | 浮動小数点で何個離れているかで比べる（厳密） |
 
-$a, b$ は比べる 2 つの値、$\varepsilon$（イプシロン）は「この差までは同じ値とみなす」許容誤差です。絶対誤差は、差そのものを $\varepsilon$ と比べます。相対誤差は、$\varepsilon$ に値の大きさを掛けるので、許容する差が値に比例して広がります。浮動小数点の刻み幅が値に比例する性質（上の節）に、合う考え方です。
+$a, b$ は比べる 2 つの値、$\varepsilon$（イプシロン）は「この差までは同じ値とみなす」許容誤差です。絶対誤差は差そのものを $\varepsilon$ と比べます。相対誤差は$\varepsilon$ に値の大きさを掛けるので、許容する差が値に比例して広がります。浮動小数点の刻み幅が値に比例する性質（上の節）に合う考え方です。
 
-数値で追います。$\varepsilon=10^{-5}$ とします。$a=1{,}000{,}000,\ b=1{,}000{,}000.0625$（`float` で隣り合う値）の差は 0.0625 で、絶対誤差の基準 $10^{-5}$ では、「違う値」になります。相対誤差なら、許容は $10^{-5}\times10^6=10$ で、「同じ値」です。逆に、$a=10^{-8},\ b=0$ は、相対誤差では許容が $0$ になるので、いつも「違う値」です。0 付近は、絶対誤差で見ます。コードの `NearlyEqualRelative` は、この 2 つを合わせたものです。
+数値で追います。$\varepsilon=10^{-5}$ とします。$a=1{,}000{,}000,\ b=1{,}000{,}000.0625$（`float` で隣り合う値）の差は 0.0625 で、絶対誤差の基準 $10^{-5}$ では、「違う値」になります。相対誤差なら許容は $10^{-5}\times10^6=10$ で、「同じ値」です。逆に、$a=10^{-8},\ b=0$ は、相対誤差では許容が $0$ になるので、いつも「違う値」です。0 付近は絶対誤差で見ます。コードの `NearlyEqualRelative` はこの 2 つを合わせたものです。
 
 ```cpp
 bool NearlyEqualRelative(float a, float b, float rel_eps = 1e-5f, float abs_eps = 1e-8f) {
@@ -88,13 +88,13 @@ bool NearlyEqualRelative(float a, float b, float rel_eps = 1e-5f, float abs_eps 
 
 - ほぼ 0 か: `std::abs(x) < 1e-6f`
 - ゼロベクトルか: `LengthSquared() < 1e-12f`
-- 符号の判定: `x > 0`・`x < 0` は、そのまま使ってよい（誤差による揺れは、境界付近のみ）
+- 符号の判定: `x > 0`・`x < 0` はそのまま使ってよい（誤差による揺れは、境界付近のみ）
 
-イプシロンの値は、扱う値の大きさで決めます。「長さ 1 の単位」で 1e-5がよく使われる値です。
+イプシロンの値は扱う値の大きさで決めます。「長さ 1 の単位」で 1e-5がよく使われる値です。
 
 ### 範囲の判定
 
-`x >= 0 && x <= 1` で、境界ぴったりの値が誤差で外れることがあります。わずかな余裕（$-\varepsilon$、$1 + \varepsilon$）を持たせるか、clamp してから使います。
+`x >= 0 && x <= 1` で境界ぴったりの値が誤差で外れることがあります。わずかな余裕（$-\varepsilon$、$1 + \varepsilon$）を持たせるか clamp してから使います。
 
 ## 桁落ちと情報落ち
 
@@ -105,9 +105,9 @@ float big = 16777216.0f;
 big += 1.0f;
 ```
 
-`big` は、**16777216 のまま**で、1 が消えます（刻みが 2 になるため）。
+`big` は**16777216 のまま**で、1 が消えます（刻みが 2 になるため）。
 
-- 経過時間を `float` の秒で積算: 長時間（数時間）たつと、1 フレーム分の足し算が消える（時間が進まなくなる）
+- 経過時間を `float` の秒で積算: 長時間（数時間）たつと 1 フレーム分の足し算が消える（時間が進まなくなる）
 - スコアを `float` で: 大きな値で、1 点が足せなくなる
 - 座標を毎フレーム足す: 原点から遠いと小さな動きが消える（動かないのに見える）
 
@@ -115,24 +115,24 @@ big += 1.0f;
 
 ### 桁落ち（近い値の引き算）
 
-ほぼ同じ値どうしを引くと、有効桁が失われ、誤差が相対的に大きくなります。
+ほぼ同じ値どうしを引くと有効桁が失われ誤差が相対的に大きくなります。
 
-- 遠い 2 点の差: 大きな座標どうしを引くと、近い物の相対位置の精度が落ちる
+- 遠い 2 点の差: 大きな座標どうしを引くと近い物の相対位置の精度が落ちる
 - 2 次方程式の解の公式: 条件によって、一方の解の精度が落ちる（別の式に書き換える）
 - $1 - \cos\theta$（小さな $\theta$）: $2\sin^2(\theta/2)$ に書き換える（$\theta=0.001$ ラジアンで、`float` の `1 - cos` は約 $4.77\times10^{-7}$、書き換えた式は約 $5.0\times10^{-7}$。正しい値は $5.0\times10^{-7}$ なので、前者は約 5% ずれる）
 
 ### 足し算の順序
 
-`float` の足し算は、順序で結果が変わる（結合法則が成り立たない）。大量の小さな値を足すときは、小さい順に足す、または Kahan 加算（誤差を補正しながら足す）、`double` で足す、といった対策があります。
+`float` の足し算は順序で結果が変わる（結合法則が成り立たない）。大量の小さな値を足すときは小さい順に足すまたは Kahan 加算（誤差を補正しながら足す）、`double` で足すといった対策があります。
 
 ## 大きなワールドの精度
 
 **原点から遠い位置**でキャラが震える・モデルが歪む・影がずれる問題があります。`float` の刻みが粗くなるためです。
 
-- 原点シフト（フローティング オリジン）: プレイヤーが原点から離れたら、世界全体を逆方向へずらして、プレイヤーを原点付近に戻す
-- カメラ相対の座標で描画: 描画のとき、カメラ位置を引いた座標を GPU へ渡す（引き算を `double` で行う）
+- 原点シフト（フローティング オリジン）: プレイヤーが原点から離れたら、世界全体を逆方向へずらしてプレイヤーを原点付近に戻す
+- カメラ相対の座標で描画: 描画のときカメラ位置を引いた座標を GPU へ渡す（引き算を `double` で行う）
 - 座標を `double` で持つ: ワールド上の絶対位置は `double`。GPU 用だけ `float` に変換
-- セル（区画）＋ ローカル座標: 位置を区画の番号（整数）と、区画内の座標（`float`）で持つ
+- セル（区画）＋ ローカル座標: 位置を区画の番号（整数）と区画内の座標（`float`）で持つ
 - 物理エンジンの倍精度ビルド: Jolt の `JPH_DOUBLE_PRECISION`（[Jolt](../libs/jolt/index.md)）
 
 ```cpp
@@ -153,7 +153,7 @@ NaN の性質：
 - 伝染する: NaN を含む計算の結果は、全部 NaN になる
 - 自分自身と等しくない: `nan == nan` は false。`isnan` で調べる
 - 比較はすべて false: `nan < 1`・`nan > 1` も false（`if` の分岐が予想外になる）
-- 1 つの NaN が全体を壊す: キャラの位置が NaN になると、画面から消え、カメラも NaN になる
+- 1 つの NaN が全体を壊す: キャラの位置が NaN になると、画面から消えカメラも NaN になる
 
 ```cpp
 bool IsValid(float x) {
@@ -179,9 +179,9 @@ bool IsValid(float x) {
 ## 整数の注意
 
 - <strong>オーバーフロー（符号あり）</strong>: `int` の範囲（約 ±21 億）を超えると未定義動作（[未定義動作](../basics/ub.md)）
-- 符号なしの引き算: `size_t a = 3, b = 5; a - b` は、巨大な値になる
-- 整数の割り算: `5 / 2 = 2`（切り捨て）。`float` が欲しいなら、キャストする
-- 負の数の `%`: `-7 % 3 = -1`（C++）。正の剰余が欲しいなら、補正する
+- 符号なしの引き算: `size_t a = 3, b = 5; a - b` は巨大な値になる
+- 整数の割り算: `5 / 2 = 2`（切り捨て）。`float` が欲しいならキャストする
+- 負の数の `%`: `-7 % 3 = -1`（C++）。正の剰余が欲しいなら補正する
 - 符号付きと符号なしの比較: 意図しない変換が起きる。型をそろえる
 
 ```cpp
@@ -191,7 +191,7 @@ int PositiveMod(int a, int n) {
 }
 ```
 
-マップの端でループ（0 の左は最後のセル）させたいときに、`PositiveMod` が必要です。
+マップの端でループ（0 の左は最後のセル）させたいときに `PositiveMod` が必要です。
 
 ### 丸め
 
@@ -203,11 +203,11 @@ int PositiveMod(int a, int n) {
 | `round` | 四捨五入（0 から遠い方へ） | -3 | 3 |
 | `nearbyint`・`lrint` | 偶数丸め（銀行丸め） | -2 | 2 |
 
-キャストは `trunc` です。負の数で `floor` が欲しいときは、明示的に `std::floor` を使います。
+キャストは `trunc` です。負の数で `floor` が欲しいときは明示的に `std::floor` を使います。
 
 ## 固定小数点と決定性
 
-**同じ入力から、毎回同じ結果**が必要なゲーム（格闘ゲーム・RTS・ロックステップ通信のオンライン対戦）では浮動小数点の違いが問題になります。
+**同じ入力から毎回同じ結果**が必要なゲーム（格闘ゲーム・RTS・ロックステップ通信のオンライン対戦）では浮動小数点の違いが問題になります。
 
 - CPU・コンパイラの違い: 命令の順序・最適化・FMA で結果がわずかに違う
 - SIMD・x87 の精度: 中間の精度が違う
@@ -228,8 +228,8 @@ constexpr Fixed Mul(Fixed a, Fixed b) { return static_cast<Fixed>((static_cast<i
 ```
 
 - 乗算は 64 ビットで: 途中でオーバーフローしないように
-- 範囲が狭い: 16.16 形式なら、約 $\pm32768$（整数部が 16 ビットなので $\pm2^{15}$）、刻みは $1/65536\approx0.0000153$。範囲を設計する
-- 三角関数などは、テーブル: 事前計算の表を引く（環境に依存しない）
+- 範囲が狭い: 16.16 形式なら約 $\pm32768$（整数部が 16 ビットなので $\pm2^{15}$）、刻みは $1/65536\approx0.0000153$。範囲を設計する
+- 三角関数などはテーブル: 事前計算の表を引く（環境に依存しない）
 
 ## 数値の単位
 
@@ -282,7 +282,7 @@ constexpr Fixed Mul(Fixed a, Fixed b) { return static_cast<Fixed>((static_cast<i
     `clamp` します。
 
 ??? failure "経過時間を `float` で積算して、時間が止まる"
-    `double` か、整数で持ちます。
+    `double` か整数で持ちます。
 
 ??? failure "原点から遠い所で、キャラが震える"
     原点シフト・カメラ相対・倍精度を使います。
@@ -296,7 +296,7 @@ constexpr Fixed Mul(Fixed a, Fixed b) { return static_cast<Fixed>((static_cast<i
 ## これだけ覚える
 
 !!! abstract "まとめ"
-    - [x] `float` は<strong>約 7 桁</strong>。`==` で比べず、イプシロンで
+    - [x] `float` は<strong>約 7 桁</strong>。`==` で比べずイプシロンで
     - [x] 大きい値に小さい値を足すと消える。時間・スコアは `double` か整数
     - [x] 原点から遠いと精度が落ちる：原点シフト・カメラ相対
     - [x] NaN は伝染する。ゼロ割り・`acos` の範囲・負の `sqrt` に注意

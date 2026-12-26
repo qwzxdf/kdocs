@@ -15,21 +15,21 @@ tags:
     - シーンの深度から、froxel の位置を引く。
 
 ## ③ 積分
-<strong>視線に沿って手前から奥へ光と透過率を累積します</strong>。奥行き方向（Z）にループし、各 froxel の寄与を足します。
+<strong>視線に沿って手前から奥へ光と透過率を累積します</strong>。奥行き方向（Z）にループし各 froxel の寄与を足します。
 
-スライス $i$ ごとに、次の 2 つを順に更新します。
+スライス $i$ ごとに次の 2 つを順に更新します。
 
 $$
 L \mathrel{+}= T \cdot \frac{S_i\left(1 - e^{-\sigma_i \Delta z_i}\right)}{\sigma_i}, \qquad T \mathrel{*}= e^{-\sigma_i \Delta z_i}
 $$
 
 - $L$: 手前から累積した散乱光です。最初は 0 です。
-- $T$: ここまでの透過率です。最初は 1 で、奥へ進むごとに小さくなります。
+- $T$: ここまでの透過率です。最初は 1 で奥へ進むごとに小さくなります。
 - $S_i$: スライス $i$ の散乱光です（単位長さあたり。コードの `scattering`）。
 - $\sigma_i$: スライス $i$ の消散係数です（1/m。コードの `extinction`）。0 だと割り算ができないので、コードでは 1e-5 以上にします。
 - $\Delta z_i$: スライス $i$ の厚みです（m。コードの `thickness`）。
 
-読み方は「スライスの中で生まれた光を、手前のスライスで減った分（$T$）だけ弱めて足し、そのスライスの減衰を $T$ に掛けて次へ進む」です。$L$ を先に更新するのは、そのスライス自身の中の減衰を、$(1 - e^{-\sigma \Delta z}) / \sigma$ が既に含んでいるからです。$T$ の更新を先にすると、そのスライスの減衰を二重に数えます。
+読み方は「スライスの中で生まれた光を手前のスライスで減った分（$T$）だけ弱めて足し、そのスライスの減衰を $T$ に掛けて次へ進む」です。$L$ を先に更新するのはそのスライス自身の中の減衰を$(1 - e^{-\sigma \Delta z}) / \sigma$ が既に含んでいるからです。$T$ の更新を先にするとそのスライスの減衰を二重に数えます。
 
 数値で追います。$S = 0.02$、$\sigma = 0.05$ /m、$\Delta z = 10$ m の同じスライスが 3 枚並ぶとします。1 枚分の寄与は $0.02 \times (1 - e^{-0.5}) / 0.05 = 0.157$ です。
 
@@ -237,17 +237,17 @@ $$
 \int_0^{\Delta z} S\, e^{-\sigma x}\, dx = \frac{S\left(1 - e^{-\sigma \Delta z}\right)}{\sigma}
 $$
 
-$x$ はスライスの手前の端からの距離（m）、$S$ と $\sigma$ は前の式と同じです。積分の中の $e^{-\sigma x}$ は、位置 $x$ で散乱された光が、手前の端まで届く割合です。$\sigma \to 0$ では、$(1 - e^{-\sigma\Delta z})/\sigma \to \Delta z$ で、$S \Delta z$ に一致します。薄い霧では、単純な足し算でも合うということです。
+$x$ はスライスの手前の端からの距離（m）、$S$ と $\sigma$ は前の式と同じです。積分の中の $e^{-\sigma x}$ は、位置 $x$ で散乱された光が、手前の端まで届く割合です。$\sigma \to 0$ では$(1 - e^{-\sigma\Delta z})/\sigma \to \Delta z$ で、$S \Delta z$ に一致します。薄い霧では単純な足し算でも合うということです。
 
-濃い霧では差が出ます。$S = 0.02$、$\sigma = 1$ /m、$\Delta z = 10$ m なら、積分は $0.02 \times (1 - e^{-10}) / 1 = 0.02$ で、単純な足し算の $0.2$ の 10 分の 1 です。光は、手前の 1 m ほどでしか出てこられません。
+濃い霧では差が出ます。$S = 0.02$、$\sigma = 1$ /m、$\Delta z = 10$ m なら積分は $0.02 \times (1 - e^{-10}) / 1 = 0.02$ で、単純な足し算の $0.2$ の 10 分の 1 です。光は手前の 1 m ほどでしか出てこられません。
 
-コードの `(scattering - scattering * slice_transmittance) / extinction` がまさにこれです。この区間内の解析積分がポイントです。単純に `scattering * thickness` を足すだけでは密度が高いときにエネルギーが保存されず、濃い霧で光が過剰になります（特に、スライスが厚い遠方）。解析積分ならどんなに濃くても、光の量が上限（S / σ）を超えません。この定式化は Hillaire の Frostbite の発表で広まりました。
+コードの `(scattering - scattering * slice_transmittance) / extinction` がまさにこれです。この区間内の解析積分がポイントです。単純に `scattering * thickness` を足すだけでは密度が高いときにエネルギーが保存されず濃い霧で光が過剰になります（特に、スライスが厚い遠方）。解析積分ならどんなに濃くても、光の量が上限（S / σ）を超えません。この定式化は Hillaire の Frostbite の発表で広まりました。
 
 スライス全体を手前から奥へ回し、それまでの透過率 `transmittance` を現在のスライスの寄与に掛けてから足します。手前の濃い霧は奥の光を隠すので、奥の寄与が手前の透過率で減衰します。この累積をスライスごとに保存すれば、適用のときは画素の深度に対応するスライスの値を 1 回引くだけで、「カメラからその距離までの全フォグ」が得られます。
 
 ## ステップ 3：奥行き方向の積分
 
-<strong>注入</strong>（[Step 2: Light Injection](injection.md)）で、各セルの散乱光と消散係数が決まりました。画面の各画素に必要なのは「カメラから、そこまでのすべてのセルの散乱光の、合計」です。これを奥行き方向の積分で事前に、求めておきます。
+<strong>注入</strong>（[Step 2: Light Injection](injection.md)）で、各セルの散乱光と消散係数が決まりました。画面の各画素に必要なのは「カメラから、そこまでのすべてのセルの散乱光の合計」です。これを奥行き方向の積分で事前に求めておきます。
 
 ```text
 画素 (x, y) の、列:  カメラ ──→  [z=0] [z=1] [z=2] ... [z=63]
@@ -257,7 +257,7 @@ $x$ はスライスの手前の端からの距離（m）、$S$ と $\sigma$ は�
 
 ## 積分の計算シェーダー
 
-<strong>画面の各 (x, y) の、列</strong>について 1 スレッドが奥行き方向にループします。
+<strong>画面の各 (x, y) の列</strong>について 1 スレッドが奥行き方向にループします。
 
 ```hlsl
 Texture3D<float4> g_froxel_lighting : register(t0);        // 各セルの、散乱光（xyz）と、消散（w）
@@ -279,7 +279,7 @@ void IntegrateCS(uint3 id : SV_DispatchThreadID) {
     float slice_thickness = SliceThickness(z);              // このスライスの、厚み（メートル。奥ほど、厚い）
 ```
 
-セルの散乱光と消散係数を読み、スライスの厚み（奥行き方向の、長さ）を求めます。奥のスライスほど厚い（[Froxels](froxel.md) の、奥行きの割り当て）ので厚みを掛けることが重要です。
+セルの散乱光と消散係数を読みスライスの厚み（奥行き方向の長さ）を求めます。奥のスライスほど厚い（[Froxels](froxel.md) の奥行きの割り当て）ので厚みを掛けることが重要です。
 
 ```hlsl
     // このスライスを通るときの、透過率（Beer の法則）。
@@ -291,7 +291,7 @@ void IntegrateCS(uint3 id : SV_DispatchThreadID) {
     transmittance *= slice_transmittance;                    // 透過率を更新
 ```
 
-区間の中でも光は減るので、解析的な積分（[Single-Scattering Integral](../scattering/single-scattering.md) と、同じ）を使います。単純に散乱光 × 厚みを足す方法は、ステップが粗いと不安定でエネルギーが保存されません。
+区間の中でも光は減るので解析的な積分（[Single-Scattering Integral](../scattering/single-scattering.md) と、同じ）を使います。単純に散乱光 × 厚みを足す方法はステップが粗いと不安定でエネルギーが保存されません。
 
 ```hlsl
     g_froxel_integrated[uint3(id.xy, z)] = float4(accumulated, transmittance);   // z までの結果を保存
@@ -299,7 +299,7 @@ void IntegrateCS(uint3 id : SV_DispatchThreadID) {
 }
 ```
 
-各スライス `z` に「カメラから、`z` まで」の累積結果を保存します。画素は自分の距離に対応する、スライスを 1 回読むだけで、カメラからその物までの霧の効果が得られます。
+各スライス `z` に「カメラから、`z` まで」の累積結果を保存します。画素は自分の距離に対応するスライスを 1 回読むだけで、カメラからその物までの霧の効果が得られます。
 
 ## ステップ 4：画面に適用する
 
@@ -318,7 +318,7 @@ float3 ApplyVolumetricFog(float3 scene_color, float2 screen_uv, float view_depth
 
 ### 物体の深度が froxel の範囲の外
 
-物体が froxel の最大距離より、遠いとき 最後のスライスの値を使います（クランプ）。それ以上の遠景の霧は空気遠近法など、別の方法で補います（[Froxels](froxel.md)）。
+物体が froxel の最大距離より遠いとき 最後のスライスの値を使います（クランプ）。それ以上の遠景の霧は空気遠近法など別の方法で補います（[Froxels](froxel.md)）。
 
 ```hlsl
 float slice = saturate(ViewDepthToSlice(view_depth));                       // 0〜1 に、クランプ。範囲の外は、最後のスライス
@@ -326,12 +326,12 @@ float slice = saturate(ViewDepthToSlice(view_depth));                       // 0
 
 ### 半透明の物にも
 
-半透明の物（パーティクル）も、自分の距離で同じボリュームを引いて霧をかけることができます。ポスト プロセスでなく物体の、ピクセル シェーダーで行うのが、一般的です（[Where to Apply Fog](../aerial-fog/where.md)）。
+半透明の物（パーティクル）も自分の距離で同じボリュームを引いて霧をかけることができます。ポスト プロセスでなく物体のピクセル シェーダーで行うのが、一般的です（[Where to Apply Fog](../aerial-fog/where.md)）。
 
 ## 描画の順序
 
 - 1: シャドウ マップを描く
-- 2: 密度（[Step 1: Density](density.md)）、ライト注入（[Step 2: Light Injection](injection.md)）、積分（このページ）を計算シェーダーで、実行
+- 2: 密度（[Step 1: Density](density.md)）、ライト注入（[Step 2: Light Injection](injection.md)）、積分（このページ）を計算シェーダーで実行
 - 3: 不透明な物を描く（ピクセル シェーダーで、ボリュームを引いて霧をかける）
 - 4: 半透明の物を描く（同様に霧をかける）
 

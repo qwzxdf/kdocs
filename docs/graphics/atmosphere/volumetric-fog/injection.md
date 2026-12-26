@@ -6,13 +6,13 @@ tags:
 
 # Step 2: Light Injection
 
-<strong>各 froxel に太陽やライトの光を計算して、足します</strong>。シャドウ マップを参照して、影の中は光を入れないので光の筋ができます。このページでは光の注入を説明します。
+<strong>各 froxel に太陽やライトの光を計算して、足します</strong>。シャドウ マップを参照して影の中は光を入れないので光の筋ができます。このページでは光の注入を説明します。
 
 !!! tip "ポイント"
     - 各セルでライトの光 × 位相関数 × 影。
     - 太陽・点光源・スポットライトのすべてに対応。
     - シャドウ マップを参照して、光の筋を作る。
-    - ライトの数が多いと、重い（クラスタ化で軽く）。
+    - ライトの数が多いと重い（クラスタ化で軽く）。
 
 <!-- fig:light-injection:begin -->
 
@@ -354,17 +354,17 @@ $$
 S = \rho\, a \sum_j L_j\, \mathrm{shadow}_j\, P(\theta_j)
 $$
 
-- $S$: そのセル（froxel）の散乱光です。カメラの方向へ散る光の量で、RGB ごとの値です。
-- $\rho$: セルの密度です。霧が濃いほど、光を散らす粒子が多く、よく光ります。
-- $a$: アルベド（散乱の割合）です。0〜1 の値で、1 なら吸収がなく、0 なら光らず暗くなります。$\rho a$ が散乱係数 $\sigma_s$ にあたります。
-- $\sum_j$: 太陽とローカル ライトを、1 つずつ足し合わせることです。
-- $L_j$: ライト $j$ の色と強さです。点光源やスポットライトでは、距離による減衰も含みます。
+- $S$: そのセル（froxel）の散乱光です。カメラの方向へ散る光の量で RGB ごとの値です。
+- $\rho$: セルの密度です。霧が濃いほど光を散らす粒子が多く、よく光ります。
+- $a$: アルベド（散乱の割合）です。0〜1 の値で 1 なら吸収がなく、0 なら光らず暗くなります。$\rho a$ が散乱係数 $\sigma_s$ にあたります。
+- $\sum_j$: 太陽とローカル ライトを 1 つずつ足し合わせることです。
+- $L_j$: ライト $j$ の色と強さです。点光源やスポットライトでは距離による減衰も含みます。
 - $\mathrm{shadow}_j$: ライト $j$ の光が、そのセルまで届くかを表す値です。0 が影、1 が日向です（フィルターすれば 0〜1）。
 - $P(\theta_j)$: 位相関数です。ライトの向きとカメラへ向かう向きのなす角 $\theta_j$ で決まります。
 
-読み方は「セルの散乱係数に、各ライトの色 × 影 × 散る向きの強さを掛けて、全部足したもの」です。ライトごとに足すのは、光が重ね合わせ（足し算）で効くからです。
+読み方は「セルの散乱係数に各ライトの色 × 影 × 散る向きの強さを掛けて、全部足したもの」です。ライトごとに足すのは光が重ね合わせ（足し算）で効くからです。
 
-数値で追います。太陽 1 つ（$L = 3.0$）、日向（$\mathrm{shadow} = 1$）、$g = 0.6$ の HG、$\rho = 0.02$、$a = 0.95$（$\rho a = 0.019$）とします。太陽の方を見る（$\cos\theta = 1$）なら $P = 0.796$ で、$S = 0.019 \times 3.0 \times 0.796 = 0.0454$ です。反対向き（$\cos\theta = -1$）なら $P = 0.0124$ で、$S = 0.0007$ です。同じセルでも、太陽の方を見ると約 64 倍明るく見えます。影の中なら、どちらでも 0 です。
+数値で追います。太陽 1 つ（$L = 3.0$）、日向（$\mathrm{shadow} = 1$）、$g = 0.6$ の HG、$\rho = 0.02$、$a = 0.95$（$\rho a = 0.019$）とします。太陽の方を見る（$\cos\theta = 1$）なら $P = 0.796$ で、$S = 0.019 \times 3.0 \times 0.796 = 0.0454$ です。反対向き（$\cos\theta = -1$）なら $P = 0.0124$ で、$S = 0.0007$ です。同じセルでも太陽の方を見ると約 64 倍明るく見えます。影の中ならどちらでも 0 です。
 
 ```hlsl
 float3 inscattered = 0;
@@ -399,19 +399,19 @@ float3 scattering = inscattered * density * albedo;
 
 ## セルでの光の計算
 
-<strong>ライト 1 つ</strong>について そのセルで、カメラの方向へ散乱される光は、次のとおりです。
+<strong>ライト 1 つ</strong>について そのセルで、カメラの方向へ散乱される光は次のとおりです。
 
 $$
 S = \sigma_s \cdot P(\theta) \cdot L \cdot \mathrm{shadow} \cdot \mathrm{atten}
 $$
 
-上の式の、ライト 1 つ分です。$\sigma_s$ は散乱係数（$\rho a$）、$P$ は位相関数、$L$ はライトの強さ、$\mathrm{shadow}$ は影、$\mathrm{atten}$ は点光源の距離による減衰です。
+上の式のライト 1 つ分です。$\sigma_s$ は散乱係数（$\rho a$）、$P$ は位相関数、$L$ はライトの強さ$\mathrm{shadow}$ は影、$\mathrm{atten}$ は点光源の距離による減衰です。
 
-- 散乱係数（`σ_s`）: セルの、密度（霧が濃いほどよく光る）
-- 位相関数: ライトの向きと、カメラへの向きの角度に依存（[Phase Functions](../scattering/phase-function.md)）
+- 散乱係数（`σ_s`）: セルの密度（霧が濃いほどよく光る）
+- 位相関数: ライトの向きとカメラへの向きの角度に依存（[Phase Functions](../scattering/phase-function.md)）
 - ライトの強さ: 太陽、点光源の明るさ
 - 影: シャドウ マップで光が届くか
-- 減衰: 点光源の距離による、減衰
+- 減衰: 点光源の距離による減衰
 
 ## 太陽（平行光）を注入する
 
@@ -427,7 +427,7 @@ void InjectSunCS(uint3 id : SV_DispatchThreadID) {
   float3 view_dir = normalize(world - g_camera_position);                  // カメラから、セルへ向かう向き
 ```
 
-<strong>霧がない</strong>セル（密度 0）は、光らないのでスキップします。カメラからセルへの向きが位相関数に必要です。
+<strong>霧がない</strong>セル（密度 0）は光らないのでスキップします。カメラからセルへの向きが位相関数に必要です。
 
 ```hlsl
   // 太陽の光がこのセルに届くか。シャドウ マップ（カスケード）を 1 回引く。雲の影も、掛ける。
@@ -442,7 +442,7 @@ void InjectSunCS(uint3 id : SV_DispatchThreadID) {
 }
 ```
 
-シャドウ マップ（[CSM](../../shadows/cascaded.md)）をセルごとに 1 回、引きます。影の中のセルは光らず光が届くセルだけが、散乱光を持ちます。これが光の筋（ゴッド レイ）の、源です（[Volume-Based God Rays](../god-rays/volume.md)）。
+シャドウ マップ（[CSM](../../shadows/cascaded.md)）をセルごとに 1 回、引きます。影の中のセルは光らず光が届くセルだけが、散乱光を持ちます。これが光の筋（ゴッド レイ）の源です（[Volume-Based God Rays](../god-rays/volume.md)）。
 
 ## 点光源・スポットライトを注入する
 
@@ -465,7 +465,7 @@ float3 InjectPointLight(Light light, float3 world, float3 view_dir, float3 scatt
 }
 ```
 
-光源からの距離の2 乗に反比例して暗くなる逆二乗の法則と、範囲での打ち切り（窓関数）を組み合わせます。影つきのライトはライトのシャドウ マップ（[Point Lights: Cube Maps](../../shadows/local-lights/point-cubemap.md)）をセルごとに引きます。
+光源からの距離の2 乗に反比例して暗くなる逆二乗の法則と範囲での打ち切り（窓関数）を組み合わせます。影つきのライトはライトのシャドウ マップ（[Point Lights: Cube Maps](../../shadows/local-lights/point-cubemap.md)）をセルごとに引きます。
 
 ```hlsl
 // ライトが多いとき: クラスターごとの、ライトのリストを使い、そのセルに影響する、ライトだけをループする。
@@ -478,21 +478,21 @@ for (uint i = 0; i < count; ++i) {
 }
 ```
 
-ライトが数百個ある場合、全ライトを全セルでループすると、重いです。クラスター（空間を小さな領域に分け、各領域に影響するライトのリストを持つ）を使います（[Shadows for Many Lights](../../shadows/local-lights/many-lights.md)）。
+ライトが数百個ある場合、全ライトを全セルでループすると、重いです。クラスター（空間を小さな領域に分け各領域に影響するライトのリストを持つ）を使います（[Shadows for Many Lights](../../shadows/local-lights/many-lights.md)）。
 
 ## 環境光（空の光）を足す
 
-<strong>ライトが無い</strong>場所でも 霧は、空の光でぼんやりと明るいものです。環境光を一様に足します。
+<strong>ライトが無い</strong>場所でも 霧は空の光でぼんやりと明るいものです。環境光を一様に足します。
 
 ```hlsl
 float3 ambient_scatter = scattering * g_ambient_color * g_ambient_strength;     // 空の光が霧を全方向から、照らす
 ```
 
-霧の中の日陰が真っ黒にならないための、重要な項です。空の色（青い）が霧の日陰の色です（[Using the Sky for Lighting](../sky-models/sky-lighting.md)）。
+霧の中の日陰が真っ黒にならないための重要な項です。空の色（青い）が霧の日陰の色です（[Using the Sky for Lighting](../sky-models/sky-lighting.md)）。
 
 ## 結果
 
-注入が終わると <strong>3D テクスチャの、各セル</strong>に そのセルの散乱光（RGB）と、消散係数（A）が入っています。次の段階（[Steps 3 and 4: Integration and Application](integration.md)）で、奥行き方向に積分します。
+注入が終わると <strong>3D テクスチャの各セル</strong>に そのセルの散乱光（RGB）と、消散係数（A）が入っています。次の段階（[Steps 3 and 4: Integration and Application](integration.md)）で、奥行き方向に積分します。
 
 ## よくあるミス
 
@@ -502,7 +502,7 @@ float3 ambient_scatter = scattering * g_ambient_color * g_ambient_strength;     
 ## これだけ覚える
 
 !!! abstract "まとめ"
-    - [x] セルごとに、ライトと影を計算
+    - [x] セルごとにライトと影を計算
 
 ## 参考
 
