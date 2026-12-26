@@ -169,9 +169,11 @@ namespace KCppAssist
             if (undo != null) { try { undo.TryGetHistory(buffer, out history); } catch (Exception swallowed) { Safe.Ignore(swallowed); } }
             using (var tx = history == null ? null : history.CreateTransaction(description))
             {
-                var edit = buffer.CreateEdit(EditOptions.None, null, EditTag);
-                edit.Replace(start, length, text);
-                edit.Apply();
+                using (var edit = buffer.CreateEdit(EditOptions.None, null, EditTag))
+                {
+                    edit.Replace(start, length, text);
+                    edit.Apply();
+                }
                 if (tx != null) tx.Complete();
             }
             if (box) ChangeBoxes.MarkInsert(buffer, start, text);
@@ -184,9 +186,11 @@ namespace KCppAssist
             if (undo != null) { try { undo.TryGetHistory(buffer, out history); } catch (Exception swallowed) { Safe.Ignore(swallowed); } }
             using (var tx = history == null ? null : history.CreateTransaction(description))
             {
-                var edit = buffer.CreateEdit(EditOptions.None, null, EditTag);
-                edit.Insert(position, text);
-                edit.Apply();
+                using (var edit = buffer.CreateEdit(EditOptions.None, null, EditTag))
+                {
+                    edit.Insert(position, text);
+                    edit.Apply();
+                }
                 if (tx != null) tx.Complete();
             }
             ChangeBoxes.MarkInsert(buffer, position, text);
@@ -199,9 +203,11 @@ namespace KCppAssist
             if (undo != null) { try { undo.TryGetHistory(buffer, out history); } catch (Exception swallowed) { Safe.Ignore(swallowed); } }
             using (var tx = history == null ? null : history.CreateTransaction(description))
             {
-                var edit = buffer.CreateEdit(EditOptions.None, null, EditTag);
-                foreach (var e in edits.OrderByDescending(x => x.Item1)) edit.Replace(e.Item1, e.Item2, e.Item3);
-                edit.Apply();
+                using (var edit = buffer.CreateEdit(EditOptions.None, null, EditTag))
+                {
+                    foreach (var e in edits.OrderByDescending(x => x.Item1)) edit.Replace(e.Item1, e.Item2, e.Item3);
+                    edit.Apply();
+                }
                 if (tx != null) tx.Complete();
             }
             ChangeBoxes.Mark(buffer, ChangeBoxes.Resulting(edits));

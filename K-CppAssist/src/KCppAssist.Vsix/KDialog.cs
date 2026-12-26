@@ -246,7 +246,10 @@ namespace KCppAssist
             public void Show()
             {
                 try { Owner(Window); } catch (Exception swallowed) { Safe.Ignore(swallowed); }
-                Window.ShowDialog();
+                // VS に「モーダル中」を知らせて、閉じたら必ず戻す(素の ShowDialog は、VS の状態とずれることがある)
+                KCppAssistPackage.Log("dialog open: " + Window.Title);
+                try { Microsoft.Internal.VisualStudio.PlatformUI.WindowHelper.ShowModal(Window); }
+                finally { KCppAssistPackage.Log("dialog closed: " + Window.Title); }
             }
         }
 

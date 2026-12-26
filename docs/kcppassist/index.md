@@ -15,7 +15,7 @@ K-CppUltimateAssist はこの往復をキー 1 つにする Visual Studio 用の
 !!! note "名前を変えました"
     0.27.0 で、K-CppAssist から K-CppUltimateAssist に名前を変えました。メニュー・ステータスバー・ダイアログでは、短く「K-Cpp:」と出ます。上書きでインストールすれば、設定はそのまま引き継ぎます（ログは今までどおり `%LOCALAPPDATA%\K-CppAssist\vsix.log` です）。
 
-<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.42.0.vsix" download>K-CppUltimateAssist 0.42.0 をダウンロード（.vsix、約 750 KB）</a></p>
+<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.42.1.vsix" download>K-CppUltimateAssist 0.42.1 をダウンロード（.vsix、約 750 KB）</a></p>
 
 Visual Studio 2026（Community・Professional・Enterprise）で動きます。2022 にも入れられます。Windows の x64 が対象です。ダウンロードした `.vsix` をダブルクリックして、画面の指示に従ってインストールし、Visual Studio を再起動します。新しいバージョンに更新するときも同じ手順で上書きできます。アンインストールは Visual Studio の「拡張機能の管理」から行います。
 
@@ -914,6 +914,7 @@ vcpkg が見つからないと、窓に入れ方の案内が出ます。
 
 | バージョン | 内容 |
 | --- | --- |
+| 0.42.1 | Backspace などが効かなくなることがある問題への対策。確認のダイアログを Visual Studio の出し方に変え、引数を写したあとはエディターへフォーカスを戻し、書き換えの途中で失敗しても編集を閉じる |
 | 0.42.0 | `std::make_u` まで打つと、左辺が `std::unique_ptr` なら `make_unique<型>(` まで書く。引数を取るコンストラクターがなければ `);` まで書く。`make_shared`・`new`・`return`・`push_back`・初期化子リストにも対応 |
 | 0.41.1 | エディターを拡大していると、左の印が下の行へずれて出るのを直した（拡大率を二重に掛けていた） |
 | 0.41.0 | class・struct の行に印を足した（押すと、定義のない関数をまとめて cpp に作る）。折りたたんだ所や、書き換えて位置が変わった所に印が重なって出るのを直した |

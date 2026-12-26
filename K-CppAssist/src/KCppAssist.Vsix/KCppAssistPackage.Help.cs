@@ -184,7 +184,7 @@ namespace KCppAssist
             };
             close.Click += (s, e) => w.Close();
             w.Loaded += (s, e) => search.Focus();
-            w.ShowDialog();
+            Microsoft.Internal.VisualStudio.PlatformUI.WindowHelper.ShowModal(w);
         }
     }
 }

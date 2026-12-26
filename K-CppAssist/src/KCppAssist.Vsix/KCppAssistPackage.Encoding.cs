@@ -46,7 +46,7 @@ namespace KCppAssist
         private void ShowEncodingWindow()
         {
             ThreadHelper.ThrowIfNotOnUIThread();
-            try { new EncodingWindow(this).ShowDialog(); }
+            try { Microsoft.Internal.VisualStudio.PlatformUI.WindowHelper.ShowModal(new EncodingWindow(this)); }
             catch (Exception ex) { Log("encoding window failed: " + ex); }
         }
 

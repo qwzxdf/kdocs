@@ -166,9 +166,11 @@ namespace KCppAssist
             if (undo != null) { try { undo.TryGetHistory(buffer, out history); } catch (Exception swallowed) { Safe.Ignore(swallowed); } }
             using (var tx = history == null ? null : history.CreateTransaction(description))
             {
-                var edit = buffer.CreateEdit(EditOptions.None, null, EditTag);
-                edit.Insert(position, text);
-                edit.Apply();
+                using (var edit = buffer.CreateEdit(EditOptions.None, null, EditTag))
+                {
+                    edit.Insert(position, text);
+                    edit.Apply();
+                }
                 if (tx != null) tx.Complete();
             }
             ChangeBoxes.MarkInsert(buffer, position, text);
@@ -181,9 +183,11 @@ namespace KCppAssist
             if (undo != null) { try { undo.TryGetHistory(buffer, out history); } catch (Exception swallowed) { Safe.Ignore(swallowed); } }
             using (var tx = history == null ? null : history.CreateTransaction(description))
             {
-                var edit = buffer.CreateEdit(EditOptions.None, null, EditTag);
-                edit.Delete(position, length);
-                edit.Apply();
+                using (var edit = buffer.CreateEdit(EditOptions.None, null, EditTag))
+                {
+                    edit.Delete(position, length);
+                    edit.Apply();
+                }
                 if (tx != null) tx.Complete();
             }
         }

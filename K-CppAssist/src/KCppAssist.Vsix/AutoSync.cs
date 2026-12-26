@@ -210,6 +210,10 @@ namespace KCppAssist
             {
                 Microsoft.VisualStudio.Shell.Interop.IVsUIHierarchy hier; uint id; Microsoft.VisualStudio.Shell.Interop.IVsWindowFrame frame;
                 VsShellUtilities.OpenDocument(ServiceProvider.GlobalProvider, path, Guid.Empty, out hier, out id, out frame);
+                if (frame != null) frame.Show();
+                // タブが戻っても、キー入力の行き先が戻らないことがある(Backspace が効かなくなる)
+                if (!view.IsClosed) view.VisualElement.Focus();
+                KCppAssistPackage.Log("sync: returned to " + Path.GetFileName(path));
             }
             catch (Exception ex) { KCppAssistPackage.Log("return to work failed: " + ex.Message); }
         }
