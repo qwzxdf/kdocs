@@ -80,8 +80,6 @@ float3 flow_normal = normalize(lerp(n0, n1, blend));
 
 原典は Valve の Vlachos による "Water Flow in Portal 2"（SIGGRAPH 2010）です。
 
-原典は Valve の Vlachos による "Water Flow in Portal 2"（SIGGRAPH 2010）です。
-
 <svg class="fig illust motion" data-fig="water-flow" viewBox="0 0 780 200" role="img" aria-label="フローマップ">
 <text x="20" y="24" class="fig-title">フローマップ：流れの向きに、模様が流れていく</text>
 <rect x="40" y="50" width="700" height="120" fill="#4c8bf5" fill-opacity="0.18"/>

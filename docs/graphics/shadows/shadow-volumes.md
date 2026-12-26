@@ -140,8 +140,6 @@ Z-Pass の特徴です。考え方はカメラから画素までの視線が体�
 
 Z-Fail は Carmack が 2000 年頃に考案した方法で（"Carmack's Reverse"）、Z-Pass のカメラ内部の問題を解決しました。
 
-Z-Fail は Carmack が 2000 年頃に考案した方法で（"Carmack's Reverse"）、Z-Pass のカメラ内部の問題を解決しました。
-
 ```cpp
 D3D11_DEPTH_STENCIL_DESC desc = {};
 desc.DepthEnable = TRUE;

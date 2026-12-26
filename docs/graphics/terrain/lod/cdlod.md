@@ -63,8 +63,6 @@ void SelectNodes(const QuadNode& node, const Camera& camera, int level,
 
 原典は Strugar の "Continuous Distance-Dependent Level of Detail for Rendering Heightmaps (CDLOD)"（Journal of Graphics, GPU, and Game Tools、2010）です。
 
-原典は Strugar の "Continuous Distance-Dependent Level of Detail for Rendering Heightmaps (CDLOD)"（Journal of Graphics, GPU, and Game Tools、2010）です。
-
 <!-- fig:terrain-quadtree:begin -->
 
 <svg class="fig illust motion" data-fig="terrain-quadtree" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

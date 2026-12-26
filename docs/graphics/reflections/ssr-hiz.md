@@ -422,8 +422,6 @@ bool valid = (ray_z - scene_z) < thickness;
 
 原典は Uludag の "Hi-Z Screen-Space Cone Tracing"（GPU Pro 5, 2014）で、Hi-Z によるレイ トレースを広めました。その後、Stachowiak らの確率的 SSR の発表が Hi-Z と確率的サンプリングの組み合わせを標準にしました。
 
-原典は Uludag の "Hi-Z Screen-Space Cone Tracing"（GPU Pro 5, 2014）で、Hi-Z によるレイ トレースを広めました。その後、Stachowiak らの確率的 SSR の発表が Hi-Z と確率的サンプリングの組み合わせを標準にしました。
-
 ## よくあるミス
 
 ??? failure "Hi-Z を平均でミップ化して、誤った当たりが出る"

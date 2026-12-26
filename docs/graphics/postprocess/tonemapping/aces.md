@@ -102,8 +102,6 @@ float3 ACESFitted(float3 color) {
 
 原典は映画業界の標準である Academy Color Encoding System (ACES) で、Narkowicz（2016）と Hill（2017）がこの変換をゲーム向けの軽い式にフィットしました。
 
-原典は映画業界の標準である Academy Color Encoding System (ACES) で、Narkowicz（2016）と Hill（2017）がこの変換をゲーム向けの軽い式にフィットしました。
-
 ## 色が偏る理由
 
 <strong>ACES は「ハイライトの色が白へ向かう」</strong>ように作られたフィルム的な曲線です。そのため、次の現象が起きます。

@@ -18,13 +18,7 @@ tags:
 
 ## 原理
 
-<strong>SSAO</strong>は半球に飛ばしたレイが「遮られたか」だけを見ました。SSGIはレイが当たった画素の「光（色）」を読みます。
-
-| 項目 | SSAO | SSGI |
-| --- | --- | --- |
-| レイの結果 | 遮られた（0/1） | 当たった点の色（RGB） |
-| 出力 | 暗さ（スカラー） | 間接光（RGB） |
-| 色の効果 | なし | カラー ブリーディング |
+[SSAO](../ao/ssao-hemisphere.md) は、半球に飛ばしたレイが「遮られたか」だけを見ました。SSGI は、レイが当たった画素の色まで読みます。出力は暗さの 1 値ではなく、RGB の間接光です。そのため、赤い壁の近くの床が赤みを帯びる、カラー ブリーディングが出ます。
 
 <!-- fig:ssgi-bounce:begin -->
 
@@ -239,132 +233,57 @@ tags:
 
 <!-- fig:ssgi-bounce:end -->
 
-### 手順
+手順は次のとおりです。
 
-1. サンプル方向を作ります。画素の法線を中心とする半球で、余弦重み付きのランダムな方向を選びます。
-2. 画面空間でレイを進めます。深度バッファ上を進めるやり方は、[SSR](../reflections/ssr-basics/index.md) や [Hi-Z](../reflections/ssr-hiz.md) と同じです。
-3. レイの深度が深度バッファの奥に入ったら、ヒットと判定します。
-4. ヒットした画素の出射光（前フレームの最終色）を読みます。
-5. 全レイの色を平均すると、その画素の間接光になります。
-
-```hlsl
-float3 SSGI(float3 view_pos, float3 view_normal, float2 pixel) {
-  float3 sum = 0.0;
-  [loop] for (int i = 0; i < kRayCount; ++i) {
-    float3 dir = CosineSampleHemisphere(view_normal, Hash(pixel, i));
-    float2 hit_uv;
-    float hit_depth;
-    if (ScreenSpaceTrace(view_pos, dir, hit_uv, hit_depth)) {
-      float3 radiance = prev_frame_color.SampleLevel(linear_sampler, hit_uv, 0).rgb;
-      sum += radiance;
-    }
-  }
-  return sum / kRayCount;
-}
-```
-
-コードの要点です。`prev_frame_color` は前フレームの最終的な画像（ライティング済み、ポストプロセス前）で間接光も含んでいるので多バウンスになります。余弦重み付きのサンプルは `(n·ω)/pdf` が定数になり、単純な平均で済みます。`ScreenSpaceTrace` は画面空間のレイマーチです（[SSR](../reflections/ssr-basics/index.md)、[Hi-Z トレース](../reflections/ssr-hiz.md)）。
-
-## 多バウンスの得かた
-
-<strong>前フレームの最終画像に前フレームの SSGI の結果が含まれている</strong>ので、フレームを重ねるごとに、バウンスが増えるように見えます。
-
-バウンス数は何を読むかで決まります。現在のフレームの直接光だけを読めば、1 バウンスです。前フレームの最終画像（間接光を含む）を読めば、フレームごとに 1 バウンスずつ蓄積するので、多バウンスが無料で得られます。注意すべきはゲインが 1 を超えると発散する（明るくなり続ける）ことです。必ず 1 未満の減衰を掛けます。
-
-## ノイズとデノイズ
-
-<strong>画素あたり 1〜数本</strong>のレイでは、ノイズが目立ちます。
-
-- 時間蓄積: 前フレームの結果を再投影して混ぜる（動きのベクトルが必要）
-- 空間フィルタ: バイラテラル・À-trousで法線・深度を手がかりにエッジを保ってぼかす
-- 半分の解像度: 半解像度で計算し、バイラテラル アップサンプル
-- ブルー ノイズ: ノイズの質を良くする（ブルー ノイズ・IGN）
-- TAA との併用: TAA が時間方向の平均を取る
-
-
-ノイズが大きいので時間蓄積と空間フィルタの組み合わせは、ほぼ必須です。
-
-ノイズが大きいので時間蓄積と空間フィルタの組み合わせは、ほぼ必須です。
-
-ノイズが大きいので時間蓄積と空間フィルタの組み合わせが、ほぼ必須です。
-
-## 画面空間の限界
-
-- 画面外の光源・面: 見えないので間接光に寄与しない。カメラの向きで明るさが変わる
-- 隠れた面の裏側: 深度バッファは、一番手前の面だけ。裏側・遮蔽物の向こうは不明
-- 画面端: サンプルが画面外へ出るので端で暗くなる（フェードが必要）
-- 厚み: 薄い物の背後を通過できない／遠くの面の手前を誤ってヒット
-- 視点依存: カメラを動かすと間接光が変わって見える（破綻）
-
-
-そのため、SSGI 単体では安定した GI になりません。プローブやライトマップなどのベースの GI に、近距離の細かい間接光とカラー ブリーディングを足す使い方が一般的です。
-
-そのため、SSGI 単体では安定した GI になりません。プローブやライトマップなどのベースの GI に、近距離の細かい間接光とカラー ブリーディングを足す使い方が一般的です。
-
-<strong>そのため SSGI 単体で安定した GI にはなりません</strong>。プローブやライトマップなどの、ベースの GIに近距離の細かい間接光・カラー ブリーディングを足す使い方が一般的です。
-
-## コストと工夫
-
-- レイ数: 画素あたり 1〜4 本。多いほどきれい・重い
-- レイの距離: 短いほど安い（近距離のみ）
-- 半解像度: 計算量を 1/4
-- Hi-Z トレース: 遠くまで少ないステップで
-- 法線・深度の事前フィルタ: ノイズ低減に有利
-
-## 長所と短所
-
-長所は、事前計算が要らないことです。動く物や動くライトも、そのまま反映されます。SSAO・SSR の延長で、実装も比較的簡単です。カラー ブリーディングが出て、多バウンスもほぼ無料で得られます。他の GI の補助として使うと、効果的です。
-
-短所は、画面にあるものしか見えないことです。画面の外の光源は効きません。ノイズが出るので、デノイズが必須です。視点に依存して、カメラを動かすと変わるため、単独では安定しません。
-
-
-### より良いやり方
-
-SSGI の弱点は「画面外が見えない」の一点に集約されます。そのため、より良い設計は SSGI を単独で使わずに、<strong>見えなかった分を別の GI に任せる</strong>ことです。レイが画面外に出たり深度バッファで当たらなかったりしたとき、その方向の光をライト プローブや DDGI のような世界空間の GI から読みます。つまり、SSGI は近距離の細部を担当し、遠くと画面外は世界空間の GI が担当する階層にします。Lumen が画面空間トレースを最初の手段として使い、外れたら距離場、さらに外れたらワールド プローブ、と順に落ちていく設計はまさにこの考え方です（[Lumen-Style Approaches](rt-gi/lumen-style.md)）。
-
-### より良いやり方
-
-SSGI の弱点は「画面外が見えない」の一点に集約されます。そのため、より良い設計は SSGI を単独で使わずに、見えなかった分を別の GI に任せることです。レイが画面外に出たり深度バッファで当たらなかったりしたとき、その方向の光をライト プローブや DDGI のような世界空間の GI から読みます。つまり、SSGI は近距離の細部を担当し、遠くと画面外は世界空間の GI が担当する階層にします。Lumen が画面空間トレースを最初の手段として使い、外れたら距離場、さらに外れたらワールド プローブ、と順に落ちていく設計はまさにこの考え方です（[Lumen-Style Approaches](rt-gi/lumen-style.md)）。
-
-## 画面の情報だけで間接光を求める
-
-<strong>SSGI</strong>（Screen-Space Global Illumination）は、画面に映っている情報（色、深度、法線）だけを使って間接光を近似する方法です（Ritschel ら、2009）。シーンの形状を持たず G バッファと、深度バッファだけでポスト プロセスとして、実行できるので導入が簡単です。
-
-## 基本の考え方
-
-<strong>各画素</strong>から 半球のランダムな、方向に画面空間でレイを飛ばし（レイマーチ）、当たった画素の色をその方向から、来る光として集めます。
-
-```text
-画素 P から、法線の側の半球へ、ランダムな方向にレイを飛ばす（画面空間で、深度バッファを、辿る）
-        ↓ 当たった画素 Q の「ライティング済みの色」を、P に届く光として、足す
-```
-
-当たった画素 Q は すでに、ライティングされた画面の色（直接光 + 前フレームの、間接光）です。Q の色が P を照らすので 1 回の、バウンスの間接光が得られます。
+1. 画素の法線を中心とする半球から、余弦で重み付けしたランダムな方向を選びます。
+2. その方向へ、深度バッファ上でレイを進めます（[SSR](../reflections/ssr-basics/index.md) や [Hi-Z](../reflections/ssr-hiz.md) と同じ進め方です）。
+3. レイが面の奥に入り、厚みの範囲内ならヒットとします。
+4. ヒットした画素のライティング済みの色を、その方向から来る光として足します。
+5. 全レイの平均にアルベドを掛けると、間接拡散光になります。
 
 ## 画面空間のレイマーチ
 
 ```hlsl
-// 画素 P から、方向 dir へ、画面空間で、レイを進めて、最初に交わった画素の色を返す（交わらなければ、false）。
+Texture2D<float> g_depth : register(t0);             // ビュー空間の Z（距離）
+Texture2D<float3> g_lit_scene : register(t1);        // 前のフレームのライティング済みの色
+SamplerState g_point_clamp : register(s0);
+SamplerState g_linear_clamp : register(s1);
+
+cbuffer Ssgi : register(b0) {
+  float4x4 g_proj;
+  float g_ssgi_max_distance;                         // レイの長さ（m）。例: 3
+  float g_thickness;                                 // 面の厚みの仮定（m）。例: 0.3
+  float g_near_z;                                    // near plane（m）
+  uint g_frame_index;
+  float3 g_sky_ambient;                              // 当たらないときに使う環境光
+};
+
+// 画素ごとに違う 0〜1 の値（Jimenez の Interleaved Gradient Noise）。
+float InterleavedGradientNoise(float2 pixel) {
+  return frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
+}
+
+// dir_vs の向きにレイを進め、当たった画素の色を返す。当たらなければ false。
 bool TraceScreenSpace(float3 origin_vs, float3 dir_vs, float2 pixel, out float3 hit_color) {
   const int kSteps = 16;
-  float step_len = g_ssgi_max_distance / kSteps;
-  float jitter = InterleavedGradientNoise(pixel);                      // 開始をずらして、縞を消す
+  float step_len = g_ssgi_max_distance / kSteps;     // 世界でのステップ間隔
+  float jitter = InterleavedGradientNoise(pixel);    // 開始をずらして縞を消す
   hit_color = 0;
   for (int i = 0; i < kSteps; ++i) {
-    float3 p_vs = origin_vs + dir_vs * ((i + jitter) * step_len);      // ビュー空間での、レイ上の点
+    float3 p_vs = origin_vs + dir_vs * ((i + jitter) * step_len);
+    if (p_vs.z <= g_near_z) return false;            // カメラの手前は投影できない
     float4 clip = mul(float4(p_vs, 1.0), g_proj);
     float2 uv = clip.xy / clip.w * float2(0.5, -0.5) + 0.5;
-    if (any(uv < 0.0) || any(uv > 1.0)) return false;                  // 画面の外 → 情報がない
+    if (any(uv < 0.0) || any(uv > 1.0)) return false;  // 画面の外は情報がない
 ```
 
-<strong>ビュー空間でレイを進め</strong>、各点を 画面の uv に投影します。画面の外に出たら情報が無いので、打ち切ります。
+ビュー空間でレイを進めて、各点を画面の uv に投影します。画面の外に出たり、near plane より手前に来たりしたら打ち切ります。near plane の判定を省くと、`clip.w` が 0 や負になって、反対側の画素を読みます。
 
 ```hlsl
-    float scene_depth = g_depth.SampleLevel(g_point_clamp, uv, 0);     // その画素の、深度（ビュー空間の、距離）
-    float ray_depth = p_vs.z;                                           // レイ上の点の、深度（左手系は、前方が +Z）
-    float diff = ray_depth - scene_depth;
-    if (diff > 0.0 && diff < g_thickness) {                             // レイが面の「裏」に入った（交差した）。厚み以内なら、当たりとする。
-      hit_color = g_lit_scene.SampleLevel(g_linear_clamp, uv, 0).rgb;   // 当たった画素の、ライティング済みの色
+    float scene_z = g_depth.SampleLevel(g_point_clamp, uv, 0);
+    float diff = p_vs.z - scene_z;                   // 正なら、レイは面より奥（左手系は前が +Z）
+    if (diff > 0.0 && diff < g_thickness) {          // 厚みの内側だけを当たりにする
+      hit_color = g_lit_scene.SampleLevel(g_linear_clamp, uv, 0);
       return true;
     }
   }
@@ -372,57 +291,81 @@ bool TraceScreenSpace(float3 origin_vs, float3 dir_vs, float2 pixel, out float3 
 }
 ```
 
-レイ上の点の深度が その画素の、深度より奥（`diff > 0`）になった瞬間が面との、交差です。厚み（`g_thickness`）の範囲内なら当たりと、みなします（薄い物の裏を通り抜けるのを避けるため。[Thickness](../reflections/ssr-basics/thickness.md)）。当たった画素のライティング済みの色（`g_lit_scene`）を間接光として使います。
+厚みの判定を外すと、手前の細い物の裏を通るレイまで当たりになります（[Thickness](../reflections/ssr-basics/thickness.md)）。小さくしすぎると、今度はステップの間に面を飛び越えます。上の例では 3 m を 16 分割するので間隔は約 0.19 m で、厚み 0.3 m はそれより大きい値です。
 
 ## 間接光を積算する
 
 ```hlsl
+// 画素と番号から 0〜1 の乱数を 2 つ作る（整数ハッシュ）。
+float2 Random2(float2 pixel, uint n) {
+  uint3 v = uint3(uint2(pixel), n) * 1664525u + 1013904223u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  v ^= v >> 16u;
+  v.x += v.y * v.z; v.y += v.z * v.x;
+  return float2(v.xy) * (1.0 / 4294967296.0);
+}
+
+// 法線 n の側の半球から、余弦に比例する確率で方向を選ぶ。
+float3 CosineSample(float3 n, float2 u) {
+  float z = 1.0 - 2.0 * u.x;
+  float phi = 6.2831853 * u.y;
+  float r = sqrt(saturate(1.0 - z * z));
+  return normalize(n + float3(r * cos(phi), r * sin(phi), z));  // 法線 + 球面上の点
+}
+
 float3 SSGI(float2 pixel, float3 position_vs, float3 normal_vs, float3 albedo) {
+  const uint kRays = 2;                              // 少なくして、デノイズで補う
   float3 sum = 0.0;
-  const int kRays = 2;                                                  // 1 画素あたりの、レイ（少なく。デノイズで補う）
-  for (int k = 0; k < kRays; ++k) {
-    float2 u = Random2(pixel, g_frame_index * kRays + k);
-    float3 dir = LocalToWorld(CosineHemisphere(u.x, u.y), normal_vs);   // 余弦重みづけ（[Monte Carlo Integration]）
+  for (uint k = 0; k < kRays; ++k) {
+    float3 dir = CosineSample(normal_vs, Random2(pixel, g_frame_index * kRays + k));
     float3 hit_color;
+    // 始点を法線の向きに少し浮かせて、自分自身に当たるのを防ぐ。
     if (TraceScreenSpace(position_vs + normal_vs * 0.02, dir, pixel, hit_color)) {
-      sum += hit_color;                                                  // 当たった → その色が光
+      sum += hit_color;
     } else {
-      sum += g_sky_ambient;                                              // 当たらない → 空の環境光で、補う（画面の外は、不明）
+      sum += g_sky_ambient;                          // 画面の外は分からないので補う
     }
   }
-  return albedo * sum / kRays;                                           // 余弦重みづけなので、albedo × 平均
+  return albedo * sum / kRays;                       // 余弦に比例して選んだので、平均でよい
 }
 ```
 
-<strong>余弦重みづけのサンプリング</strong>（[Monte Carlo Integration](theory/monte-carlo.md)）で、拡散の間接光は当たった色の、平均 × アルベドになります。当たらなかった（画面の外、遠すぎる）場合は空の環境光など、フォールバックで補います。
+余弦に比例した確率で方向を選ぶと、式の中の余弦と確率が打ち消し合います。そのため、当たった色の平均にアルベドを掛けるだけで済みます（[Monte Carlo Integration](theory/monte-carlo.md)）。当たらなかったレイを 0 のまま数えると、空が見える場所まで暗くなります。
 
-## 時間方向の蓄積とフィルタ
+この 3 つのコードをつなげたものは、`dxc`（`cs_6_0`）でコンパイルできることを確かめました。実行はしていません。
 
-1 画素あたり 1〜2 本の、レイでは ノイズだらけです。時間蓄積と空間フィルタでなめらかに、します（[Fighting Noise](rt-gi/noise.md)）。前のフレームの結果と混ぜ法線・深度が近い、画素どうしでぼかします。
+## 多バウンスの得かた
 
-## SSGI の問題
+何バウンスになるかは、何の色を読むかで決まります。今のフレームの直接光だけを読めば 1 バウンスです。前のフレームの最終画像には前の SSGI の結果が含まれているので、フレームを重ねるごとにバウンスが増えます。追加のレイは要りません。ただし、アルベドなどの掛け合わせが 1 以上になると、明るくなり続けて発散します。必ず 1 未満の減衰を掛けます。
 
-| 問題 | 内容 | 対策 |
-| --- | --- | --- |
-| 画面の外の光が使えない | 画面に映っていない光源・壁は間接光に反映されない。カメラを動かすと明るさが変わる（画面の端で光が出入りする） | フォールバック（ライト プローブ、空の環境光）。画面を少し広く描く |
-| 隠れた面が使えない | 手前の物の裏は、見えていないので反射光が出ない | 深度の厚みを仮定。限界として許容 |
-| 遠くの光は使えない | レイの、最大距離を短く（数 m）。遠くからの間接光は無い | プローブ GI などと、併用 |
-| ノイズ | 少ないレイ | 時間蓄積 + 空間フィルタ |
-| コスト | 画面解像度に比例 | 半分の解像度で計算して、アップサンプル |
+## ノイズとデノイズ
+
+画素あたり 1〜2 本のレイでは、ノイズだらけになります。時間蓄積と空間フィルタの組み合わせは、ほぼ必須です（[Fighting Noise](rt-gi/noise.md)）。
+
+- 時間蓄積: 動きベクトルで前のフレームの結果を再投影して混ぜます。
+- 空間フィルタ: 法線と深度が近い画素どうしをぼかします（バイラテラル、À-Trous）。
+- ブルー ノイズ: 乱数の偏り方を変えて、ノイズを目立ちにくくします。
+
+## 画面空間の限界
+
+- 画面の外の光源や壁は見えないので、カメラの向きで明るさが変わります。
+- 深度バッファは一番手前の面だけなので、物の裏側は分かりません。
+- 画面の端ではレイがすぐ外へ出るため、暗くなります。フォールバックへ徐々に切り替えます。
+- 厚みは仮定の値なので、当たりの取りこぼしや誤ったヒットが出ます。
+
+## コストと工夫
+
+コストは画面の解像度、レイ数、ステップ数の掛け算で増えます。半解像度で計算するとレイの総数は 4 分の 1 になり、結果はバイラテラルで拡大します。レイの距離を短くすると安くなりますが、遠くの面の光は入りません。長いレイには [Hi-Z トレース](../reflections/ssr-hiz.md)が向いています。
+
+## 見えない分は別の GI に任せる
+
+SSGI の弱点は、画面の外が見えないことに集まっています。そこで SSGI を単独では使わず、レイが画面の外に出たり何にも当たらなかったりしたら、ライト プローブや DDGI から光を読みます。SSGI は近くの細部を担当して、遠くと画面の外は世界空間の GI が担当する形です。Lumen も、画面空間トレースで外れたら距離場、さらに外れたらワールド プローブと、順に切り替えます（[Lumen-Style Approaches](rt-gi/lumen-style.md)）。
 
 ## 長所と短所
 
-- 長所: 導入が簡単（ポスト プロセス）。シーンの形状・事前計算が不要
-- 長所: 完全に動的（動く物、動くライトも反映）
-- 長所: レイトレーシング ハードウェアが不要
-- 短所: 画面の外の情報が無い（カメラを動かすとちらつく）
-- 短所: 単独では不十分。他の手法（プローブ、ライトマップ）と併用が前提
+長所は、事前計算もシーンの形状データも要らず、動く物や動くライトがそのまま反映されることです。ポスト プロセスとして足せて、レイトレーシングのハードウェアも要りません。
 
-## 使いどころ
-
-- 補助（近距離の間接光、色のにじみ）: 向く（プローブ GI の、細かい部分を補う）
-- GI の主役: 向かない（画面の外の情報が無い）
-- ハードウェア RT がない環境の、動的な GI: 選択肢の 1 つ（他の手法と、併用）
+短所は、画面にあるものしか光源にできないことです。ノイズが出るのでデノイズが必須で、カメラを動かすと結果が変わります。GI の主役にはせず、プローブやライトマップの細かい部分を補う使い方が向いています。
 
 ## よくあるミス
 

@@ -96,8 +96,6 @@ $Q$ の上限は、山が折れる条件から決まります。水平変位 $x$
 
 Gerstner 波の原典は、Fournier と Reeves の "A Simple Model of Ocean Waves"（SIGGRAPH 1986）で、GPU 向けの実装は Finch の "Effective Water Simulation from Physical Models"（GPU Gems、2004）が広まりました。
 
-Gerstner 波の原典は、Fournier と Reeves の "A Simple Model of Ocean Waves"（SIGGRAPH 1986）で、GPU 向けの実装は Finch の "Effective Water Simulation from Physical Models"（GPU Gems、2004）が広まりました。
-
 ```hlsl
 struct GerstnerWave {
   float2 direction;

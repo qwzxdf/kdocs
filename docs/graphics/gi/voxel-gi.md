@@ -6,7 +6,7 @@ tags:
 
 # Voxel GI
 
-<strong>SSGI</strong>は画面に映っているものしか見えませんでした。ボクセル GI（Voxel Cone Tracing、VXGI）はシーン全体を 3D の格子（ボクセル）に変換し、そこに「形（遮蔽）」と「光（出射光）」を保存します。画素から半球の方向に「円錐（コーン）」を飛ばし、ボクセルの上をミップ マップをたどりながら進むことで、画面外・裏側も含めた間接光をノイズなし（または少なく）で得られます。2011 年の Crassin らの手法で当時、リアルタイム GI の大きな進歩でした。
+[SSGI](ssgi.md) は画面に映っているものしか見えませんでした。ボクセル GI（Voxel Cone Tracing、VXGI）はシーン全体を 3D の格子（ボクセル）に変換し、そこに「形（遮蔽）」と「光（出射光）」を保存します。画素から半球の方向に「円錐（コーン）」を飛ばし、ボクセルの上をミップ マップをたどりながら進むことで、画面外・裏側も含めた間接光をノイズなし（または少なく）で得られます。2011 年の Crassin らの手法で当時、リアルタイム GI の大きな進歩でした。
 
 !!! tip "ポイント"
     - シーンを<strong>ボクセル化</strong>し、<strong>各ボクセルに「不透明度」と「出射光（放射輝度）」</strong>を保存する。
@@ -16,25 +16,95 @@ tags:
     - 画面外も反映。ノイズが少ない（円錐が空間をまとめて積分）。
     - 欠点：ボクセルの解像度が粗い（光漏れ）。メモリ・更新コストが重い。
 
-## 原理
+## 全体の流れ
 
-### ① ボクセル化
+1. シーンをボクセル化して、各ボクセルにアルベド、法線、不透明度を書きます。
+2. ボクセルに直接光を当てて、出ていく光（放射輝度）を書きます。
+3. 3D テクスチャのミップ マップを作ります。
+4. 各画素から円錐（コーン）を飛ばし、ミップをたどって間接光を集めます。
 
-<strong>シーンのジオメトリ</strong>を 3D の格子（例：256³）に書き込みます。各ボクセルにそこにある表面の「色（アルベド）」・「法線」・「不透明度」を保存します。
+## ① ボクセル化 {#voxelize}
 
-ボクセル化の方法は大きく 2 つあります。1 つはラスタライズを利用する方法です。三角形を最も面積が大きくなる軸の方向に投影し、ピクセル シェーダーで 3D テクスチャに書き込みます。保守的ラスタライズを併用すると、小さな三角形も漏れなく拾えます。もう 1 つはコンピュート シェーダーで、三角形ごとにボクセルへ書き込む方法です。更新のコストを抑えるため静的な部分はキャッシュしておき、動く物だけを毎フレーム更新します。
+三角形を、面積が最も大きく見える軸（X、Y、Z のどれか）に投影してラスタライズし、ピクセル シェーダーで 3D テクスチャに書きます。軸の選択はジオメトリ シェーダーで行います。小さな三角形が漏れないように、保守的ラスタライズを併用します。コンピュート シェーダーで三角形ごとに書き込む方法もあります。静的な部分はキャッシュしておき、動く物だけを毎フレーム書き直します。
 
-### ② 光の注入
+```hlsl
+struct VoxelPSInput {
+  float4 position : SV_Position;
+  float3 world_position : POSITION0;
+  float3 world_normal : NORMAL0;
+  float2 uv : TEXCOORD0;
+};
 
-各ボクセルに直接光（光源からシャドウ マップを使って）を当てて、そのボクセルの「出射光」（アルベド × 直接光）を計算し、3D テクスチャに保存します。
+cbuffer Voxel : register(b0) {
+  float3 g_voxel_origin;      // 格子の最小の角（ワールド座標）
+  float g_voxel_size;         // ボクセル 1 辺の長さ（m）
+  float3 g_sun_color;
+  float g_voxel_extent;       // 格子 1 辺の長さ（m）= 解像度 × g_voxel_size
+  float3 g_sun_dir;           // 太陽の光が進む向き
+};
 
-ボクセルに保存する値は放射輝度（RGB）と不透明度（A）です。さらに、方向性も持たせる異方性ボクセルでは、±X, ±Y, ±Z の 6 方向ごとに、その方向から見たときの値を保存します。これにより方向による違い（薄い壁の表と裏で光が違うこと）を表せます。
+Texture2D<float4> g_albedo : register(t0);
+SamplerState g_linear_wrap : register(s0);
+RWTexture3D<float4> g_voxel_albedo : register(u1);
+RWTexture3D<float4> g_voxel_normal : register(u2);
 
-### ③ ミップ マップの生成
+void VoxelizePS(VoxelPSInput input) {
+  // ワールド位置 → ボクセル格子の整数座標。
+  int3 voxel = (int3)floor((input.world_position - g_voxel_origin) / g_voxel_size);
+  float4 albedo = g_albedo.Sample(g_linear_wrap, input.uv);
+  // 同じボクセルに複数の三角形が入る。ここでは上書きする（本来は平均などを取る）。
+  g_voxel_albedo[voxel] = float4(albedo.rgb, 1.0);                  // a = 占有されている
+  g_voxel_normal[voxel] = float4(input.world_normal * 0.5 + 0.5, 1.0);
+}
+```
 
-3D テクスチャにミップ マップを作ります。上位のミップほど粗く（広い範囲の平均）なります。円錐が広がるにつれて粗いミップを読むことで、円錐の太さに合った範囲の平均を得ます。
+ボクセルの 1 辺は 10〜50 cm が目安で、解像度は 128³〜512³ です。範囲を広げるとボクセルが粗くなります。
 
-異方性ボクセルでは ミップを作る際、方向ごとの値をそれぞれ平均します。
+## ② 直接光の注入 {#inject}
+
+各ボクセルに太陽やライトを当てて、そこから出ていく光を保存します。影の中のボクセルは、シャドウ マップを引いて暗くします。
+
+```hlsl
+RWTexture3D<float4> g_voxel_radiance : register(u3);  // rgb = 出射放射輝度, a = 不透明度
+
+float SampleShadow(float3 world_position);            // 影なら 0（中身はシャドウの章）
+
+[numthreads(8, 8, 8)]
+void InjectCS(uint3 id : SV_DispatchThreadID) {
+  float4 albedo = g_voxel_albedo[id];
+  if (albedo.a < 0.5) {
+    g_voxel_radiance[id] = 0.0;                       // 空のボクセル。前の値を残さない
+    return;
+  }
+  float3 pos = g_voxel_origin + (float3(id) + 0.5) * g_voxel_size;  // ボクセルの中心
+  float3 n = normalize(g_voxel_normal[id].xyz * 2.0 - 1.0);
+  float3 radiance = albedo.rgb * g_sun_color * saturate(dot(n, -g_sun_dir)) * SampleShadow(pos);
+  g_voxel_radiance[id] = float4(radiance, albedo.a);
+}
+```
+
+前のフレームのボクセルから間接光を読んで足し込むと、フレームをまたいで多重反射が積み重なります。表と裏で光が違う薄い壁を表したいときは、±X、±Y、±Z の 6 方向ごとに値を持つ異方性ボクセルにします。
+
+## ③ ミップ マップの生成 {#mipmap}
+
+上のミップほど、広い範囲の平均になります。1 段進むごとに 8 ボクセルを 1 つにまとめます。
+
+```hlsl
+Texture3D<float4> g_src_mip : register(t1);           // 1 段細かいミップ
+RWTexture3D<float4> g_dst_mip : register(u4);
+
+[numthreads(4, 4, 4)]
+void DownsampleCS(uint3 id : SV_DispatchThreadID) {
+  float4 sum = 0.0;
+  for (uint i = 0; i < 8; ++i) {
+    uint3 offset = uint3(i & 1, (i >> 1) & 1, i >> 2);
+    sum += g_src_mip[id * 2 + offset];
+  }
+  g_dst_mip[id] = sum / 8.0;                          // 空（すべて 0）も含めて平均する
+}
+```
+
+空のボクセルは色も不透明度も 0 なので、平均した色には不透明度がすでに掛かった形（プリマルチプライ）になります。次のコーン トレースは、この前提で合成します。
 
 <!-- fig:voxel-cone-trace:begin -->
 
@@ -246,9 +316,9 @@ tags:
 
 <!-- fig:voxel-cone-trace:end -->
 
-### ④ コーン トレース
+## ④ コーン トレース {#cone}
 
-画素から、半球に数本の円錐を飛ばします。円錐は進むにつれて広がります。各ステップで円錐の太さに対応するミップを読み、前から後ろへ（アルファ ブレンドのように）累積します。
+画素から半球の方向へ、数本の円錐を飛ばします。円錐は進むほど太くなるので、太さに合うミップを読みながら、前から後ろへ累積します。
 
 <svg class="fig illust" viewBox="0 0 780 260" role="img" aria-label="コーン トレース">
 <text x="20" y="24" class="fig-title">円錐が広がるにつれて、粗いミップを読み、前から後ろへ累積する</text>
@@ -273,221 +343,88 @@ $$
 - $1-\alpha$: まだ光が通り抜けられる割合です。奥のボクセルは、この割合だけ効きます。
 - $\mathrm{color}$: ここまでに溜まった色です。円錐が集めた間接光になります。
 
-読み方は、「手前から順に、まだ隠れていない割合だけ、奥の色を足す」です。手前の不透明なボクセルが、奥のボクセルを隠す様子を表します。$\alpha$ が 1 に近づけば追加分が 0 に近づくので、ループを打ち切ってよい理由にもなります（コードの `acc.a < 1.0`）。
+読み方は、「手前から順に、まだ隠れていない割合だけ、奥の色を足す」です。手前の不透明なボクセルが、奥のボクセルを隠す様子を表します。$\alpha$ が 1 に近づけば追加分が 0 に近づくので、ループを打ち切ってよい理由にもなります（コードの `acc.a < 0.95`）。
 
 数値で追います。ステップ 0 が $(c,a) = (0.4, 0.4)$、ステップ 1 が $(0.3, 0.5)$、ステップ 2 が $(0.5, 0.5)$ とします。ステップ 0 の後は color $= 0.4$、$\alpha = 0.4$ です。ステップ 1 の後は color $= 0.4 + 0.6\times 0.3 = 0.58$、$\alpha = 0.4 + 0.6 \times 0.5 = 0.7$ です。ステップ 2 の後は color $= 0.58 + 0.3\times 0.5 = 0.73$、$\alpha = 0.7 + 0.3\times 0.5 = 0.85$ です。ステップ 2 の色は 0.5 ですが、手前に隠されて、実際に足されたのは 0.15 だけです。
 
 ```hlsl
-float4 ConeTrace(float3 origin, float3 dir, float aperture) {
+Texture3D<float4> g_radiance_mips : register(t2);     // ミップ付きの出射放射輝度
+SamplerState g_linear_clamp : register(s1);
+
+// aperture は tan(半角)。戻り値は rgb = 集めた光, a = 遮られた割合。
+float4 TraceCone(float3 origin, float3 dir, float aperture, float max_distance) {
   float4 acc = 0.0;
-  float dist = kVoxelSize;
-  [loop] for (int i = 0; i < kConeSteps && acc.a < 1.0; ++i) {
-    float diameter = max(kVoxelSize, 2.0 * aperture * dist);
-    float mip = log2(diameter / kVoxelSize);
-    float3 uvw = WorldToVoxelUVW(origin + dir * dist);
-    float4 s = voxel_tex.SampleLevel(linear_sampler, uvw, mip);
-    acc += (1.0 - acc.a) * s;
-    dist += diameter * 0.5;
+  float dist = g_voxel_size;                          // 自分のボクセルを避けて始める
+  while (dist < max_distance && acc.a < 0.95) {       // ほぼ塞がれたら打ち切る
+    float diameter = max(g_voxel_size, 2.0 * aperture * dist);
+    float mip = log2(diameter / g_voxel_size);        // 太さがボクセル何個分か
+    float3 uvw = (origin + dir * dist - g_voxel_origin) / g_voxel_extent;
+    if (any(uvw < 0.0) || any(uvw > 1.0)) break;      // 格子の外は情報がない
+    float4 s = g_radiance_mips.SampleLevel(g_linear_clamp, uvw, mip);
+    acc += (1.0 - acc.a) * s;                         // s.rgb は不透明度を掛けた形
+    dist += diameter * 0.5;                           // 太さの半分ずつ進む
   }
   return acc;
 }
 ```
 
-- `aperture`: 円錐の開き（$\tan(\text{半角})$）。広いほどぼやけた結果
-- `diameter`: その距離での円錐の太さ（$2\times\text{aperture}\times\text{dist}$）。ミップ選択に使う
-- `mip`: $\log_2(\text{diameter}/\text{voxel\_size})$。太さがボクセル何個分かをミップ レベルに変換する。ボクセル 1 辺 0.25 m、半角 $30^\circ$（$\tan 30^\circ \approx 0.577$）、距離 2 m なら、太さは約 2.31 m、ボクセル約 9.2 個分で、ミップは約 3.2 になる
-- 前から後ろ: 不透明度が 1 に達すると、以降は見えないので打ち切る
+合成で `s.rgb` に `s.a` をもう一度掛けないように注意します。二重に掛けると、粗いミップほど暗くなります。
 
-### 拡散と鏡面
-
-円錐の使い方は用途によって変わります。拡散の間接光には半球に 5〜6 本の広い円錐を余弦重み付きで配置します。鏡面の間接光には反射方向に細い円錐を 1 本置き、粗さで開きを調整します。短い距離の円錐の不透明度からは、環境光遮蔽（AO）も同時に得られます。
-
-## 利点と限界
-
-| 利点 | 限界 |
-| --- | --- |
-| 画面外・裏側も反映（世界全体が対象） | ボクセルが粗い（256³ で数 cm〜数十 cm の分解能） |
-| ノイズが少ない（円錐が積分済みの値を読む） | 光漏れ（薄い壁でボクセルが混ざる） |
-| 動く物・動くライトが反映される | メモリ（3D テクスチャ ＋ ミップ ＋ 異方性） |
-| <strong>鏡面（粗めの反射）</strong>も、同じ構造で得られる | ボクセル化・注入・ミップ生成が毎フレームのコスト |
-| AO も同時に得られる | カスケードで遠くを粗くする工夫が必要（視点の周りのみ） |
-
-
-限界はボクセルが粗いこと（256³ で数 cm〜数十 cm の分解能）、薄い壁でボクセルが混ざる光漏れ、3D テクスチャとミップと異方性によるメモリの大きさ、ボクセル化・注入・ミップ生成が毎フレームのコストになること、そして遠くを粗くするカスケードが必要になることです。
-
-限界はボクセルが粗いこと（256³ で数 cm〜数十 cm の分解能）、薄い壁でボクセルが混ざる光漏れ、3D テクスチャとミップと異方性によるメモリの大きさ、ボクセル化・注入・ミップ生成が毎フレームのコストになること、そして遠くを粗くするカスケードが必要になることです。
-
-### 光漏れ
-
-ボクセルが粗いと薄い壁の両側が同じボクセルに入り、壁を貫通して光が漏れます。
-
-| 対策 | 内容 |
-| --- | --- |
-| 異方性ボクセル | 方向ごとの値を持ち、表と裏を区別 |
-| ボクセルを細かく | 解像度を上げる（メモリ・コストが増える） |
-| 壁の厚みを増やす | レベル デザインで薄い壁を避ける |
-| オフセット | サンプル位置を法線方向にずらす |
-
-## カスケード（クリップマップ）
-
-<strong>シーン全体を細かいボクセルで覆う</strong>ことは、メモリが足りません。視点の周りに入れ子になった複数のボクセル グリッド（カスケード）を置き、近くは細かく遠くは粗くします（[Cascaded Shadow Maps (CSM)](../shadows/cascaded.md)と同じ発想）。カメラの移動に応じてグリッドをスクロールさせます。
-
-## 現在の位置づけ
-
-<strong>Crassin の VXGI</strong> は、NVIDIA の VXGIとして製品化されましたが、メモリ・コスト・光漏れの問題から、現在の主流ではありません。
-
-ボクセル GI の後継や類似の方式がいくつかあります。Lumen（Unreal Engine 5）は、ソフトウェアのレイトレースで距離場とサーフェス キャッシュを使い、画面空間、距離場、グローバル SDF の階層でトレースします。SDFGI（Godot）は、カスケードの SDF とプローブを組み合わせます。Radiance Cascades は、空間と方向の階層構造を持つ新しい方式です（[Ray-Traced GI](rt-gi/index.md)）。
-
-「ボクセル（またはそれに類する 3D 格子）に光を保存し、円錐/レイでたどる」という考え方は、多くの動的 GI に受け継がれています。
-
-## ボクセルでシーンを持つ
-
-<strong>ボクセル GI</strong>（VXGI、Voxel Cone Tracing、Crassin ら 2011）は、シーン全体を 3D の格子（ボクセル）に変換し各ボクセルに光と形状の情報を持たせその、ボクセルを辿って間接光を求めます。画面の外の情報も持てるので SSGI の弱点がありません。
-
-## 全体の流れ
-
-```text
-① シーンを、ボクセル化（各ボクセルに、アルベド、法線、不透明度を、書き込む）
-② ボクセルに、直接光を、注入（各ボクセルが、受けている、光 = 放射輝度）
-③ ミップマップを、作る（ボクセルを、粗い解像度にまとめた、階層）
-④ 各画素から、コーン（円錐）を、飛ばして、ミップを、辿り、間接光を、集める（コーン トレーシング）
-```
-
-## ① ボクセル化
-
-<strong>シーンの三角形</strong>を 3D テクスチャの、ボクセルに書き込みます。ジオメトリ シェーダー（または、保守的ラスタライズ）で三角形を最も、面積が大きく見える軸（X、Y、Z のどれか）に投影してラスタライズし、ピクセル シェーダーでボクセルに書き込みます。
-
-```hlsl
-// ボクセル化のピクセル シェーダー: 三角形が通る、ボクセルに色と法線を書き込む。
-RWTexture3D<float4> g_voxel_albedo : register(u1);
-RWTexture3D<float4> g_voxel_normal : register(u2);
-
-void VoxelizePS(VoxelPSInput input) {
-  // ワールド位置 → ボクセル格子の座標（整数）。
-  int3 voxel = (int3)floor((input.world_position - g_voxel_origin) / g_voxel_size);
-  float4 albedo = g_albedo.Sample(g_linear_wrap, input.uv);
-  // 複数の三角形が同じボクセルに入る。ここでは、単純に、上書き（本来は、平均など）。
-  g_voxel_albedo[voxel] = float4(albedo.rgb, 1.0);                      // a = 不透明度（ボクセルが占められている）
-  g_voxel_normal[voxel] = float4(input.world_normal * 0.5 + 0.5, 1.0);
-}
-```
-
-ボクセルの大きさは 10〜50 cm（解像度は、128³〜512³）。範囲が広いとボクセルが粗くなるので、カメラの周りに追従する（カスケード、クリップマップ）、構造にします。
-
-## ② 直接光の注入
-
-<strong>ボクセル化したシーン</strong>の 各ボクセルに直接光（太陽、ライト）を当ててそのボクセルから、出ていく光（放射輝度）を計算して、保存します。シャドウ マップを引いて影の中の、ボクセルは暗くします。
-
-```hlsl
-// 計算シェーダー: 各ボクセルの、出射放射輝度を直接光から、計算して、書き込む。
-[numthreads(8, 8, 8)]
-void InjectCS(uint3 id : SV_DispatchThreadID) {
-  float4 albedo = g_voxel_albedo[id];
-  if (albedo.a < 0.5) return;                                            // 空のボクセル
-  float3 pos = g_voxel_origin + (float3(id) + 0.5) * g_voxel_size;       // ボクセル中心の、ワールド位置
-  float3 N = g_voxel_normal[id].xyz * 2.0 - 1.0;
-  float shadow = SampleShadow(pos);
-  float3 radiance = albedo.rgb * g_sun_color * saturate(dot(N, -g_sun_dir)) * shadow;
-  g_voxel_radiance[id] = float4(radiance, albedo.a);                     // 出射放射輝度 + 不透明度
-}
-```
-
-多重反射は 前のフレームの、ボクセルの間接光を今フレームの、ボクセルに足し込むことでフレームをまたいで積み重なります。
-
-## ③ ミップマップを作る
-
-<strong>ボクセルの 3D テクスチャ</strong>に、ミップマップを作ります。ミップが 1 段進むとボクセルの、解像度が半分（8 つのボクセルを 1 つに平均）になり広い範囲の、平均的な光と不透明度を表します。
-
-```cpp
-// 3D テクスチャの、ミップを生成する（ミップごとに、計算シェーダーで、8 ボクセルを平均する）。
-// ミップ 0 = 128³、ミップ 1 = 64³、ミップ 2 = 32³ ...
-```
-
-コーンが遠くへ進むほど 広い範囲をまとめて見る必要があり粗い、ミップを読むのが速く済みます（コーン トレーシングの、核心）。
-
-## ④ コーン トレーシング
-
-<strong>各画素</strong>から 円錐（コーン）を複数、飛ばし円錐の中の光を集めます。1 本の細いレイでなく広がる、コーンを使うことで少ない本数（6 本、法線の周りに）でも拡散の間接光（半球の、全体）をカバーできます。
-
-```text
-画素 P から、法線の周りの半球を、6 本のコーン（円錐）で、覆う
-
-      ╱│╲      各コーン: 進むほど、広がる。広がった大きさに合う、ミップを読んで、光を集める
-     ╱ │ ╲
-    ╱  │  ╲
-```
-
-### コーンの進み方
-
-コーンは 進むにつれて直径が広がります。その直径に合ったミップを読みます。
-
-```hlsl
-// コーン 1 本をトレースして、集めた光と、遮蔽（不透明度）を返す。
-float4 TraceCone(float3 origin, float3 dir, float aperture, float max_distance) {
-  float4 accum = 0.0;                                                    // rgb = 光、a = 累積した、不透明度
-  float distance = g_voxel_size;                                         // 開始位置（自分の、ボクセルを避けるため、少し進める）
-  while (distance < max_distance && accum.a < 0.95) {
-    float diameter = max(g_voxel_size, 2.0 * aperture * distance);       // この距離での、コーンの、直径
-    float mip = log2(diameter / g_voxel_size);                           // 直径に合う、ミップ
-    float3 uvw = (origin + dir * distance - g_voxel_origin) / g_voxel_extent;
-    float4 sample = g_voxel_radiance.SampleLevel(g_linear_clamp, uvw, mip);   // ミップから、光と不透明度を読む（3D テクスチャの、補間）
-    // 手前から奥へ前から後ろへの、合成（アルファ ブレンドと、同じ式）。
-    float a = (1.0 - accum.a) * sample.a;
-    accum.rgb += a * sample.rgb;
-    accum.a += a;
-    distance += diameter * 0.5;                                          // 直径の、半分ずつ進む
-  }
-  return accum;
-}
-```
-
-コーンの直径は $2 \times \text{aperture} \times \text{distance}$（開き角 × 距離）で距離に比例して広がります。直径に合うミップ（$\log_2(\text{直径}/\text{ボクセル})$）を読むので遠くは粗い、ミップ（広い範囲の平均）を読み、コストが抑えられます。手前から奥へ光と不透明度を合成し、不透明度がほぼ 1（ふさがれた）なら、打ち切ります。
+ミップの値は、数で追うと分かります。ボクセル 1 辺 0.25 m、半角 30°（$\tan 30^\circ \approx 0.577$）、距離 2 m なら、太さは約 2.31 m です。ボクセル約 9.2 個分なので、ミップは約 3.2 になります。
 
 ### 拡散の間接光
 
-法線の周りの半球を 数本の、コーン（1 本の真上 + 5 本の斜め）で、カバーし余弦重みで足し合わせます。
+法線の周りの半球を、真上 1 本と斜め 5 本の合わせて 6 本で覆います。開き角は 60° です。
 
 ```hlsl
 float3 VoxelDiffuseGI(float3 position, float3 normal, float3 albedo) {
-  float3 t, b;
-  BuildBasis(normal, t, b);                                              // 法線から、直交基底（[Monte Carlo Integration]）
-  // 6 本のコーン: 法線方向 + 斜め 5 本（60° の傾き）。重みは、余弦に比例（合計 1）。
-  const float3 kConeDirs[6] = { float3(0, 0, 1), float3(0, 0.866, 0.5), float3(0.823, 0.268, 0.5),
-                                float3(0.509, -0.700, 0.5), float3(-0.509, -0.700, 0.5), float3(-0.823, 0.268, 0.5) };
-  const float kConeWeights[6] = { 0.25, 0.15, 0.15, 0.15, 0.15, 0.15 };
+  // 法線から直交する 2 軸 t, b を作る。
+  float3 up = abs(normal.y) < 0.99 ? float3(0, 1, 0) : float3(1, 0, 0);
+  float3 t = normalize(cross(up, normal));
+  float3 b = cross(normal, t);
+  // z が法線の向き。重みは合計 1。
+  static const float3 kConeDirs[6] = {
+      float3(0, 0, 1), float3(0, 0.866, 0.5), float3(0.823, 0.268, 0.5),
+      float3(0.509, -0.700, 0.5), float3(-0.509, -0.700, 0.5), float3(-0.823, 0.268, 0.5)};
+  static const float kConeWeights[6] = {0.25, 0.15, 0.15, 0.15, 0.15, 0.15};
   float3 sum = 0.0;
   for (int i = 0; i < 6; ++i) {
     float3 dir = t * kConeDirs[i].x + b * kConeDirs[i].y + normal * kConeDirs[i].z;
-    sum += TraceCone(position + normal * g_voxel_size, dir, /*aperture*/ 0.577, 50.0).rgb * kConeWeights[i];
+    // 始点を 1 ボクセル浮かせる。最大距離 50 m は例。
+    sum += TraceCone(position + normal * g_voxel_size, dir, 0.577, 50.0).rgb * kConeWeights[i];
   }
   return albedo * sum;
 }
 ```
 
-開き角（`aperture`）が 約 60° の、コーン（$\tan 30^\circ \approx 0.577$）を 6 本で半球をほぼ、覆います。少ないコーンで半球全体をサンプルできるのが、コーン トレーシングの効率の、良さです。
+上のシェーダーをつなげたものは、`dxc` でコンパイルできることを確かめました（`SampleShadow` は仮の中身を足しています）。実行はしていません。
 
-## 鏡面反射
+### 鏡面反射と AO
 
-細いコーン（開き角を粗さに応じて、小さく）で反射方向をトレースすると鏡面の、間接光も得られます（粗い鏡面）。つるつるの鏡面はボクセルの解像度が足りず、ぼやけます。
+鏡面の間接光は、反射方向に細いコーンを 1 本飛ばし、粗さに応じて開き角を変えます。つるつるの鏡面は、ボクセルの解像度が足りないのでぼやけます。短い距離のコーンの不透明度からは、環境光遮蔽（AO）も同時に得られます。
+
+## カスケード（クリップマップ）
+
+シーン全体を細かいボクセルで覆うと、メモリが足りません。視点の周りに入れ子の格子を置き、近くは細かく、遠くは粗くします（[Cascaded Shadow Maps (CSM)](../shadows/cascaded.md) と同じ発想です）。カメラの移動に合わせて、格子をスクロールさせます。
 
 ## 長所と短所
 
-- 長所: 動的（光・物の変化に追従）。GPU レイトレーシングが不要
-- 長所: 世界全体の光（画面の外も）。ボクセルの範囲内
-- 長所: 拡散 + 粗い鏡面の両方が 1 つの仕組みで得られる
-- 短所: メモリが大きい（ボクセルの 3D テクスチャ + ミップ。512³ で数百 MB）
-- 短所: ボクセル化のコスト（動く物は、毎フレーム、再ボクセル化）
-- 短所: 解像度が粗い（10〜50 cm）。細かい影、薄い壁は表現できない。光漏れ（薄い壁をコーンがすり抜ける）
-- 短所: コーンのトレースが重い（画素あたり数本のコーン × 数十ステップ）
-- 短所: 範囲が有限。カメラの周りだけ（クリップマップ）なので遠くの、間接光は無い
+長所は、画面の外や物の裏側の光も使えて、動く物やライトに追従することです。円錐が平均済みの値を読むので、ノイズは少なめです。拡散と粗い鏡面が 1 つの仕組みで得られ、レイトレーシングのハードウェアも要りません。
 
-### 光漏れ
+短所は、メモリと更新コストが大きいことです。RGBA8 の 512³ は、ミップを除いても約 512 MB になります。解像度が粗いので、細かい影や薄い壁は表せません。画素ごとに数本のコーンを数十ステップ進めるので、トレースも重くなります。格子の範囲は有限なので、その外の間接光はありません。
 
-ボクセルが粗いと 薄い壁（ボクセル 1 つ分に満たない）はボクセルの不透明度が低く（壁がボクセルの一部しか、占めない）なりコーンが壁をすり抜けて、向こうの光を拾います。
+## 光漏れ
 
-- ボクセルを細かく: メモリ・コストが増える
-- 不透明度を強調（薄い壁でも、ボクセルをほぼ不透明に）: ボクセル化で占有を保守的に
-- 方向性のあるボクセル（6 方向の、不透明度）: ボクセルごとに、方向別の不透明度を持つ。壁の向きを考慮
+壁がボクセル 1 つより薄いと、そのボクセルは半透明の扱いになり、コーンがすり抜けて向こうの光を拾います。対策は次のとおりです。
+
+- ボクセルを細かくします。メモリとコストが増えます。
+- ボクセル化で占有を保守的にして、薄い壁もほぼ不透明にします。
+- 異方性ボクセルにして、壁の向きごとに不透明度を持ちます。
+- コーンの始点を法線の向きにずらします。
+
+## 現在の位置づけ
+
+Crassin らの方式は NVIDIA の VXGI として製品化されましたが、メモリ、コスト、光漏れの問題から、今の主流ではありません。それでも「3D の格子に光を保存して、コーンやレイでたどる」考え方は、多くの動的 GI に受け継がれています。Lumen（Unreal Engine 5）は距離場とサーフェス キャッシュを使い、SDFGI（Godot）はカスケードの SDF とプローブを組み合わせます（[Ray-Traced GI](rt-gi/index.md)）。
 
 ## よくあるミス
 

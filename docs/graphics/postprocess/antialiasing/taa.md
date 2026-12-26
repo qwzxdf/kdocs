@@ -343,8 +343,6 @@ history.Swap();
 
 原典は Karis の "High Quality Temporal Supersampling"（SIGGRAPH 2014、Unreal Engine 4）と Salvi の "An Excursion in Temporal Supersampling"（GDC 2016）です。ジッター・再投影・クランプという基本の構成は、Karis の発表で確立されました。
 
-原典は Karis の "High Quality Temporal Supersampling"（SIGGRAPH 2014、Unreal Engine 4）と Salvi の "An Excursion in Temporal Supersampling"（GDC 2016）です。ジッター・再投影・クランプという基本の構成は、Karis の発表で確立されました。
-
 ## より良いやり方
 
 - バイキュービック（Catmull-Rom）で履歴を読む: ぼけを減らす（[TAA Challenges](taa-challenges.md)）

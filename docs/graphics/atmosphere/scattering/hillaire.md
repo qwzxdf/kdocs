@@ -70,8 +70,6 @@ float SkyViewV(float view_zenith_cos, float horizon_cos) {
 
 原典は Hillaire の "A Scalable and Production Ready Sky and Atmosphere Rendering Technique"（Eurographics Symposium on Rendering 2020）です。この方式の特長は Bruneton の 4D テーブルを毎フレーム更新できる小さな LUT に分解したことです。LUT が小さいので大気の組成（ミーの密度、オゾンの量）をリアルタイムに変えて、天候の変化も表現できます。モバイルから高性能 PC まで、LUT の解像度を変えるだけで対応でき Unreal Engine の Sky Atmosphere などに採用されています。
 
-原典は Hillaire の "A Scalable and Production Ready Sky and Atmosphere Rendering Technique"（Eurographics Symposium on Rendering 2020）です。この方式の特長は Bruneton の 4D テーブルを毎フレーム更新できる小さな LUT に分解したことです。LUT が小さいので大気の組成（ミーの密度、オゾンの量）をリアルタイムに変えて、天候の変化も表現できます。モバイルから高性能 PC まで、LUT の解像度を変えるだけで対応でき Unreal Engine の Sky Atmosphere などに採用されています。
-
 LUT は小さいので毎フレーム更新しても軽く（0.1〜0.3 ms 程度）、時刻・天気・大気の濃さを動的に変えられます。
 
 ## 4 つの LUT の役割分担

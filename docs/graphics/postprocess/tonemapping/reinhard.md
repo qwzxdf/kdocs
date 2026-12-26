@@ -160,8 +160,6 @@ float3 Reinhard(float3 x) {
 
 原典は Reinhard らの "Photographic Tone Reproduction for Digital Images"（SIGGRAPH 2002）です。論文では写真家が使う「ゾーン システム」の考え方を取り入れ画像全体の平均輝度（キー値）に基づいて、全体の明るさを揃えてから `x / (1 + x)` で圧縮する構成が示されています。式が簡単で 1 行で書けるため、現在でも広く使われています。
 
-原典は Reinhard らの "Photographic Tone Reproduction for Digital Images"（SIGGRAPH 2002）です。論文では写真家が使う「ゾーン システム」の考え方を取り入れ画像全体の平均輝度（キー値）に基づいて、全体の明るさを揃えてから `x / (1 + x)` で圧縮する構成が示されています。式が簡単で 1 行で書けるため、現在でも広く使われています。
-
 ## 白点付き Reinhard
 
 <strong>白点 `L_w`</strong>（この入力値でちょうど 1 になる）を決める拡張です。

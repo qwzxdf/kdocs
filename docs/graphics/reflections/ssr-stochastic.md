@@ -534,8 +534,6 @@ float3 specular = ssr_color * (F0 * brdf.x + brdf.y);
 
 原典は Stachowiak と Uludag の "Stochastic Screen-Space Reflections"（SIGGRAPH 2015、Frostbite）と Heitz の可視法線サンプリング（2018）です。
 
-原典は Stachowiak と Uludag の "Stochastic Screen-Space Reflections"（SIGGRAPH 2015、Frostbite）と Heitz の可視法線サンプリング（2018）です。
-
 ## よくあるミス
 
 ??? failure "GGX のサンプリングで、裏向き（地平線の下）のレイを使って、暗い縞・ノイズ"

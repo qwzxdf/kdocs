@@ -43,8 +43,6 @@ tags:
 
 原典は、Hable の GDC 2010 の発表 "Uncharted 2: HDR Lighting" です。Kodak のフィルムの特性曲線を参考につま先・直線部・肩を 1 つの有理関数（分数の式）で表しました。係数は 6 個（A〜F）と白点 W です。
 
-原典は、Hable の GDC 2010 の発表 "Uncharted 2: HDR Lighting" です。Kodak のフィルムの特性曲線を参考につま先・直線部・肩を 1 つの有理関数（分数の式）で表しました。係数は 6 個（A〜F）と白点 W です。
-
 Reinhard はつま先がなく、暗部が持ち上がるため眠いです。S 字はつま先で暗部を沈めるので、絵が締まります。
 
 <!-- fig:tonemap-hable:begin -->

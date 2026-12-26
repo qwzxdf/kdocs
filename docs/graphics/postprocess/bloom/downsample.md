@@ -86,8 +86,6 @@ float3 Downsample13(Texture2D src, SamplerState linear_clamp, float2 uv, float2 
 
 この 13 タップの縮小は Jimenez の SIGGRAPH 2014 の発表 "Next Generation Post Processing in Call of Duty: Advanced Warfare" で紹介された方法です。単純な 4 タップのバイリニア縮小は、元の画素の一部しか使わないので、小さな明るい点が抜け落ちたりちらついたりします。13 タップなら元画像の画素を漏れなく使えます。
 
-この 13 タップの縮小は Jimenez の SIGGRAPH 2014 の発表 "Next Generation Post Processing in Call of Duty: Advanced Warfare" で紹介された方法です。単純な 4 タップのバイリニア縮小は、元の画素の一部しか使わないので、小さな明るい点が抜け落ちたりちらついたりします。13 タップなら元画像の画素を漏れなく使えます。
-
 <!-- fig:bloom-mip-chain:begin -->
 
 <svg class="fig illust motion" data-fig="bloom-mip-chain" viewBox="0 0 960 540" role="img"><rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff"/>

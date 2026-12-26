@@ -664,8 +664,6 @@ float4 FxaaPS(float2 uv) {
 
 原典は、Timothy Lottes（NVIDIA）の "FXAA" の白書（2009）です。
 
-原典は、Timothy Lottes（NVIDIA）の "FXAA" の白書（2009）です。
-
 ## より良いやり方
 
 - UI の前に掛ける: 文字がぼけない
