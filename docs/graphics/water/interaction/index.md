@@ -81,12 +81,10 @@ void CSMain(uint3 id : SV_DispatchThreadID) {
 }
 ```
 
-| 点 | 説明 |
-| --- | --- |
-| 3 枚をローテーション | 今・前・次を毎フレーム入れ替える（`prev ← now ← next`） |
-| `wave_speed_squared` | `c²·Δt²/Δx²`。0.5 を超えると不安定で発散（CFL 条件） |
-| `damping` | 0.98〜0.995。小さいほど早く静まる |
-| 端の処理 | `clamp` で端を繰り返すと反射する。端で減衰を強くすると吸収される |
+- 3 枚をローテーション: 今・前・次を毎フレーム入れ替える（`prev ← now ← next`）
+- `wave_speed_squared`: `c²·Δt²/Δx²`。0.5 を超えると不安定で発散（CFL 条件）
+- `damping`: 0.98〜0.995。小さいほど早く静まる
+- 端の処理: `clamp` で端を繰り返すと反射する。端で減衰を強くすると吸収される
 
 <svg class="fig illust motion" data-fig="water-ripple" viewBox="0 0 780 220" role="img" aria-label="波紋の広がり">
 <text x="20" y="24" class="fig-title">波紋：1 点の高さが、周りに広がりながら小さくなる</text>

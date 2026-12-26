@@ -54,14 +54,12 @@ float3 color = lerp(refracted, reflection, fresnel);
 color += specular + scatter + foam;
 ```
 
-| 手順 | 内容 |
-| --- | --- |
-| ① 法線 | 波の法線 ＋ 細かい法線マップ（[Water Waves](../waves/index.md)） |
-| ② フレネル | 反射と透過の割合 |
-| ③ 屈折の色 | 歪ませた背景 ＋ 深度による吸収 |
-| ④ 反射の色 | 環境マップ・SSR・平面反射 |
-| ⑤ 混ぜる | `lerp(屈折, 反射, F)` |
-| ⑥ 足す | スペキュラ・散乱・泡（[Shore Foam](../shore-foam/index.md)） |
+1. 法線: 波の法線 ＋ 細かい法線マップ（[Water Waves](../waves/index.md)）
+2. フレネル: 反射と透過の割合
+3. 屈折の色: 歪ませた背景 ＋ 深度による吸収
+4. 反射の色: 環境マップ・SSR・平面反射
+5. 混ぜる: `lerp(屈折, 反射, F)`
+6. 足す: スペキュラ・散乱・泡（[Shore Foam](../shore-foam/index.md)）
 
 ## ページ一覧
 

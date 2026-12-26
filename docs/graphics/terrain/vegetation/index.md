@@ -63,12 +63,10 @@ void GenerateGrass(uint3 id : SV_DispatchThreadID) {
 }
 ```
 
-| 点 | 説明 |
-| --- | --- |
-| セルのハッシュ | 同じセルは毎フレーム同じ位置（揺れない・点滅しない） |
-| 密度マップ | スプラット マップの「草」の重みなどで草が生える所だけ |
-| カメラ周りのセルだけ | 遠くのセルは生成しない |
-| `AppendInstance` | `AppendStructuredBuffer`に書く。後で `DrawIndexedInstancedIndirect` |
+- セルのハッシュ: 同じセルは毎フレーム同じ位置（揺れない・点滅しない）
+- 密度マップ: スプラット マップの「草」の重みなどで草が生える所だけ
+- カメラ周りのセルだけ: 遠くのセルは生成しない
+- `AppendInstance`: `AppendStructuredBuffer`に書く。後で `DrawIndexedInstancedIndirect`
 
 ## ページ一覧
 

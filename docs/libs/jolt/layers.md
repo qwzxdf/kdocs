@@ -139,10 +139,8 @@ class ObjectVsBroadPhaseLayerFilterImpl : public ObjectVsBroadPhaseLayerFilter {
 };
 ```
 
-| 点 | 説明 |
-| --- | --- |
-| `STATIC` は `MOVING` の木とだけ判定 | 動かない物体どうしは、判定しない |
-| それ以外はすべての木と判定 | `true` を返す |
+- `STATIC` は `MOVING` の木とだけ判定: 動かない物体どうしは、判定しない
+- それ以外はすべての木と判定: `true` を返す
 
 ### 3. ObjectLayerPairFilter（種類 × 種類）
 
