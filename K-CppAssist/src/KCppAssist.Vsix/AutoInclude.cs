@@ -74,7 +74,6 @@ namespace KCppAssist
             ITextDocument doc;
             if (owner.Documents.TryGetTextDocument(view.TextBuffer, out doc)) path = doc.FilePath;
             errors = owner.Tags.CreateTagAggregator<IErrorTag>(view);
-            if (path != null) RenameHub.Ensure(path);
             timer = new DispatcherTimer(DispatcherPriority.ApplicationIdle, view.VisualElement.Dispatcher);
             timer.Tick += OnTick;
             view.TextBuffer.Changed += OnChanged;

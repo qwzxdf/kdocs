@@ -87,7 +87,7 @@ if ($LASTEXITCODE -ne 0) { throw 'check_docs failed' }
 if (-not $NoCommit)
 {
     & git -C $repo add -A 'docs/kcppassist' 'K-CppAssist'
-    $msg = "K-CppUltimateAssist ${Version}: " + $note.Substring(0, [math]::Min(60, $note.Length)) + "`n`nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+    $msg = "K-CppUltimateAssist ${Version}: " + $note.Substring(0, [math]::Min(60, $note.Length)) + "`n`nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
     $msgFile = Join-Path ([IO.Path]::GetTempPath()) 'kcppassist-release-msg.txt'
     Write-Text $msgFile $msg
     # commit only these paths (other files may already be staged for unrelated work)

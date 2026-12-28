@@ -20,7 +20,7 @@ namespace KCppAssist
 
         private RenameWatcher _renameWatcher;
         private uint _renameCookie;
-        private SolutionEvents _solutionEvents;     // イベントを保つ(参照を持たないと、回収される)
+        private FolderViewRename _folderViewRename;     // イベントを保つ(参照を持たないと、回収される)
 
         private async Task InitializeRenameAsync()
         {
@@ -29,45 +29,34 @@ namespace KCppAssist
             _renameWatcher = new RenameWatcher(this);
             tracker.AdviseTrackProjectDocumentsEvents(_renameWatcher, out _renameCookie);
 
-            // フォルダーの監視も、始める(フォルダー ビュー、エクスプローラー、別のツールでの名前変更も見つけるため)
+            // Ctrl+R, R(クラス名)と、フォルダー ビューの F2 は、コマンドの実行をきっかけにする
             await JoinableTaskFactory.SwitchToMainThreadAsync();
             try
             {
                 var dte = await GetServiceAsync(typeof(DTE)) as DTE;
-                string sln = dte == null ? null : dte.Solution.FullName;
-                if (!string.IsNullOrEmpty(sln)) RenameHub.EnsureDir(Path.GetDirectoryName(sln));
-                if (dte != null) HookClassRename(dte);
                 if (dte != null)
                 {
-                    _solutionEvents = dte.Events.SolutionEvents;
-                    _solutionEvents.Opened += () =>
-                    {
-                        ThreadHelper.ThrowIfNotOnUIThread();
-                        try { string s = dte.Solution.FullName; if (!string.IsNullOrEmpty(s)) RenameHub.EnsureDir(Path.GetDirectoryName(s)); }
-                        catch (Exception ex) { Log("rename: solution opened handler failed: " + ex.Message); }
-                    };
+                    HookClassRename(dte);
+                    _folderViewRename = new FolderViewRename(this);
+                    _folderViewRename.Hook(dte);
                 }
             }
-            catch (Exception ex) { Log("rename: start watching failed: " + ex.Message); }
+            catch (Exception ex) { Log("rename: hook commands failed: " + ex.Message); }
         }
 
         /// <summary>Solution Explorer などで、ヘッダー・cpp の名前が変わった(監視から呼ばれる)。</summary>
-        // 範囲選択でまとめて動かしたときの通知を、1 つにまとめる(鍵は「古い|新しい」、値は(変更, フォルダーの監視からだけ来たか))
+        // 範囲選択でまとめて動かしたときの通知を、1 つにまとめる(鍵は「古い|新しい」)
         private readonly object _batchGate = new object();
-        private readonly System.Collections.Generic.Dictionary<string, System.Collections.Generic.KeyValuePair<RenameSync.Move, bool>> _batch
-            = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.KeyValuePair<RenameSync.Move, bool>>(StringComparer.OrdinalIgnoreCase);
+        private readonly System.Collections.Generic.Dictionary<string, RenameSync.Move> _batch
+            = new System.Collections.Generic.Dictionary<string, RenameSync.Move>(StringComparer.OrdinalIgnoreCase);
         private int _batchVer;
 
-        internal void OnFileRenamed(RenameSync.Move renamed, bool fromFileSystem)
+        internal void OnFileRenamed(RenameSync.Move renamed)
         {
             int ver;
             lock (_batchGate)
             {
-                string key = renamed.Old + "|" + renamed.New;
-                System.Collections.Generic.KeyValuePair<RenameSync.Move, bool> had;
-                bool fs = fromFileSystem;
-                if (_batch.TryGetValue(key, out had)) fs = had.Value && fromFileSystem;
-                _batch[key] = new System.Collections.Generic.KeyValuePair<RenameSync.Move, bool>(renamed, fs);
+                _batch[renamed.Old + "|" + renamed.New] = renamed;
                 ver = ++_batchVer;
             }
             _ = JoinableTaskFactory.RunAsync(async () =>
@@ -76,7 +65,7 @@ namespace KCppAssist
                 {
                     // 範囲選択でまとめて動かすと、通知が 1 つずつ届く。最後の通知から少し待って、まとめて 1 回だけ聞く
                     await Task.Delay(250);
-                    System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<RenameSync.Move, bool>> taken;
+                    System.Collections.Generic.List<RenameSync.Move> taken;
                     lock (_batchGate)
                     {
                         if (ver != _batchVer) return;               // あとから別の通知が来た(そちらがまとめて扱う)
@@ -88,12 +77,10 @@ namespace KCppAssist
                     var opt = RenameService.Options;
                     if (opt == null || opt.RenameMode != RenameMode.Auto) return;
                     // 通知のあと、元に戻された・すでに別の名前になった、などのものは除く
-                    var picked = taken.Where(t => !t.Value || opt.RenameWatchFiles).Where(t => File.Exists(t.Key.New) && !File.Exists(t.Key.Old)).ToList();
+                    var picked = taken.Where(t => File.Exists(t.New) && !File.Exists(t.Old)).ToList();
                     if (picked.Count == 0) return;
-                    // 一括の操作(git のブランチ切り替えなど)とみなすのは、全部がフォルダーの監視から来たときだけ
-                    if (picked.All(t => t.Value) && RenameHub.IsBulk) { IncludeService.Status(L.T("多数のファイル名の変更を検出したので、自動では直しません")); return; }
-                    if (picked.Count > 1) { await FollowManyAsync(picked.Select(t => t.Key).ToList(), opt); return; }
-                    var move = picked[0].Key;
+                    if (picked.Count > 1) { await FollowManyAsync(picked, opt); return; }
+                    var move = picked[0];
                     var model = (IComponentModel)await GetServiceAsync(typeof(SComponentModel));
                     var adapters = model.GetService<IVsEditorAdaptersFactoryService>();
                     var undo = model.GetService<ITextUndoHistoryRegistry>();
@@ -224,7 +211,7 @@ namespace KCppAssist
         }
 
         /// <summary>ディスクのフォルダーの名前が変わった(か、移った)。中のヘッダーを #include している所と、CMake を直すか聞く。</summary>
-        internal void OnFolderRenamed(string oldDir, string newDir, bool fromFileSystem)
+        internal void OnFolderRenamed(string oldDir, string newDir)
         {
             _ = JoinableTaskFactory.RunAsync(async () =>
             {
@@ -235,7 +222,6 @@ namespace KCppAssist
                     if (RenameService.Busy) return;
                     var opt = RenameService.Options;
                     if (opt == null || opt.RenameMode != RenameMode.Auto) return;
-                    if (fromFileSystem && !opt.RenameWatchFiles) return;
                     if (!Directory.Exists(newDir) || Directory.Exists(oldDir)) return;
                     var moves = await Task.Run(() => RenameService.MovesInFolder(oldDir, newDir));
                     await JoinableTaskFactory.SwitchToMainThreadAsync();

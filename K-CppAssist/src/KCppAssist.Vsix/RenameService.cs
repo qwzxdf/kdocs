@@ -399,9 +399,7 @@ namespace KCppAssist
                     if (string.IsNullOrEmpty(oldName) || string.IsNullOrEmpty(newName)) continue;
                     if (!(RenameSync.IsHeader(oldName) || RenameSync.IsSource(oldName))) continue;
                     var move = new RenameSync.Move { Old = oldName, New = newName };
-                    // フォルダーの監視が先に受けていても(duplicate)、Solution Explorer からの操作だと知らせる(一括の操作とみなさないため)
-                    bool dup;
-                    if (RenameHub.Accept(move, false, out dup) || dup) package.OnFileRenamed(move, false);
+                    if (!RenameHub.IsOwn(move)) package.OnFileRenamed(move);
                 }
             }
             catch (Exception ex) { KCppAssistPackage.Log("rename watcher failed: " + ex.Message); }
@@ -429,7 +427,7 @@ namespace KCppAssist
                     string o = rgszMkOldNames[i], n = rgszMkNewNames[i];
                     if (string.IsNullOrEmpty(o) || string.IsNullOrEmpty(n) || !Directory.Exists(n)) continue;
                     var move = new RenameSync.Move { Old = o.TrimEnd('\\'), New = n.TrimEnd('\\') };
-                    if (RenameHub.Accept(move)) package.OnFolderRenamed(move.Old, move.New, false);
+                    if (!RenameHub.IsOwn(move)) package.OnFolderRenamed(move.Old, move.New);
                 }
             }
             catch (Exception ex) { KCppAssistPackage.Log("rename watcher (folder) failed: " + ex.Message); }
@@ -441,133 +439,145 @@ namespace KCppAssist
         public int OnAfterSccStatusChanged(int cProjects, int cFiles, IVsProject[] rgpProjects, int[] rgFirstIndices, string[] rgpszMkDocuments, uint[] rgdwSccStatus) { return VSConstants.S_OK; }
     }
 
-    /// <summary>
-    /// ファイル名の変更を、見つけて 1 か所に集める。Solution Explorer の通知と、フォルダーの監視(フォルダー ビュー、エクスプローラー、別のツール)の
-    /// 両方から来るので、同じ変更の二重処理と、git のブランチ切り替えのような一括の変更を、ここで除く。
-    /// </summary>
+    /// <summary>自分で変えた名前を覚えておき、そのあとに来る同じ変更の通知を除く。</summary>
     internal static class RenameHub
     {
         private static readonly object Gate = new object();
-        private static readonly Dictionary<string, FileSystemWatcher> Watchers = new Dictionary<string, FileSystemWatcher>(StringComparer.OrdinalIgnoreCase);
-        private static readonly Dictionary<string, DateTime> Seen = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
-        private static readonly List<DateTime> Burst = new List<DateTime>();
-        private static DateTime bulkUntil = DateTime.MinValue;
-        private static volatile string[] skipSegments = new string[0];
-        public static volatile int BulkLimit = 4;
-
-        private static string Key(RenameSync.Move m) { return (m.Old + "|" + m.New).ToLowerInvariant(); }
-
         private static readonly Dictionary<string, DateTime> Own = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>自分で名前を変えたものを覚える。そのあとに来る、同じ変更の通知を無視するため。</summary>
+        private static string Key(RenameSync.Move m) { return m.Old + "|" + m.New; }
+
         public static void Remember(RenameSync.Move m)
         {
-            lock (Gate) { Seen[Key(m)] = DateTime.UtcNow; Own[Key(m)] = DateTime.UtcNow; }
+            lock (Gate) Own[Key(m)] = DateTime.UtcNow;
         }
 
-        /// <summary>
-        /// 名前の変更の通知を受ける。二重の通知と、一括の変更なら false(処理しない)。
-        /// 別のスレッドからも呼ばれる。
-        /// </summary>
-        public static bool Accept(RenameSync.Move m)
+        /// <summary>自分で変えたもの(30 秒以内)なら true。別のスレッドからも呼べる。</summary>
+        public static bool IsOwn(RenameSync.Move m)
         {
-            bool dup;
-            return Accept(m, true, out dup);
-        }
-
-        /// <summary>
-        /// countBurst が false のとき(Solution Explorer からの通知)は、一括の操作の数に入れない(git のブランチ切り替えではないため)。
-        /// duplicate は、ほかの通知(フォルダーの監視)ですでに受けた変更のとき true。自分で変えたものは、false のまま。
-        /// </summary>
-        public static bool Accept(RenameSync.Move m, bool countBurst, out bool duplicate)
-        {
-            duplicate = false;
-            DateTime now = DateTime.UtcNow;
             lock (Gate)
             {
-                foreach (string k in Seen.Where(kv => (now - kv.Value).TotalSeconds > 30).Select(kv => kv.Key).ToList()) Seen.Remove(k);
+                DateTime now = DateTime.UtcNow;
                 foreach (string k in Own.Where(kv => (now - kv.Value).TotalSeconds > 30).Select(kv => kv.Key).ToList()) Own.Remove(k);
-                string key = Key(m);
-                if (Own.ContainsKey(key)) return false;
-                if (Seen.ContainsKey(key)) { duplicate = true; return false; }
-                Seen[key] = now;
-                if (!countBurst) return true;
-
-                Burst.RemoveAll(t => (now - t).TotalSeconds > 3);
-                Burst.Add(now);
-                if (Burst.Count > BulkLimit) bulkUntil = now.AddSeconds(10);
-                if (now < bulkUntil)
-                {
-                    KCppAssistPackage.Log("rename: ignored (bulk operation) " + m.Old + " -> " + m.New);
-                    return false;
-                }
-                return true;
+                return Own.ContainsKey(Key(m));
             }
         }
+    }
 
-        public static bool IsBulk { get { lock (Gate) return DateTime.UtcNow < bulkUntil; } }
+    /// <summary>
+    /// 「フォルダーを開く」のフォルダー ビューでの名前変更を見つける。フォルダー ビューは、プロジェクトと違って名前変更を VS に知らせない。
+    /// そこで「名前の変更」のコマンド(F2、右クリック)が実行されたときに、選ばれている 1 つだけを待つ。
+    /// ディスクをいつも見張ることはしないので、VS の外(エクスプローラー、git、別のツール)での変更には反応しない。
+    /// </summary>
+    internal sealed class FolderViewRename
+    {
+        private static readonly TimeSpan EditTimeout = TimeSpan.FromMinutes(2);     // 名前を打ち終えるまで待つ長さ
 
-        /// <summary>path のあるフォルダー(ソリューションか、.git のあるフォルダー)を、監視する。UI スレッドから呼ぶ。</summary>
-        public static void Ensure(string path)
+        private readonly KCppAssistPackage package;
+        private CommandEvents renameCommand;        // イベントを保つ(参照を持たないと、回収される)
+        private FileSystemWatcher waiting;
+        private int run;
+
+        public FolderViewRename(KCppAssistPackage package) { this.package = package; }
+
+        public void Hook(DTE dte)
         {
-            if (string.IsNullOrEmpty(path)) return;
             ThreadHelper.ThrowIfNotOnUIThread();
-            EnsureDir(IncludeService.RootFor(path));
+            renameCommand = dte.Events.get_CommandEvents(VSConstants.GUID_VSStandardCommandSet97.ToString("B"), (int)VSConstants.VSStd97CmdID.Rename);
+            renameCommand.BeforeExecute += (string g, int id, object ci, object co, ref bool cancel) =>
+            {
+                ThreadHelper.ThrowIfNotOnUIThread();
+                try { Begin(); }
+                catch (Exception ex) { KCppAssistPackage.Log("rename (folder view): " + ex.Message); }
+            };
         }
 
-        public static void EnsureDir(string root)
+        /// <summary>名前の変更が始まった。選ばれているファイル(フォルダー)の名前が変わるのを待つ。</summary>
+        private void Begin()
         {
             ThreadHelper.ThrowIfNotOnUIThread();
+            Stop();
             var opt = RenameService.Options;
-            if (opt == null || opt.RenameMode != RenameMode.Auto || !opt.RenameWatchFiles) return;
-            BulkLimit = Math.Max(1, opt.RenameBulkLimit);
-            skipSegments = IncludeService.SkipDirs(opt).ToArray();
-            if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return;
-            lock (Gate)
+            if (opt == null || opt.RenameMode != RenameMode.Auto || !opt.RenameWatchFiles || !IsFolderOpen()) return;
+            string path = SelectedPath();
+            if (path == null) { KCppAssistPackage.Log("rename (folder view): the selected item has no path"); return; }
+            bool isDir = Directory.Exists(path);
+            if (!isDir && !(File.Exists(path) && (RenameSync.IsHeader(path) || RenameSync.IsSource(path)))) return;
+
+            int mine = run;
+            var w = new FileSystemWatcher(Path.GetDirectoryName(path)) { NotifyFilter = isDir ? NotifyFilters.DirectoryName : NotifyFilters.FileName };
+            w.Renamed += (s, e) =>
             {
-                if (Watchers.Count >= 4) return;
-                foreach (string k in Watchers.Keys)
-                    if (string.Equals(root, k, StringComparison.OrdinalIgnoreCase) || root.StartsWith(k.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) return;
+                if (string.Equals(e.OldFullPath, path, StringComparison.OrdinalIgnoreCase)) OnRenamed(mine, path, e.FullPath, isDir);
+            };
+            w.EnableRaisingEvents = true;
+            waiting = w;
+            KCppAssistPackage.Log("rename (folder view): waiting for " + path);
+            _ = package.JoinableTaskFactory.RunAsync(async () =>
+            {
+                await System.Threading.Tasks.Task.Delay(EditTimeout);
+                await package.JoinableTaskFactory.SwitchToMainThreadAsync();
+                if (mine == run) Stop();
+            });
+        }
+
+        private void Stop()
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            run++;
+            if (waiting != null) { waiting.Dispose(); waiting = null; }
+        }
+
+        /// <summary>待っていたものの名前が変わった(監視のスレッドから呼ばれる)。</summary>
+        private void OnRenamed(int mine, string oldPath, string newPath, bool isDir)
+        {
+            _ = package.JoinableTaskFactory.RunAsync(async () =>
+            {
                 try
                 {
-                    var w = new FileSystemWatcher(root) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName, InternalBufferSize = 64 * 1024 };
-                    w.Renamed += OnRenamed;
-                    w.EnableRaisingEvents = true;
-                    Watchers[root] = w;
-                    KCppAssistPackage.Log("rename: watching " + root);
+                    await package.JoinableTaskFactory.SwitchToMainThreadAsync();
+                    if (mine != run) return;
+                    Stop();
+                    var move = new RenameSync.Move { Old = oldPath, New = newPath };
+                    if (RenameService.Busy || RenameHub.IsOwn(move)) return;
+                    if (isDir) package.OnFolderRenamed(oldPath, newPath);
+                    else if (RenameSync.IsHeader(newPath) || RenameSync.IsSource(newPath)) package.OnFileRenamed(move);
                 }
-                catch (Exception ex) { KCppAssistPackage.Log("rename: watch failed " + root + ": " + ex.Message); }
-            }
+                catch (Exception ex) { KCppAssistPackage.Log("rename (folder view) failed: " + ex.Message); }
+            });
         }
 
-        private static void OnRenamed(object sender, RenamedEventArgs e)
+        private static bool IsFolderOpen()
         {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            var sol = Package.GetGlobalService(typeof(SVsSolution)) as IVsSolution;
+            object mode;
+            return sol != null && ErrorHandler.Succeeded(sol.GetProperty((int)__VSPROPID7.VSPROPID_IsInOpenFolderMode, out mode)) && mode is bool && (bool)mode;
+        }
+
+        /// <summary>選ばれている 1 つの、ディスクのパス。取れなければ null。</summary>
+        private static string SelectedPath()
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            var sel = Package.GetGlobalService(typeof(SVsShellMonitorSelection)) as IVsMonitorSelection;
+            if (sel == null) return null;
+            IntPtr hierPtr = IntPtr.Zero, containerPtr = IntPtr.Zero;
             try
             {
-                // フォルダーの名前の変更。中にコードがあるときだけ(.git や build の中は、下で除く)
-                if (Directory.Exists(e.FullPath))
-                {
-                    foreach (string seg in e.FullPath.Split('\\')) if (skipSegments.Contains(seg, StringComparer.OrdinalIgnoreCase)) return;
-                    if (Path.GetFileName(e.FullPath).StartsWith(".")) return;
-                    var fm = new RenameSync.Move { Old = e.OldFullPath, New = e.FullPath };
-                    if (!Accept(fm)) return;
-                    var fp = KCppAssistPackage.Instance;
-                    if (fp != null) fp.OnFolderRenamed(e.OldFullPath, e.FullPath, true);
-                    return;
-                }
-                // ヘッダーや cpp どうしの名前変更だけ。保存の一時ファイル(.tmp → .cpp)などは、見ない
-                if (!(RenameSync.IsHeader(e.OldFullPath) || RenameSync.IsSource(e.OldFullPath))) return;
-                if (!(RenameSync.IsHeader(e.FullPath) || RenameSync.IsSource(e.FullPath))) return;
-                var skip = skipSegments;
-                string[] parts = e.FullPath.Split('\\');
-                foreach (string p in parts) if (skip.Contains(p, StringComparer.OrdinalIgnoreCase)) return;
-
-                var move = new RenameSync.Move { Old = e.OldFullPath, New = e.FullPath };
-                if (!Accept(move)) return;
-                var pkg = KCppAssistPackage.Instance;
-                if (pkg != null) pkg.OnFileRenamed(move, true);
+                uint item;
+                IVsMultiItemSelect multi;
+                if (ErrorHandler.Failed(sel.GetCurrentSelection(out hierPtr, out item, out multi, out containerPtr)) || hierPtr == IntPtr.Zero) return null;
+                var hier = System.Runtime.InteropServices.Marshal.GetObjectForIUnknown(hierPtr) as IVsHierarchy;
+                string name;
+                if (hier == null || ErrorHandler.Failed(hier.GetCanonicalName(item, out name)) || string.IsNullOrEmpty(name)) return null;
+                name = name.TrimEnd('\\');
+                return Path.IsPathRooted(name) && (File.Exists(name) || Directory.Exists(name)) ? name : null;
             }
-            catch (Exception ex) { KCppAssistPackage.Log("rename: watcher event failed: " + ex.Message); }
+            finally
+            {
+                if (hierPtr != IntPtr.Zero) System.Runtime.InteropServices.Marshal.Release(hierPtr);
+                if (containerPtr != IntPtr.Zero) System.Runtime.InteropServices.Marshal.Release(containerPtr);
+            }
         }
     }
 }

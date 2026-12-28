@@ -103,7 +103,7 @@ namespace KCppAssist
 
         [LocCategory("ファイル名の同期")]
         [LocDisplayName("ヘッダー・cpp の名前を変えたときのしかた")]
-        [LocDescription("Off: 何もしない。ManualOnly: Alt+N でまとめて変えたときだけ、相手・#include・CMake を直す。Auto: 名前を変えたことを自動で見つけて(Solution Explorer、フォルダー ビュー、エクスプローラー)、直す。Alt+N も使えます。")]
+        [LocDescription("Off: 何もしない。ManualOnly: Alt+N でまとめて変えたときだけ、相手・#include・CMake を直す。Auto: 名前を変えたことを自動で見つけて(Solution Explorer、フォルダー ビュー)、直す。Alt+N も使えます。")]
         public RenameMode RenameMode { get; set; } = RenameMode.Auto;
 
         [LocCategory("ファイル名の同期")]
@@ -197,14 +197,9 @@ namespace KCppAssist
         public bool RenameUpdateIncludes { get; set; } = true;
 
         [LocCategory("ファイル名の同期")]
-        [LocDisplayName("ファイルの名前変更を、フォルダーの監視でも見つける")]
-        [LocDescription("True のとき、Solution Explorer 以外(フォルダー ビュー、エクスプローラー、別のツール)での名前変更も見つけて、自動で直します。")]
+        [LocDisplayName("フォルダー ビューでの名前変更も見つける")]
+        [LocDescription("True のとき、「フォルダーを開く」で開いたフォルダー ビューでの名前変更(F2)も見つけて、直します。VS の外(エクスプローラー、git、別のツール)での名前変更には、何もしません。")]
         public bool RenameWatchFiles { get; set; } = true;
-
-        [LocCategory("ファイル名の同期")]
-        [LocDisplayName("多数の名前変更を、自動では直さない件数")]
-        [LocDescription("3 秒の間に、この件数より多くの名前変更が起きたら、git のブランチ切り替えなどの一括操作とみなして、自動では直しません。")]
-        public int RenameBulkLimit { get; set; } = 4;
 
         [LocCategory("ファイル名の同期")]
         [LocDisplayName("直す前に確認する")]
