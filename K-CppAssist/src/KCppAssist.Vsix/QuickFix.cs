@@ -37,12 +37,15 @@ namespace KCppAssist
         private readonly QuickFixProvider provider;
         private readonly ITextView view;
         private readonly ITextBuffer buffer;
+        private readonly string root;       // ヘッダーを探すフォルダー(調べるのに UI スレッドが要るので、作るときに決める)
 
         public QuickFixSource(QuickFixProvider provider, ITextView view, ITextBuffer buffer)
         {
             this.provider = provider;
             this.view = view;
             this.buffer = buffer;
+            ITextDocument doc;
+            if (ThreadHelper.CheckAccess() && provider.Documents.TryGetTextDocument(buffer, out doc)) root = IncludeService.RootFor(doc.FilePath);
         }
 
         public event EventHandler<EventArgs> SuggestedActionsChanged { add { } remove { } }
@@ -136,6 +139,7 @@ namespace KCppAssist
                 c.Header = IncludeService.IsHeader(c.Path);
 
                 // 並べる順は、ここに書いた順。項目を足すときは、提供元の関数を作って、ここに足す
+                OfferMissingInclude(c);
                 OfferDeclarationDefinition(c);
                 OfferForwardFromInclude(c);
                 OfferMoveBody(c);
@@ -143,7 +147,6 @@ namespace KCppAssist
                 OfferDeclareVariable(c);
                 OfferAccessors(c);
                 OfferForwardMember(c);
-                OfferMissingInclude(c);
                 OfferIncludeTidy(c);
                 OfferRefactors(c);
             }
@@ -249,21 +252,36 @@ namespace KCppAssist
             c.List.Add(Action(L.F("{0} を前方宣言にする (#include を cpp に移す)", name), () => Invoke(p => p.RunForward(name))));
         }
 
-        /// <summary>足りない #include: カーソルの名前のヘッダーを足す(Alt+I)。</summary>
+        /// <summary>
+        /// 足りない #include: カーソルの型を定義しているヘッダーを、1 つずつ項目にする。
+        /// 前方宣言で済ませている型にも出す(VS の標準の候補は、エラーの出ている名前にしか出ない)。
+        /// </summary>
         private void OfferMissingInclude(OfferContext c)
         {
-            var incWord = IncludeWordAt(c.Text, c.Caret);
-            if (incWord != null && c.Header && CppText.IsForwardDeclared(CppText.Mask(c.Text), incWord)) incWord = null;   // 前方宣言で済ませている
-            if (incWord == null || c.Options.IncludeMode == IncludeMode.Off) return;
-            string stdh = StdHeaders.Lookup(incWord);
-            bool missing;
-            if (stdh != null) missing = !c.Text.Contains("#include " + stdh) && !System.Text.RegularExpressions.Regex.IsMatch(c.Text, @"#\s*include\s*" + System.Text.RegularExpressions.Regex.Escape(stdh));
-            else
+            if (c.Options.IncludeMode == IncludeMode.Off) return;
+            foreach (string word in IncludeWordsAt(c.Text, c.Caret))
             {
-                var files = IncludeService.Index.Lookup(incWord.Substring(incWord.LastIndexOf(':') + 1)).Where(f => !string.Equals(f, c.Path, StringComparison.OrdinalIgnoreCase)).ToList();
-                missing = files.Count > 0 && !files.Any(f => c.Text.Contains(Path.GetFileName(f)));
+                string last = word.Substring(word.LastIndexOf(':') + 1);
+                var res = IncludeService.Resolve(word, c.Path, root, c.Options, true);
+                if (res == null && root != null && char.IsUpper(last[0]) && !ThreadHelper.CheckAccess())
+                {
+                    // 索引がまだない(開いた直後など)。裏のスレッドで呼ばれたときだけ、作ってからもう一度探す
+                    IncludeService.Index.Refresh(root, IncludeService.SkipDirs(c.Options), false);
+                    res = IncludeService.Resolve(word, c.Path, root, c.Options, true);
+                }
+                if (res == null) continue;
+                if (TypeIndex.ParseTypes(c.Text).Contains(last)) return;        // このファイルで定義している
+                var found = res.Token != null ? new Dictionary<string, string> { { res.Token, res.File } } : res.Choices;
+                // どれかをもう #include しているなら、足りている
+                if (found.Keys.Any(t => IncludeEditor.Has(c.Text, t.Trim('<', '>', '"')))) return;
+                foreach (var f in found.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase).Take(5))
+                {
+                    if (IncludeService.WouldCycle(f.Value, c.Path)) continue;   // 足すと循環する
+                    string token = f.Key, file = f.Value;
+                    c.List.Add(Action(L.F("#include {0} を追加", token), () => Invoke(p => p.RunInclude(token, file))));
+                }
+                return;
             }
-            if (missing) c.List.Add(Action(L.F("#include を足す ({0})", incWord), () => Invoke(p => p.RunInclude())));
         }
 
         /// <summary>#include の行: このファイルの #include を整理する・使っていないものを消す。</summary>
@@ -290,6 +308,18 @@ namespace KCppAssist
                 // .cpp の項目がない(cpp のファイルなど)ときは、コンストラクターの 2 通りのすぐ後ろ
                 c.List.Insert(lastCtor >= 0 ? lastCtor + 1 : Math.Min(c.CtorAt, c.List.Count), c.CtorAction);
             }
+        }
+
+        /// <summary>カーソルの名前の候補。「Enemy::State」の Enemy の上なら「Enemy」、なければ全体(「std::vector」の std の上など)。</summary>
+        private static IEnumerable<string> IncludeWordsAt(string text, int caret)
+        {
+            string all = IncludeWordAt(text, caret);
+            if (all == null) yield break;
+            int e = caret;
+            while (e < text.Length && CppText.IsId(text[e])) e++;
+            string head = e > 0 ? IncludeWordAt(text.Substring(0, e), e) : null;
+            if (head != null && head != all) yield return head;
+            yield return all;
         }
 
         /// <summary>カーソルの位置の識別子(std::vector のような修飾つき)。コメント・文字列・#include の行・予約語は除く。なければ null。</summary>

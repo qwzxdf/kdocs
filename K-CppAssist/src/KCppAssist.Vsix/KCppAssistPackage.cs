@@ -30,7 +30,7 @@ namespace KCppAssist
     /// Alt+Q はローカル変数(その場に型を足す)、Alt+W はクラスのメンバー変数(ヘッダーに足す)。
     /// </summary>
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
-    [InstalledProductRegistration("K-CppUltimateAssist", "C++ の宣言・include・引数の同期・ファイル名の同期・呼び出しのチェック・エラーログ・書き換えと生成", "0.42.2")]
+    [InstalledProductRegistration("K-CppUltimateAssist", "C++ の宣言・include・引数の同期・ファイル名の同期・呼び出しのチェック・エラーログ・書き換えと生成", "0.43.0")]
     [ProvideMenuResource("Menus.ctmenu", 1)]
     [ProvideOptionPage(typeof(OptionsPage), "K-CppUltimateAssist", "全般", 0, 0, true)]
     [ProvideToolWindow(typeof(KCppAssist.Vcpkg.VcpkgToolWindow), Style = VsDockStyle.Float, Transient = true, Width = 1500, Height = 950)]
@@ -465,17 +465,20 @@ namespace KCppAssist
 
         // ---- #include ----
 
-        internal void RunInclude()
+        internal void RunInclude(string knownToken = null, string knownFile = null)
         {
             _ = JoinableTaskFactory.RunAsync(async () =>
             {
-                try { await RunIncludeAsync(); }
+                try { await RunIncludeAsync(knownToken, knownFile); }
                 catch (Exception ex) { await ReportAsync(L.F("例外: {0}", ex.Message), true); Log(ex.ToString()); }
             });
         }
 
-        /// <summary>カーソルの識別子(std::vector、ComPtr、Camera など)を宣言したヘッダーを探して、#include を足す。</summary>
-        private async Task RunIncludeAsync()
+        /// <summary>
+        /// カーソルの識別子(std::vector、ComPtr、Camera など)を宣言したヘッダーを探して、#include を足す。
+        /// knownToken は、電球で選んだヘッダー(「"core/scene.h"」)。そのときは探さない。
+        /// </summary>
+        private async Task RunIncludeAsync(string knownToken, string knownFile)
         {
             await JoinableTaskFactory.SwitchToMainThreadAsync();
             var opt = IncludeService.Options;
@@ -508,10 +511,14 @@ namespace KCppAssist
 
             string root = IncludeService.RootFor(path);
             var skip = IncludeService.SkipDirs(opt);
-            await Task.Run(() => IncludeService.Index.Refresh(root, skip, true));
-            await JoinableTaskFactory.SwitchToMainThreadAsync();
+            if (knownToken == null)
+            {
+                await Task.Run(() => IncludeService.Index.Refresh(root, skip, true));
+                await JoinableTaskFactory.SwitchToMainThreadAsync();
+            }
 
-            var res = IncludeService.Resolve(chain, path, root, opt, true);
+            var res = knownToken != null ? new IncludeService.Resolution { Token = knownToken, File = knownFile, Source = knownFile != null ? IncludeService.IndexSource : IncludeService.TableSource }
+                : IncludeService.Resolve(chain, path, root, opt, true);
             if (res == null) { await ReportAsync(L.F("{0} を宣言したヘッダーが見つかりません", chain), true); return; }
 
             string token = res.Token;
@@ -598,7 +605,28 @@ namespace KCppAssist
             if (targets.Count == 0) { await ReportAsync(L.F("{0} の{1}が見つかりません", label, (wantDef ? L.T("定義") : L.T("宣言"))), true); return; }
 
             Func<SyncService.Target, List<List<string>>> keysOf = t => SignatureSync.KeyVariants(t.Inner);
-            if (targets.Any(t => SyncPlan.SameKeysAny(keysOf(t), thisVariants))) { await ReportAsync(L.F("{0} の引数は、すでに合っています", label), false); return; }
+            var sameArgs = targets.Where(t => SyncPlan.SameKeysAny(keysOf(t), thisVariants)).ToList();
+            var head = sameArgs.Count == 1 ? SyncService.HeadEdits(text, sig, sameArgs[0]) : new List<Tuple<int, int, string>>();
+            if (head.Count > 0)
+            {
+                // 引数は合っていて、戻り値の型だけが違う
+                var h = sameArgs[0];
+                bool wasClosed = h.Buffer == null;
+                if (wasClosed) h.Buffer = SyncService.OpenForEdit(h.File, adapters);
+                if (h.Buffer == null) { await ReportAsync(L.F("{0} を開けませんでした", Path.GetFileName(h.File)), true); return; }
+                if (h.Buffer.CurrentSnapshot.GetText() != h.Text) { await ReportAsync(L.F("{0} が読み込み中に変わりました。もう一度押してください", Path.GetFileName(h.File)), true); return; }
+                SyncService.ApplyHead(h, head, undo);
+                if (wasClosed)
+                {
+                    IVsUIHierarchy hh; uint hid; IVsWindowFrame hf;
+                    try { Microsoft.VisualStudio.Shell.VsShellUtilities.OpenDocument(this, path, Guid.Empty, out hh, out hid, out hf); }
+                    catch (Exception swallowed) { Safe.Ignore(swallowed); }
+                }
+                SyncService.PeekHead(view, sig.NameStart, h, head);
+                await ReportAsync(L.F("{0} の戻り値と const を {1} に写しました", label, Path.GetFileName(h.File)), false);
+                return;
+            }
+            if (sameArgs.Count > 0) { await ReportAsync(L.F("{0} の引数は、すでに合っています", label), false); return; }
 
             SyncService.Target target = targets[0];
             if (targets.Count > 1)

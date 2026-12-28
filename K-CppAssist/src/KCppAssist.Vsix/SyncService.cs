@@ -213,6 +213,28 @@ namespace KCppAssist
             ChangeBoxes.Mark(buffer, ChangeBoxes.Resulting(edits));
         }
 
+        /// <summary>関数 src の戻り値の型と const を、相手 t に写す編集。もう合っていれば空。</summary>
+        public static List<Tuple<int, int, string>> HeadEdits(string srcText, FunctionScan.Sig src, Target t)
+        {
+            return new[] { ReturnSync.PlanType(srcText, src, t.Text, t.Sig), ReturnSync.PlanConst(t.Text, t.Sig, src.IsConst) }
+                .Where(e => e != null).OrderBy(e => e.Item1).ToList();
+        }
+
+        public static void ApplyHead(Target t, List<Tuple<int, int, string>> edits, ITextUndoHistoryRegistry undo)
+        {
+            ApplyEdits(t.Buffer, edits, undo, L.T("K-Cpp: 戻り値を合わせる"));
+        }
+
+        /// <summary>ApplyHead のあとの相手の行を、小窓に出す。</summary>
+        public static void PeekHead(IWpfTextView view, int anchor, Target t, List<Tuple<int, int, string>> edits)
+        {
+            int open = t.Sig.Open + edits.Where(e => e.Item1 < t.Sig.Open).Sum(e => e.Item3.Length - e.Item2);
+            var spans = ChangeBoxes.Resulting(edits);
+            // 型を優先して目立たせる。const を外しただけのときは、目立たせる文字がない
+            int s = spans.Count > 0 ? spans[0].Item1 : edits[0].Item1, n = spans.Count > 0 ? spans[0].Item2 : 0;
+            SyncPeek.ShowTarget(view, anchor, t.File, t.Buffer.CurrentSnapshot, open, s, n);
+        }
+
         /// <summary>a を b に変える、最小の置き換え 1 つ(前と後ろの同じ部分は残す)。同じなら空の一覧。</summary>
         public static List<Tuple<int, int, string>> Diff(string a, string b)
         {

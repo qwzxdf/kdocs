@@ -42,7 +42,7 @@ static class Tests
             var before = L.Current;
             L.Current = UiLanguage.English;
             Eq("lang: en", L.T("Getter を作る"), "Generate Getter");
-            Eq("lang: en format", L.F("#include を足す ({0})", "Foo"), "Add #include (Foo)");
+            Eq("lang: en format", L.F("#include {0} を追加", "Foo"), "Add #include Foo");
             Eq("lang: missing key stays ja", L.T("訳のない文"), "訳のない文");
             L.Current = UiLanguage.Korean;
             Eq("lang: ko", L.T("やめる"), "취소");
@@ -225,7 +225,7 @@ static class Tests
         Eq("stacked case labels", a == null ? null : a.Name + "=" + a.Rhs, "keep=true");
 
         Console.WriteLine("pass=" + pass + " fail=" + fail);
-        int f2 = SyncTests.Run() + DefTests.Run() + MoveTests.Run() + TidyTests.Run() + FwdTests.Run() + GenTests.Run() + SymbolTests.Run() + RefactorTests.Run();
+        int f2 = SyncTests.Run() + DefTests.Run() + MoveTests.Run() + TidyTests.Run() + FwdTests.Run() + GenTests.Run() + SymbolTests.Run() + RefactorTests.Run() + ReturnTests.Run();
         Environment.Exit(fail == 0 && f2 == 0 ? 0 : 1);
     }
 }

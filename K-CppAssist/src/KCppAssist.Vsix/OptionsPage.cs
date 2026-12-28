@@ -67,8 +67,8 @@ namespace KCppAssist
         public string IncludeSkipDirs { get; set; } = "third_party,external,extern,build,out,node_modules,vendor";
 
         [LocCategory("引数の同期")]
-        [LocDisplayName("宣言と定義の引数を合わせるしかた")]
-        [LocDescription("Off: 何もしない。ManualOnly: Alt+S を押したときだけ合わせる。Auto: Alt+S に加えて、ヘッダーの宣言か cpp の定義の引数を変えると、相手の引数を自動で書き換える(相手が開いていなければ開く)。")]
+        [LocDisplayName("宣言と定義の引数と戻り値を合わせるしかた")]
+        [LocDescription("Off: 何もしない。ManualOnly: Alt+S を押したときだけ合わせる。Auto: Alt+S に加えて、ヘッダーの宣言か cpp の定義の、引数・戻り値の型・後ろの const を変えると、相手を自動で書き換える(相手が開いていなければ開く)。")]
         public SyncMode SyncMode { get; set; } = SyncMode.Auto;
 
         [LocCategory("引数の同期")]
@@ -80,6 +80,16 @@ namespace KCppAssist
         [LocDisplayName("書き換えた場所に点線を出す")]
         [LocDescription("True のとき、引数を相手のファイルへ写したときや、名前を変えたときに、書き換えた名前の下に、点線を約 3 秒だけ出します(C# の名前の変更と同じ見せかたで、ウィンドウは出しません)。点線が出るのは、いま開いているエディターの中の場所だけです。")]
         public bool ShowSyncPreview { get; set; } = true;
+
+        [LocCategory("引数の同期")]
+        [LocDisplayName("書き換えた相手の行を小窓で出す")]
+        [LocDescription("True のとき、引数・戻り値の型・const を相手のファイルへ写した直後に、書き換えた行を、編集している関数の 1 行上に少しの間だけ出します。クリックするか、カーソルが別の行へ動くと、すぐ消えます。写せなかったときは、理由をオレンジ色で出します。")]
+        public bool ShowSyncPeek { get; set; } = true;
+
+        [LocCategory("引数の同期")]
+        [LocDisplayName("小窓を出しておく時間(ミリ秒)")]
+        [LocDescription("書き換えた相手の行の小窓が、薄くなり始めるまでの時間。初期値は 1500。")]
+        public int SyncPeekMs { get; set; } = 1500;
 
         [LocCategory("名前の変更")]
         [LocDisplayName("宣言の名前を変えたら、使っている場所も変える")]

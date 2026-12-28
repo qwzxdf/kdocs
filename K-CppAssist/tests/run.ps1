@@ -12,7 +12,7 @@ $csc = Join-Path $vs 'MSBuild\Current\Bin\Roslyn\csc.exe'
 $out = Join-Path ([System.IO.Path]::GetTempPath()) 'kcppassist-tests.exe'
 $core = Join-Path $root 'src\KCppAssist.Core'
 $files = Get-ChildItem $core -Filter *.cs | ForEach-Object FullName
-& $csc -nologo "-out:$out" -langversion:latest (Join-Path $PSScriptRoot 'Tests.cs') (Join-Path $PSScriptRoot 'SyncTests.cs') (Join-Path $PSScriptRoot 'DefTests.cs') (Join-Path $PSScriptRoot 'MoveTests.cs') (Join-Path $PSScriptRoot 'TidyTests.cs') (Join-Path $PSScriptRoot 'FwdTests.cs') (Join-Path $PSScriptRoot 'GenTests.cs') (Join-Path $PSScriptRoot 'SymbolTests.cs') (Join-Path $PSScriptRoot 'RefactorTests.cs') @files
+& $csc -nologo "-out:$out" -langversion:latest (Join-Path $PSScriptRoot 'Tests.cs') (Join-Path $PSScriptRoot 'SyncTests.cs') (Join-Path $PSScriptRoot 'DefTests.cs') (Join-Path $PSScriptRoot 'MoveTests.cs') (Join-Path $PSScriptRoot 'TidyTests.cs') (Join-Path $PSScriptRoot 'FwdTests.cs') (Join-Path $PSScriptRoot 'GenTests.cs') (Join-Path $PSScriptRoot 'SymbolTests.cs') (Join-Path $PSScriptRoot 'RefactorTests.cs') (Join-Path $PSScriptRoot 'ReturnTests.cs') @files
 if ($LASTEXITCODE -ne 0) { throw 'compile failed' }
 & $out
 $code = $LASTEXITCODE
