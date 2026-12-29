@@ -88,7 +88,7 @@ namespace KCppAssist
             return e > s ? new SnapshotSpan(snap, s, e - s) : (SnapshotSpan?)null;
         }
 
-        /// <summary>spans の下に、点線を引く。前の点線は消す。約 3 秒で薄くなって消える。</summary>
+        /// <summary>spans の下に、点線を引く。前の点線は消す。約 1.4 秒で消える。</summary>
         private static void Mark(IWpfTextView view, IEnumerable<SnapshotSpan> spans)
         {
             try
@@ -118,7 +118,7 @@ namespace KCppAssist
                 if (count == 0) return;
                 markedView = view;
                 int gen = ++generation;
-                closeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2800) };
+                closeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1400) };
                 closeTimer.Tick += (sender, e) =>
                 {
                     ((DispatcherTimer)sender).Stop();

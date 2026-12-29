@@ -9,12 +9,12 @@ namespace KCppAssist
 {
     /// <summary>
     /// ほかの場所を書き換えたとき(宣言や定義を足した、#include を足した、関数を移した、など)、足した・変えた文字を、青い点線の枠で囲む。
-    /// 枠は、名前の変更の「一緒に変わる場所」と同じ見た目(RenameMarks の点線)。しばらくして(約 8 秒)消える。
+    /// 枠は、名前の変更の「一緒に変わる場所」と同じ見た目(RenameMarks の点線)。しばらくして(約 4 秒)消える。
     /// 書き換えたファイルがいまのタブでなくても、そのファイルのバッファーに付くので、あとでそのタブを開いても見える(消えるまでの間だけ)。
     /// </summary>
     internal static class ChangeBoxes
     {
-        private const int ShowMs = 8000;
+        private const int ShowMs = 4000;
         private static object current;               // いま出している枠の持ち主(新しい書き換えが来たら、前の枠は消す)
         private static DispatcherTimer timer;
 
