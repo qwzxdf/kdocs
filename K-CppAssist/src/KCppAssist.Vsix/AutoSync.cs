@@ -35,7 +35,7 @@ namespace KCppAssist
 
     /// <summary>
     /// 1 つのエディターについて、関数の引数の括弧を追跡する。引数が変わって入力が落ち着いたら、相手側の同じ関数の引数を書き換える。
-    /// 相手が見つからない、複数ある、書きかけのときは、何もしない。相手が開いていなければ開いて書き換え、作業中のファイルへ戻る。
+    /// 相手が見つからない、複数ある、書きかけのときは、何もしない。相手が開いていなければ、開かずにファイルの上で書き換えて保存する。
     /// </summary>
     internal sealed class SignatureSyncSession
     {
@@ -51,7 +51,11 @@ namespace KCppAssist
         }
 
         /// <summary>相手へ写した結果。Pending は、変える前の引数を残して、あとでもう一度試す。</summary>
-        private enum Outcome { Done, Pending, GaveUp }
+        private enum Outcome { Done, Pending, GaveUp, Wait }
+
+        /// <summary>閉じている相手は、入力がこの時間止まってから書く(1 文字ごとにファイルへ保存しないため)。Wait は、それを待っている。</summary>
+        private const int ClosedIdleMs = 400;
+        private bool StillTyping { get { return (DateTime.UtcNow - lastChange).TotalMilliseconds < ClosedIdleMs; } }
 
         /// <summary>写せなかったときに、入力がなくても試し直す回数と間隔。</summary>
         private const int MaxRetries = 6;
@@ -202,10 +206,13 @@ namespace KCppAssist
             if (changed.Count == 0) { baseline = Build(snap, text); return; }
 
             var keep = new List<Item>();
+            bool waiting = false;
             foreach (var c in changed.Take(3))
             {
                 SnapshotSpan span = c.Key.Inner.GetSpan(snap);
-                if (await SyncOneAsync(c.Key, c.Value, span.GetText()) == Outcome.Pending) keep.Add(c.Key);
+                Outcome r = await SyncOneAsync(c.Key, c.Value, span.GetText());
+                if (r == Outcome.Pending || r == Outcome.Wait) keep.Add(c.Key);
+                if (r == Outcome.Wait) waiting = true;
             }
             // 写したのは snap の時点の引数。調べている間に打った分は、次の回に差分として写すので、baseline は snap で作る
             // (いまの文字で作ると、その分が「変わっていない」ことになり、相手へ写らない)
@@ -223,7 +230,8 @@ namespace KCppAssist
             }
             baseline = next;
             // 入力が止まっても、名前の変更が相手に届くのを待って、少しの間だけ試し直す
-            if (keep.Count > 0 && retries < MaxRetries) { retries++; Arm(Math.Max(Delay, RetryMs)); }
+            if (waiting) Arm(ClosedIdleMs);
+            else if (keep.Count > 0 && retries < MaxRetries) { retries++; Arm(Math.Max(Delay, RetryMs)); }
             // 試し直しても写せなかった。理由を小窓で知らせる(宣言がまだない関数は、左の印で分かるので出さない)
             else if (keep.Count > 0)
             {
@@ -300,15 +308,29 @@ namespace KCppAssist
             var newList = SignatureSync.SplitParams(curInner);
             ITextBuffer buf = t0.Buffer;
             bool opened = false;
+            string closedAfter = null;      // 閉じている相手を、開かずに書き換えたあとの文字
+            string closedInner = null;
             if (buf == null)
             {
-                // 相手が開いていなければ、開いて書き換える(開くと相手がアクティブになるので、あとで作業中のファイルへ戻す)
+                if (StillTyping) return Outcome.Wait;
+                var closedList = SignatureSync.SplitParams(t0.Inner);
+                if (closedList != null)
+                {
+                    closedInner = SignatureSync.Rebuild(oldList, newList, closedList, !wantDef, t0.Inner);
+                    if (closedInner == t0.Inner) return Outcome.Done;       // 引数の名前だけの変更など、相手の文字は変わらない(保存もしない)
+                    closedAfter = await SyncService.WriteClosedAsync(t0, new List<Tuple<int, int, string>> { Tuple.Create(t0.Sig.Open + 1, t0.Sig.Close - t0.Sig.Open - 1, closedInner) });
+                    if (view.IsClosed) return Outcome.Done;
+                }
+            }
+            if (buf == null && closedAfter == null)
+            {
+                // 直接は書けなかったので、開いて書き換える(開くと相手がアクティブになるので、あとで作業中のファイルへ戻す)
                 buf = SyncService.OpenForEdit(t0.File, owner.Adapters);
                 opened = true;
                 if (buf == null) { IncludeService.Status(L.F("{0} を開けませんでした。Alt+S で {1} の引数を写せます", Path.GetFileName(t0.File), label)); return Outcome.GaveUp; }
             }
             var cpList = SignatureSync.SplitParams(t0.Inner);
-            if (cpList == null || buf.CurrentSnapshot.Length != t0.Text.Length)
+            if (closedAfter == null && (cpList == null || buf.CurrentSnapshot.Length != t0.Text.Length))
             {
                 // 閉じていたファイルを、ディスクから読んだ文字(エンコードの読み違いなど)と、エディターで開いた文字がずれた。
                 // 開いたあとの文字で、相手を探し直す(以前は、ここで黙って止まっていた)
@@ -327,14 +349,14 @@ namespace KCppAssist
                     return Outcome.Pending;
                 }
             }
-            string newInner = SignatureSync.Rebuild(oldList, newList, cpList, !wantDef, t0.Inner);
-            SyncService.Replace(buf, t0.Sig.Open + 1, t0.Sig.Close - t0.Sig.Open - 1, newInner, owner.Undo, L.T("K-Cpp: 引数を合わせる"), false);
+            string newInner = closedInner != null && closedAfter != null ? closedInner : SignatureSync.Rebuild(oldList, newList, cpList, !wantDef, t0.Inner);
+            if (closedAfter == null && newInner != t0.Inner) SyncService.Replace(buf, t0.Sig.Open + 1, t0.Sig.Close - t0.Sig.Open - 1, newInner, owner.Undo, L.T("K-Cpp: 引数を合わせる"), false);
             if (opened) ReturnToWork();
             int anchor = SyncPreview.NameStart(view.TextSnapshot, b.Inner.GetStartPoint(view.TextSnapshot).Position - 1);
-            SyncPreview.Show(view, anchor, Path.GetFileName(t0.File), buf.CurrentSnapshot, t0.Sig.Open, newInner.Length, t0.Inner);
+            SyncPreview.Show(view, anchor, Path.GetFileName(t0.File), closedAfter == null ? buf.CurrentSnapshot : null, t0.Sig.Open, newInner.Length, t0.Inner);
             var diff = SyncService.Diff(t0.Inner, newInner);
             if (diff.Count > 0)
-                SyncPeek.ShowTarget(view, HeadStart(b.Inner.GetStartPoint(view.TextSnapshot).Position - 1), t0.File, buf.CurrentSnapshot, t0.Sig.Open, t0.Sig.Open + 1 + diff[0].Item1, diff[0].Item3.Length);
+                SyncPeek.ShowTarget(view, HeadStart(b.Inner.GetStartPoint(view.TextSnapshot).Position - 1), t0.File, closedAfter ?? buf.CurrentSnapshot.GetText(), t0.Sig.Open, t0.Sig.Open + 1 + diff[0].Item1, diff[0].Item3.Length);
             string warn = "";
             var written = SignatureSync.SplitParams(newInner);
             if (!wantDef && written != null && SignatureSync.DefaultsOutOfOrder(written)) warn = L.T("(注意: 既定値のある引数のあとに、既定値のない引数があります)");
@@ -421,6 +443,9 @@ namespace KCppAssist
 
                 switch (await SyncReturnAsync(text, cur, r.IsConst, constChanged))
                 {
+                    case Outcome.Wait:
+                        wait = Math.Max(wait, ClosedIdleMs);
+                        continue;
                     case Outcome.Pending:
                         if (++r.Tries <= MaxRetries) { r.NextTry = DateTime.UtcNow.AddMilliseconds(RetryMs); wait = Math.Max(wait, RetryMs); continue; }
                         break;
@@ -473,7 +498,14 @@ namespace KCppAssist
             var t0 = matches[0];
             var edits = SyncService.HeadEdits(text, cur, t0);
             if (edits.Count == 0) return Outcome.Done;
+            string closedAfter = null;
             if (t0.Buffer == null)
+            {
+                if (StillTyping) return Outcome.Wait;
+                closedAfter = await SyncService.WriteClosedAsync(t0, edits);
+                if (view.IsClosed) return Outcome.Done;
+            }
+            if (t0.Buffer == null && closedAfter == null)
             {
                 bool ok = SyncService.OpenForEdit(t0.File, owner.Adapters) != null;
                 var again = ok ? find(new[] { t0.File }, targetConst) : new List<SyncService.Target>();
@@ -488,8 +520,8 @@ namespace KCppAssist
                 if (edits.Count > 0) SyncService.ApplyHead(t0, edits, owner.Undo);
                 ReturnToWork();
             }
-            else SyncService.ApplyHead(t0, edits, owner.Undo);
-            if (edits.Count > 0) SyncService.PeekHead(view, HeadStart(cur.Open), t0, edits);
+            else if (closedAfter == null) SyncService.ApplyHead(t0, edits, owner.Undo);
+            if (edits.Count > 0) SyncService.PeekHead(view, HeadStart(cur.Open), t0, edits, closedAfter);
             IncludeService.Status(L.F("{0} の戻り値と const を {1} に写しました", (cur.Class == null ? "" : cur.Class + "::") + cur.Name, Path.GetFileName(t0.File)));
             return Outcome.Done;
         }

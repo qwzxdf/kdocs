@@ -68,7 +68,7 @@ namespace KCppAssist
 
         [LocCategory("引数の同期")]
         [LocDisplayName("宣言と定義の引数と戻り値を合わせるしかた")]
-        [LocDescription("Off: 何もしない。ManualOnly: Alt+S を押したときだけ合わせる。Auto: Alt+S に加えて、ヘッダーの宣言か cpp の定義の、引数・戻り値の型・後ろの const を変えると、相手を自動で書き換える(相手が開いていなければ開く)。")]
+        [LocDescription("Off: 何もしない。ManualOnly: Alt+S を押したときだけ合わせる。Auto: Alt+S に加えて、ヘッダーの宣言か cpp の定義の、引数・戻り値の型・後ろの const を変えると、相手を自動で書き換える(相手が開いていなければ、開かずに書き換えて保存する)。")]
         public SyncMode SyncMode { get; set; } = SyncMode.Auto;
 
         [LocCategory("引数の同期")]

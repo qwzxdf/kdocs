@@ -2,12 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel.Composition;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.VisualStudio.PlatformUI;
 using Microsoft.VisualStudio.Shell;
@@ -35,7 +35,7 @@ namespace KCppAssist
     /// </summary>
     internal static class SyncPeek
     {
-        private const int FadeMs = 120;
+        private const int FadeSteps = 4, FadeStepMs = 30;       // 0.12 秒で消える
 
         private static IWpfTextView view;
         private static Border box;
@@ -45,11 +45,10 @@ namespace KCppAssist
         private static DateTime shownAt;
 
         /// <summary>書き換えたあとの相手(after の sig の関数)の行を出す。changeStart から changeLength が、書き換えた所。</summary>
-        public static void ShowTarget(IWpfTextView v, int anchorPos, string file, ITextSnapshot after, int sigOpen, int changeStart, int changeLength)
+        public static void ShowTarget(IWpfTextView v, int anchorPos, string file, string text, int sigOpen, int changeStart, int changeLength)
         {
             try
             {
-                string text = after.GetText();
                 var sig = FunctionScan.Scan(text).Find(s => s.Open == sigOpen);
                 if (sig == null) return;
                 // 語の途中だけが変わったとき(int → int32_t など)は、語の全体を目立たせる
@@ -61,7 +60,7 @@ namespace KCppAssist
                     while (ce < text.Length && CppText.IsId(text[ce - 1]) && CppText.IsId(text[ce])) ce++;
                 }
                 string[] parts = ReturnSync.HeadLine(text, sig, cs, ce - cs);
-                int line = after.GetLineNumberFromPosition(cs) + 1;
+                int line = text.Take(cs).Count(ch => ch == '\n') + 1;
                 // 色は、省く前の 1 行で決める(前を「…」で省いた行だけでは、括弧の深さや引数の始まりが分からない)
                 string[] full = ReturnSync.HeadLine(text, sig, cs, ce - cs, int.MaxValue);
                 var body = SyncPeekColors.Build(v, parts, full, PeekColor.Split(string.Concat(full), sig.Name, PeekColor.DepthAt(text, sig.PrefixStart)));
@@ -182,9 +181,16 @@ namespace KCppAssist
             if (timer != null) timer.Stop();
             Border b = box;
             if (b == null) return;
-            var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(FadeMs));
-            fade.Completed += (s, a) => { if (box == b) Close(); };
-            b.BeginAnimation(UIElement.OpacityProperty, fade);
+            // WPF のアニメーション(BeginAnimation)は使わない。始まるたびに、エディター全体が 0.1〜0.2 秒止まる(測って確かめた)
+            var fade = new DispatcherTimer(DispatcherPriority.Normal, b.Dispatcher) { Interval = TimeSpan.FromMilliseconds(FadeStepMs) };
+            int step = 0;
+            fade.Tick += (s, a) =>
+            {
+                if (box == b && ++step < FadeSteps) { b.Opacity = 1.0 - (double)step / FadeSteps; return; }
+                fade.Stop();
+                if (box == b) Close();
+            };
+            fade.Start();
         }
 
         private static void Guard(Action a)

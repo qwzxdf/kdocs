@@ -123,7 +123,8 @@ namespace KCppAssist
             {
                 ITextBuffer buf = OpenBuffer(f, adapters);
                 string text;
-                try { text = buf != null ? buf.CurrentSnapshot.GetText() : File.ReadAllText(f); }
+                System.Text.Encoding enc;
+                try { text = buf != null ? buf.CurrentSnapshot.GetText() : RenameSync.ReadKeepingEncoding(f, out enc); }
                 catch (Exception) { continue; }
                 foreach (var s in edited.Name[0] == '~' ? FunctionScan.ScanWithDestructors(text) : FunctionScan.Scan(text))
                 {
@@ -147,6 +148,35 @@ namespace KCppAssist
                 return w == null ? null : w.TextBuffer;
             }
             catch (Exception) { return null; }
+        }
+
+        /// <summary>
+        /// エディターで開いていない相手 t を、開かずにファイルの上で書き換えて保存する。書き換えたあとの文字を返す。
+        /// 開くと、エディターを作って元のタブへ戻るまで画面が止まる。文字コードと BOM は元のまま。
+        /// どこかで開いている、読んだときから変わっている、書けない(読み取り専用など)ときは null(呼ぶ側が、開いて書き換える)。
+        /// </summary>
+        public static async System.Threading.Tasks.Task<string> WriteClosedAsync(Target t, List<Tuple<int, int, string>> edits)
+        {
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            try { if (t.Buffer != null || new RunningDocumentTable(ServiceProvider.GlobalProvider).FindDocument(t.File) != null) return null; }
+            catch (Exception swallowed) { Safe.Ignore(swallowed); return null; }
+            string result = await System.Threading.Tasks.Task.Run(() =>
+            {
+                try
+                {
+                    System.Text.Encoding enc;
+                    string text = RenameSync.ReadKeepingEncoding(t.File, out enc);
+                    if (text != t.Text) return null;
+                    foreach (var e in edits.OrderByDescending(x => x.Item1)) text = text.Substring(0, e.Item1) + e.Item3 + text.Substring(e.Item1 + e.Item2);
+                    if (enc.GetString(enc.GetBytes(text)) != text) return null;         // この文字コードでは書けない文字がある
+                    RenameSync.WriteKeepingEncoding(t.File, text, enc);
+                    return text;
+                }
+                catch (Exception ex) { KCppAssistPackage.Log("sync: write closed file failed " + t.File + ": " + ex.Message); return null; }
+            });
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            if (result != null) KCppAssistPackage.Log("sync: wrote closed file " + Path.GetFileName(t.File));
+            return result;
         }
 
         /// <summary>ファイルを開いて(開いていなければ)、文字列バッファーを返す。</summary>
@@ -226,13 +256,13 @@ namespace KCppAssist
         }
 
         /// <summary>ApplyHead のあとの相手の行を、小窓に出す。</summary>
-        public static void PeekHead(IWpfTextView view, int anchor, Target t, List<Tuple<int, int, string>> edits)
+        public static void PeekHead(IWpfTextView view, int anchor, Target t, List<Tuple<int, int, string>> edits, string after = null)
         {
             int open = t.Sig.Open + edits.Where(e => e.Item1 < t.Sig.Open).Sum(e => e.Item3.Length - e.Item2);
             var spans = ChangeBoxes.Resulting(edits);
             // 型を優先して目立たせる。const を外しただけのときは、目立たせる文字がない
             int s = spans.Count > 0 ? spans[0].Item1 : edits[0].Item1, n = spans.Count > 0 ? spans[0].Item2 : 0;
-            SyncPeek.ShowTarget(view, anchor, t.File, t.Buffer.CurrentSnapshot, open, s, n);
+            SyncPeek.ShowTarget(view, anchor, t.File, after ?? t.Buffer.CurrentSnapshot.GetText(), open, s, n);
         }
 
         /// <summary>a を b に変える、最小の置き換え 1 つ(前と後ろの同じ部分は残す)。同じなら空の一覧。</summary>
