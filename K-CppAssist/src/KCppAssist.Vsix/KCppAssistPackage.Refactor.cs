@@ -268,7 +268,7 @@ namespace KCppAssist
             foreach (var decl in FileGen.Declarations(a.Text, cls.Scope))
             {
                 string cppText = buf.CurrentSnapshot.GetText();
-                if (FunctionScan.Scan(cppText).Any(s => SyncPlan.Counterpart(s, decl, true) > 0)) continue;
+                if (FunctionScan.ScanWithDestructors(cppText).Any(s => SyncPlan.Counterpart(s, decl, true) > 0) || Orphans.HasDefaulted(a.Text, decl, cppText)) continue;
                 string cEol = cppText.Contains("\r\n") ? "\r\n" : a.Eol;
                 string why;
                 var def = DefinitionGen.PlanDefinition(a.Text, decl, cppText, cEol, out why, true);

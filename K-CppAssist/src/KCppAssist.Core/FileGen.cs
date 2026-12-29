@@ -133,7 +133,7 @@ namespace KCppAssist
         {
             string m = CppText.Mask(headerText);
             var list = new List<FunctionScan.Sig>();
-            foreach (var s in FunctionScan.Scan(headerText))
+            foreach (var s in FunctionScan.ScanWithDestructors(headerText))
             {
                 if (s.HasBody || !s.InClass || s.Open < cls.Open || s.Close > cls.Close) continue;
                 if (s.Class != cls.Name) continue;

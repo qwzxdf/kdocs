@@ -595,6 +595,10 @@ static class GenTests
                 var orphan = Orphans.InSource(dc, new[] { "class A {\npublic:\n\tA();\n};\n" }, null);
                 Check("dtor: source without declaration", orphan.Count + ":" + (orphan.Count > 0 ? DefinitionGen.DeclarationFor(dc, orphan[0], out dwhy) : ""), "1:~A();");
                 Check("dtor: source with declaration", Orphans.InSource(dc, new[] { "class A {\npublic:\n\tvirtual ~A();\n};\n" }, null).Count.ToString(), "0");
+                Check("dtor: all definitions command", string.Join(",", System.Linq.Enumerable.Select(FileGen.Declarations(dh, System.Linq.Enumerable.First(Scopes.Parse(dh), s => s.Name == "H")), s => s.Name)), "H,~H,Go");
+                Check("dtor: all definitions command skips = default", FileGen.Declarations("class A {\n\t~A() = default;\n};\n", Scopes.Parse("class A {\n\t~A() = default;\n};\n")[0]).Count.ToString(), "0");
+                var hd = System.Linq.Enumerable.First(FunctionScan.ScanWithDestructors(dh), s => s.Name == "~H");
+                Check("dtor: = default is found", Orphans.HasDefaulted(dh, hd, "namespace P {\nH::~H() = default;\n}\n") + "," + Orphans.HasDefaulted(dh, hd, dAll), "True,False");
                 Check("dtor: Scan is unchanged", string.Join(",", System.Linq.Enumerable.Select(FunctionScan.Scan(dh), s => s.Name)), "H,Go");
             }
             var placeH = "namespace P {\n\tclass U {\n\tpublic:\n\t\tU(int a);\n\t\t~U();\n\t\tvoid Begin();\n\t\tvoid Get();\n\t};\n}\n";

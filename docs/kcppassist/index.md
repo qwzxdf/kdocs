@@ -15,7 +15,7 @@ K-CppUltimateAssist はこの往復をキー 1 つにする Visual Studio 用の
 !!! note "名前を変えました"
     0.27.0 で、K-CppAssist から K-CppUltimateAssist に名前を変えました。メニュー・ステータスバー・ダイアログでは、短く「K-Cpp:」と出ます。上書きでインストールすれば、設定はそのまま引き継ぎます（ログは今までどおり `%LOCALAPPDATA%\K-CppAssist\vsix.log` です）。
 
-<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.43.3.vsix" download>K-CppUltimateAssist 0.43.3 をダウンロード（.vsix、約 766 KB）</a></p>
+<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.43.4.vsix" download>K-CppUltimateAssist 0.43.4 をダウンロード（.vsix、約 766 KB）</a></p>
 
 Visual Studio 2026（Community・Professional・Enterprise）で動きます。2022 にも入れられます。Windows の x64 が対象です。ダウンロードした `.vsix` をダブルクリックして、画面の指示に従ってインストールし、Visual Studio を再起動します。新しいバージョンに更新するときも同じ手順で上書きできます。アンインストールは Visual Studio の「拡張機能の管理」から行います。
 
@@ -937,6 +937,7 @@ vcpkg が見つからないと、窓に入れ方の案内が出ます。
 
 | バージョン | 内容 |
 | --- | --- |
+| 0.43.4 | Alt+Enter と Alt+X の「定義のない関数を cpp にまとめて作る」でも、デストラクターが抜けていたのを直した |
 | 0.43.3 | 左の印（「≡」「C」「H」）から作るとき、デストラクターが抜けていたのを直した。宣言だけのデストラクターにも印が出て、`Foo::~Foo()` の定義を cpp に作る。cpp に `Foo::~Foo() = default;` があれば、定義があるものとして数える |
 | 0.43.2 | Alt+Enter の `#include` の追加が、Visual Studio の標準の候補と 2 つ並ぶことがあるのを直した。同じヘッダーを標準の候補が出しているときは、こちらの項目を出さない。型の上でカーソルを置いても、行の先頭でないと `#include` の項目が出ないことがあるのも直した |
 | 0.43.1 | ヘッダーの書き換えを知らせる小窓を、エディターと同じ色で出すようにした。型・関数・引数・キーワードは「フォントおよび色」の設定、括弧は入れ子の深さごとの色（Viasfora があればその色）を使う |
