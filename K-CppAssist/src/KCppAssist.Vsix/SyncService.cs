@@ -125,7 +125,7 @@ namespace KCppAssist
                 string text;
                 try { text = buf != null ? buf.CurrentSnapshot.GetText() : File.ReadAllText(f); }
                 catch (Exception) { continue; }
-                foreach (var s in FunctionScan.Scan(text))
+                foreach (var s in edited.Name[0] == '~' ? FunctionScan.ScanWithDestructors(text) : FunctionScan.Scan(text))
                 {
                     int score = SyncPlan.Counterpart(s, edited, wantDefinition);
                     if (score > 0) list.Add(new Target { File = f, Text = text, Sig = s, Buffer = buf, Score = score });

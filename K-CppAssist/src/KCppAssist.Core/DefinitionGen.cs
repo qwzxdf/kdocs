@@ -57,7 +57,7 @@ namespace KCppAssist
             before = ExportRx.Replace(before, " ");
             before = DeclOnlyWords.Replace(before, " ");
             string ret = Regex.Replace(before, @"\s+", " ").Trim();
-            bool ctor = decl.Class != null && decl.Name == decl.Class;
+            bool ctor = decl.Class != null && (decl.Name == decl.Class || decl.Name == "~" + decl.Class);     // 戻り値の型がないもの
             if (ret.Length == 0 && !ctor) { why = L.T("戻り値の型を読めませんでした"); return null; }
 
             // 引数(既定値と SAL 注釈は除く)
@@ -76,8 +76,8 @@ namespace KCppAssist
             tail = Regex.Replace(tail, @"\s+", " ").Trim();
 
             // 置き場所と、名前の修飾
-            var cppSigs = FunctionScan.Scan(cppText).Where(s => s.HasBody && !s.InClass).ToList();
-            var headerSigs = FunctionScan.Scan(headerText);
+            var cppSigs = FunctionScan.ScanWithDestructors(cppText).Where(s => s.HasBody && !s.InClass).ToList();
+            var headerSigs = FunctionScan.ScanWithDestructors(headerText);
             FunctionScan.Sig anchor = null;
 
             // ヘッダーの宣言の順に合わせる。同じクラス(か同じ namespace)で、この宣言より前の宣言の定義(近い順)の後ろ。
@@ -91,7 +91,7 @@ namespace KCppAssist
             FunctionScan.Sig next = null;
             foreach (var sib in siblings.Where(s => s.Open < decl.Open).OrderByDescending(s => s.Open))
                 if ((anchor = definitionOf(sib)) != null) break;
-            // デストラクターと operator は上の一覧にないので、別に見る。前の定義より、ヘッダーで後ろ(この宣言より前)にあれば、そちらの後ろに置く
+            // operator と「= default」のデストラクターは上の一覧にないので、別に見る。前の定義より、ヘッダーで後ろ(この宣言より前)にあれば、そちらの後ろに置く
             int afterSpecial = AfterSpecialMembers(headerText, decl, cppText, anchor);
             if (anchor == null && afterSpecial < 0)
                 foreach (var sib in siblings.Where(s => s.Open > decl.Open).OrderBy(s => s.Open))
@@ -308,7 +308,7 @@ namespace KCppAssist
             before = AttrRx.Replace(before, " ");
             before = Regex.Replace(before, @"\b(?:static|inline|virtual|_Use_decl_annotations_)\b", " ");
             string ret = Regex.Replace(before, @"\s+", " ").Trim();
-            bool ctor = def.Name == def.Class;
+            bool ctor = def.Name == def.Class || def.Name == "~" + def.Class;
             if (ret.Length == 0 && !ctor) { why = L.T("戻り値の型を読めませんでした"); return null; }
 
             // ')' のあと、本体の「{」か初期化子リストの「:」の手前まで

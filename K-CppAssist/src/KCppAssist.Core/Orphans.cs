@@ -17,15 +17,30 @@ namespace KCppAssist
         /// </summary>
         public static List<FunctionScan.Sig> InHeader(string header, IList<string> others)
         {
-            var all = FunctionScan.Scan(header);
+            var all = FunctionScan.ScanWithDestructors(header);
             var decls = all.Where(s => !s.HasBody && CanDefine(header, s)).ToList();
             if (decls.Count == 0) return decls;
             var defs = new List<KeyValuePair<string, FunctionScan.Sig>>();
             foreach (var s in all.Where(s => s.HasBody)) defs.Add(new KeyValuePair<string, FunctionScan.Sig>(header, s));
             foreach (string t in others)
-                foreach (var s in FunctionScan.Scan(t).Where(s => s.HasBody)) defs.Add(new KeyValuePair<string, FunctionScan.Sig>(t, s));
+                foreach (var s in FunctionScan.ScanWithDestructors(t).Where(s => s.HasBody || IsDefaulted(t, s))) defs.Add(new KeyValuePair<string, FunctionScan.Sig>(t, s));
             // クラスの中に本体を書いた定義は、宣言の相手ではないが、同じ名前をもう 1 つ作らないように数に入れる
             return Unpaired(header, decls, defs, (d, e) => e.Name == d.Name && e.IsConst == d.IsConst && SyncPlan.ChainScore(e.Chain, d.Chain) > 0);
+        }
+
+        /// <summary>クラスの外に書いた「Foo::~Foo() = default;」か。本体はないが、定義として数える。</summary>
+        private static bool IsDefaulted(string text, FunctionScan.Sig s)
+        {
+            return !s.HasBody && !s.InClass && s.Class != null
+                && Regex.IsMatch(CppText.Mask(text.Substring(s.Close + 1, s.End - s.Close - 1)), @"=\s*default\b");
+        }
+
+        /// <summary>cpp に、decl の「= default」の定義があるか(同じ引数のもの)。</summary>
+        public static bool HasDefaulted(string header, FunctionScan.Sig decl, string cpp)
+        {
+            var keys = SignatureSync.KeyVariants(decl.Inner(header));
+            return FunctionScan.ScanWithDestructors(cpp).Any(s => s.Name == decl.Name && IsDefaulted(cpp, s)
+                && SyncPlan.ChainScore(s.Chain, decl.Chain) > 0 && SyncPlan.SameKeysAny(SignatureSync.KeyVariants(s.Inner(cpp)), keys));
         }
 
         /// <summary>
@@ -34,7 +49,7 @@ namespace KCppAssist
         /// </summary>
         public static List<FunctionScan.Sig> InSource(string cpp, IList<string> headers, string sameStem)
         {
-            var all = FunctionScan.Scan(cpp);
+            var all = FunctionScan.ScanWithDestructors(cpp);
             var scopes = Scopes.Parse(cpp);
             var classes = new HashSet<string>(headers.SelectMany(h => Scopes.Parse(h).Where(s => s.IsClass).Select(s => s.Name)));
             var defs = new List<FunctionScan.Sig>();
@@ -51,7 +66,7 @@ namespace KCppAssist
             if (defs.Count == 0) return defs;
             var decls = new List<KeyValuePair<string, FunctionScan.Sig>>();
             foreach (string h in headers)
-                foreach (var s in FunctionScan.Scan(h)) decls.Add(new KeyValuePair<string, FunctionScan.Sig>(h, s));
+                foreach (var s in FunctionScan.ScanWithDestructors(h)) decls.Add(new KeyValuePair<string, FunctionScan.Sig>(h, s));
             // cpp の中の前方宣言も、宣言として数える(自分用の関数)
             foreach (var s in all.Where(s => !s.HasBody)) decls.Add(new KeyValuePair<string, FunctionScan.Sig>(cpp, s));
             return Unpaired(cpp, defs, decls, (d, e) => e.Name == d.Name && e.IsConst == d.IsConst && SyncPlan.ChainScore(e.Chain, d.Chain) > 0);

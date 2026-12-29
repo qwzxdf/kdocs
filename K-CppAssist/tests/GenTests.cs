@@ -574,6 +574,28 @@ static class GenTests
                 Check("class mark: all definitions in header order", made + ":" + failed.Count + ":" + all,
                     "3:0:namespace G {\n\nvoid A::One()\n{\n}\n\nvoid A::Two(int x)\n{\n}\n\nvoid A::Two(float x)\n{\n}\n\nvoid A::In::Deep()\n{\n}\n\n}\n");
                 Check("class mark: nothing left", Orphans.ByClass(gh, Orphans.InHeader(gh, new[] { all })).Count.ToString(), "0");
+
+                // デストラクター
+                Func<string, string, string> missing = (h, c) => string.Join(",", System.Linq.Enumerable.Select(Orphans.InHeader(h, new[] { c }), s => s.Name));
+                Func<string, string, string> fill = (h, c) => { int n; var bad = new List<string>(); return Orphans.AddDefinitions(h, Orphans.InHeader(h, new[] { c }), c, "\n", out n, bad) + (bad.Count > 0 ? "NG " + string.Join(",", bad) : ""); };
+                var dh = "#pragma once\n\nnamespace P {\n\tstruct T;\n\n\tstruct H {\n\t\tT* t = nullptr;\n\t\tH();\n\t\t~H();\n\t\tvoid Go();\n\t};\n\n}\n";
+                var dAll = "namespace P {\n\n\tH::H()\n\t{\n\t}\n\n\tH::~H()\n\t{\n\t}\n\n\tvoid H::Go()\n\t{\n\t}\n\n}\n";
+                Check("dtor: class mark makes it", fill(dh, "namespace P {\n\n\n}\n"), dAll);
+                Check("dtor: nothing left", missing(dh, dAll), "");
+                Check("dtor: only the destructor is missing", fill(dh, dAll.Replace("\tH::~H()\n\t{\n\t}\n\n", "")), dAll);
+                Check("dtor: constructor goes before it", fill(dh, dAll.Replace("\tH::H()\n\t{\n\t}\n\n", "")), dAll);
+                Check("dtor: = default in the cpp counts", missing(dh, dAll.Replace("H::~H()\n\t{\n\t}", "H::~H() = default;")), "");
+                Check("dtor: ctor = default in the cpp counts", missing(dh, dAll.Replace("H::H()\n\t{\n\t}", "H::H() = default;")), "");
+                Check("dtor: comment is not = default", missing(dh, dAll.Replace("H::~H()\n\t{\n\t}", "// H::~H() = default;")), "~H");
+                Check("dtor: nothing to define", missing("class A {\n\t~A() = default;\n};\nclass B {\n\t~B() {}\n};\nclass C {\n\tvirtual ~C() = 0;\n};\ntemplate <class T>\nclass D {\n\t~D() {}\n};\n", ""), "");
+                Check("dtor: virtual / override / noexcept", fill("class A {\n\tvirtual ~A() noexcept;\n};\nclass B : public A {\n\t~B() override;\n};\n", ""), "A::~A() noexcept\n{\n}\n\nB::~B()\n{\n}\n");
+                Check("dtor: two classes are not mixed", missing("class A {\n\t~A();\n};\nclass B {\n\t~B();\n};\n", "A::~A()\n{\n}\n"), "~B");
+                string dwhy;
+                var dc = "#include \"a.h\"\nA::~A()\n{\n}\n";
+                var orphan = Orphans.InSource(dc, new[] { "class A {\npublic:\n\tA();\n};\n" }, null);
+                Check("dtor: source without declaration", orphan.Count + ":" + (orphan.Count > 0 ? DefinitionGen.DeclarationFor(dc, orphan[0], out dwhy) : ""), "1:~A();");
+                Check("dtor: source with declaration", Orphans.InSource(dc, new[] { "class A {\npublic:\n\tvirtual ~A();\n};\n" }, null).Count.ToString(), "0");
+                Check("dtor: Scan is unchanged", string.Join(",", System.Linq.Enumerable.Select(FunctionScan.Scan(dh), s => s.Name)), "H,Go");
             }
             var placeH = "namespace P {\n\tclass U {\n\tpublic:\n\t\tU(int a);\n\t\t~U();\n\t\tvoid Begin();\n\t\tvoid Get();\n\t};\n}\n";
             var placeCpp = "namespace P {\n\tU::U(int a)\n\t{\n\t}\n\n\tU::~U() = default;\n\n\tvoid U::Get()\n\t{\n\t}\n}\n";

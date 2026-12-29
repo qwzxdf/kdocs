@@ -108,7 +108,7 @@ namespace KCppAssist
                 // 相手がありそうなファイルを集める(クラス名ごと)
                 var files = await Task.Run(() =>
                 {
-                    var classes = FunctionScan.Scan(text).Where(s => header ? !s.HasBody : s.HasBody && !s.InClass).Select(s => s.Class).Distinct().ToList();
+                    var classes = FunctionScan.ScanWithDestructors(text).Where(s => header ? !s.HasBody : s.HasBody && !s.InClass).Select(s => s.Class).Distinct().ToList();
                     if (classes.Count == 0) return new List<string>();
                     if (!header) IncludeService.Index.Refresh(root, skip, false);
                     return classes.SelectMany(c => SyncService.Candidates(path, c, root, header, opt))

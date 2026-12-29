@@ -56,7 +56,22 @@ namespace KCppAssist
             return r;
         }
 
-        private static List<Sig> ScanCore(string text)
+        [ThreadStatic] private static string allIn;
+        [ThreadStatic] private static List<Sig> allOut;
+
+        /// <summary>
+        /// Scan に、デストラクター(Name は「~Foo」)を足したもの。宣言と定義の片方しかない関数を探すときと、相手を作るときに使う。
+        /// 引数の同期や名前の変更は、デストラクターを相手にしないので Scan のほうを使う。
+        /// </summary>
+        public static List<Sig> ScanWithDestructors(string text)
+        {
+            if (ReferenceEquals(text, allIn)) return allOut;
+            var r = ScanCore(text, true);
+            allIn = text; allOut = r;
+            return r;
+        }
+
+        private static List<Sig> ScanCore(string text, bool destructors = false)
         {
             string m = CppText.Mask(text);
             var sigs = new List<Sig>();
@@ -101,7 +116,7 @@ namespace KCppAssist
                     if (close < 0) break;
                     var top = stack.Count > 0 ? stack.Peek() : new KeyValuePair<bool, string>(false, null);
                     int after;
-                    Sig s = TryFunction(m, stmt, i, close, top, EnclosingNames(stack), out after);
+                    Sig s = TryFunction(m, stmt, i, close, top, EnclosingNames(stack), destructors, out after);
                     if (s != null) s.InTemplate = templ.Contains(true);
                     if (s != null)
                     {
@@ -139,7 +154,7 @@ namespace KCppAssist
             return list;
         }
 
-        private static Sig TryFunction(string m, int stmt, int open, int close, KeyValuePair<bool, string> top, List<string> enclosing, out int after)
+        private static Sig TryFunction(string m, int stmt, int open, int close, KeyValuePair<bool, string> top, List<string> enclosing, bool destructors, out int after)
         {
             after = open + 1;
             string prefix = Head(m, stmt, open);
@@ -148,7 +163,7 @@ namespace KCppAssist
             string name = nm.Groups[2].Value;
             string qual = nm.Groups[1].Value;
             string before = prefix.Substring(0, nm.Index);
-            if (name.StartsWith("~") || name == "operator") return null;
+            if ((name.StartsWith("~") && !destructors) || name == "operator") return null;
             if (Keywords.IsMatch(before) || Keywords.IsMatch(name)) return null;
             if (before.IndexOf('=') >= 0) return null;
             // std::function<void(int)> のように、テンプレートの引数の中の括弧は関数ではない
@@ -162,7 +177,8 @@ namespace KCppAssist
             }
             else if (top.Key) cls = top.Value;
 
-            bool ctor = cls != null && name == cls;
+            if (name[0] == '~' && name.Substring(1) != cls) return null;
+            bool ctor = cls != null && (name == cls || name[0] == '~');     // 戻り値の型がないもの(デストラクターも)
             if (!ctor && !Regex.IsMatch(before, @"[\w>\*&]")) return null;     // 戻り値の型がない(マクロの呼び出しなど)
 
             // ')' のあと、最初の ';' か本体の '{' まで

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel.Design;
@@ -30,7 +30,7 @@ namespace KCppAssist
     /// Alt+Q はローカル変数(その場に型を足す)、Alt+W はクラスのメンバー変数(ヘッダーに足す)。
     /// </summary>
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
-    [InstalledProductRegistration("K-CppUltimateAssist", "C++ の宣言・include・引数の同期・ファイル名の同期・呼び出しのチェック・エラーログ・書き換えと生成", "0.43.2")]
+    [InstalledProductRegistration("K-CppUltimateAssist", "C++ の宣言・include・引数の同期・ファイル名の同期・呼び出しのチェック・エラーログ・書き換えと生成", "0.43.3")]
     [ProvideMenuResource("Menus.ctmenu", 1)]
     [ProvideOptionPage(typeof(OptionsPage), "K-CppUltimateAssist", "全般", 0, 0, true)]
     [ProvideToolWindow(typeof(KCppAssist.Vcpkg.VcpkgToolWindow), Style = VsDockStyle.Float, Transient = true, Width = 1500, Height = 950)]
@@ -694,7 +694,7 @@ namespace KCppAssist
             string text = view.TextSnapshot.GetText();
             int caret = view.Caret.Position.BufferPosition.Position;
             ITextSnapshotLine line = view.Caret.Position.BufferPosition.GetContainingLine();
-            var sig = FunctionScan.Scan(text).FirstOrDefault(s => (caret >= s.NameStart && caret <= s.Close + 1) || (s.Open >= line.Start.Position && s.Open <= line.End.Position));
+            var sig = FunctionScan.ScanWithDestructors(text).FirstOrDefault(s => (caret >= s.NameStart && caret <= s.Close + 1) || (s.Open >= line.Start.Position && s.Open <= line.End.Position));
             if (sig == null) { await ReportAsync(L.T("カーソルの行に、関数の宣言か定義が見つかりません"), true); return; }
             string label = (sig.Class == null ? "" : sig.Class + "::") + sig.Name;
 
@@ -718,7 +718,7 @@ namespace KCppAssist
                     if (!view.TextDataModel.DocumentBuffer.Properties.TryGetProperty(typeof(ITextDocument), out doc)) return;
                     string path = doc.FilePath;
                     string text = view.TextSnapshot.GetText();
-                    var sig = FunctionScan.Scan(text).FirstOrDefault(s => s.Open == position);
+                    var sig = FunctionScan.ScanWithDestructors(text).FirstOrDefault(s => s.Open == position);
                     if (sig == null) return;
                     string label = (sig.Class == null ? "" : sig.Class + "::") + sig.Name;
                     if (!sig.HasBody) await CreateDefinitionAsync(view, path, text, sig, label, adapters, undo, dte, true);
@@ -754,7 +754,7 @@ namespace KCppAssist
         {
             var opt = SyncService.Options;
             string root = IncludeService.RootFor(path);
-            var names = FunctionScan.Scan(text).Where(s => !s.HasBody).Select(s => s.Class).Distinct().ToList();
+            var names = FunctionScan.ScanWithDestructors(text).Where(s => !s.HasBody).Select(s => s.Class).Distinct().ToList();
             var files = await Task.Run(() => names.SelectMany(c => SyncService.Candidates(path, c, root, true, opt))
                 .Where(f => !IncludeService.IsHeader(f)).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
             await JoinableTaskFactory.SwitchToMainThreadAsync();
@@ -853,6 +853,7 @@ namespace KCppAssist
             if (buf == null) { await ReportAsync(L.F("{0} を開けませんでした", Path.GetFileName(cppFile)), true); return; }
             string cppText = buf.CurrentSnapshot.GetText();
             string eol = CppText.Eol(cppText, CppText.Eol(text));
+            if (Orphans.HasDefaulted(text, sig, cppText)) { await ReportAsync(L.F("{0} の定義は、すでに {1} にあります", label, Path.GetFileName(cppFile)), true); return; }
 
             string why;
             var edit = DefinitionGen.PlanDefinition(text, sig, cppText, eol, out why, true);
@@ -896,7 +897,7 @@ namespace KCppAssist
 
             // すでに宣言があるか(同じ名前・同じ引数の型)
             var keys = SignatureSync.KeyVariants(sig.Inner(text));
-            var inClass = FunctionScan.Scan(loc.Text).Where(s => !s.HasBody && s.Open > loc.Scope.Open && s.Close < loc.Scope.Close && s.Name == sig.Name && s.IsConst == sig.IsConst
+            var inClass = FunctionScan.ScanWithDestructors(loc.Text).Where(s => !s.HasBody && s.Open > loc.Scope.Open && s.Close < loc.Scope.Close && s.Name == sig.Name && s.IsConst == sig.IsConst
                 && SyncPlan.SameKeysAny(SignatureSync.KeyVariants(s.Inner(loc.Text)), keys)).ToList();
             if (inClass.Count > 0) { await ReportAsync(L.F("{0} の宣言は、すでに {1} にあります", label, Path.GetFileName(loc.File)), true); return; }
 
