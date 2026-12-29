@@ -62,11 +62,9 @@ namespace KCppAssist
                 }
                 string[] parts = ReturnSync.HeadLine(text, sig, cs, ce - cs);
                 int line = after.GetLineNumberFromPosition(cs) + 1;
-                var body = new TextBlock();
-                body.Inlines.Add(new Run(parts[0]));
-                if (parts[1].Length > 0)
-                    body.Inlines.Add(new Run(parts[1]) { Background = new SolidColorBrush(Color.FromArgb(0x70, 0x3F, 0x8F, 0xE0)), FontWeight = FontWeights.Bold });
-                body.Inlines.Add(new Run(parts[2]));
+                // 色は、省く前の 1 行で決める(前を「…」で省いた行だけでは、括弧の深さや引数の始まりが分からない)
+                string[] full = ReturnSync.HeadLine(text, sig, cs, ce - cs, int.MaxValue);
+                var body = SyncPeekColors.Build(v, parts, full, PeekColor.Split(string.Concat(full), sig.Name, PeekColor.DepthAt(text, sig.PrefixStart)));
                 Show(v, anchorPos, Path.GetFileName(file) + ":" + line, body, false);
             }
             catch (Exception ex) { KCppAssistPackage.Log("sync peek failed: " + ex.Message); }
@@ -106,8 +104,18 @@ namespace KCppAssist
                 IsHitTestVisible = false,
                 SnapsToDevicePixels = true,
             };
-            b.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolTipBrushKey);
-            b.SetResourceReference(TextElement.ForegroundProperty, EnvironmentColors.ToolTipTextBrushKey);
+            Brush back = problem ? null : SyncPeekColors.Background(v), fore = problem ? null : SyncPeekColors.Foreground(v);
+            if (back != null && fore != null)
+            {
+                // コードの色は、エディターの背景に合わせて選ばれている。小窓も同じ背景にする
+                b.Background = back;
+                TextElement.SetForeground(b, fore);
+            }
+            else
+            {
+                b.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolTipBrushKey);
+                b.SetResourceReference(TextElement.ForegroundProperty, EnvironmentColors.ToolTipTextBrushKey);
+            }
             if (problem) b.BorderBrush = orange;
             else b.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolTipBorderBrushKey);
 

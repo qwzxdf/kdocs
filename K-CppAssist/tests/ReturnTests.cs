@@ -33,6 +33,12 @@ static class ReturnTests
         return i == null ? "!" : i.Type + "|" + text.Substring(i.Start, i.Length);
     }
 
+    /// <summary>色を付ける単位を「文字:種類」で並べる(括弧は深さも)。</summary>
+    static string Colors(string line, string name, int depth)
+    {
+        return string.Join(" ", PeekColor.Split(line, name, depth).Select(p => line.Substring(p.Start, p.Length) + ":" + p.Kind + (p.Kind == PeekColor.Kind.Brace ? p.Depth.ToString() : "")));
+    }
+
     static string H(string decl) { return "class A {\n public:\n  " + decl + "\n};\n"; }
 
     public static int Run()
@@ -105,6 +111,20 @@ static class ReturnTests
         string lng = "void F(" + string.Join(", ", Enumerable.Range(0, 30).Select(i => "int a" + i)) + ", float z);\n";
         var lp = ReturnSync.HeadLine(lng, FunctionScan.Scan(lng)[0], lng.IndexOf("float z"), 7);
         Check("長い行は、変わった所を残して省く", (lp[0].StartsWith("…") && lp[1] == "float z" && lp[2] == ");" && string.Concat(lp).Length <= 112).ToString(), "True");
+
+        // ---- 小窓の色 ----
+        Check("色: メンバー関数", Colors("virtual std::vector<Enemy*> Find(const Foo& a, int b = 3) const;", "Find", 2),
+            "virtual:Keyword std:Namespace :::Operator vector:Type <:Operator Enemy:Type *:Operator >:Operator Find:Function (:Brace2 const:Keyword Foo:Type &:Operator a:Parameter ,:Operator int:Keyword b:Parameter =:Operator 3:Number ):Brace2 const:Keyword ;:Operator");
+        Check("色: 名前のない引数", Colors("void F(const Foo, Bar, int);", "F", 0), "void:Keyword F:Function (:Brace0 const:Keyword Foo:Type ,:Operator Bar:Type ,:Operator int:Keyword ):Brace0 ;:Operator");
+        Check("色: 既定値と入れ子の括弧", Colors("void F(State s = State::Idle, V v = V(1, x), int n = 1.5e-3f)", "F", 1),
+            "void:Keyword F:Function (:Brace1 State:Type s:Parameter =:Operator State:Type :::Operator Idle:Enumerator ,:Operator V:Type v:Parameter =:Operator V:Type (:Brace2 1:Number ,:Operator x:Text ):Brace2 ,:Operator int:Keyword n:Parameter =:Operator 1.5e-3f:Number ):Brace1");
+        Check("色: cpp の定義", Colors("Player::State Player::Get(const std::string& s)", "Get", 0),
+            "Player:Type :::Operator State:Type Player:Type :::Operator Get:Function (:Brace0 const:Keyword std:Namespace :::Operator string:Type &:Operator s:Parameter ):Brace0");
+        Check("色: 後置の戻り値", Colors("auto F(int a) -> std::map<int, Foo>;", "F", 0),
+            "auto:Keyword F:Function (:Brace0 int:Keyword a:Parameter ):Brace0 -:Operator >:Operator std:Namespace :::Operator map:Type <:Operator int:Keyword ,:Operator Foo:Type >:Operator ;:Operator");
+        Check("色: デストラクター", Colors("~Foo() override;", "~Foo", 0), "~:Operator Foo:Function (:Brace0 ):Brace0 override:Keyword ;:Operator");
+        Check("括弧の深さ", PeekColor.DepthAt("namespace N { // {\n class A { void G() {} int F(); };", 47).ToString(), "2");
+        foreach (string bad in new[] { "", "\"", "'\\", "F(", ")))", "<<<", "::", "0x", "void F(int a = \"" }) PeekColor.Split(bad, "F", 0);
 
         Console.WriteLine("return: pass=" + pass + " fail=" + fail);
         return fail;
