@@ -4,6 +4,7 @@ pub mod encoding;
 pub mod github;
 pub mod graph;
 pub mod parse;
+pub mod publish;
 pub mod run;
 pub mod settings;
 pub mod sync;

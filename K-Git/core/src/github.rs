@@ -8,6 +8,9 @@ use serde_json::Value;
 /// 旧版が使っている OAuth App の Client ID（公開してよい値。秘密ではない）。
 pub const DEFAULT_CLIENT_ID: &str = "Ov23li97O2KT2orKgBRj";
 
+/// サインインが無効になっているときの説明。
+pub const EXPIRED: &str = "サインインの期限が切れています。もう一度サインインしてください";
+
 #[derive(Debug, Clone, Default)]
 pub struct DeviceCode {
     pub device_code: String,
@@ -115,7 +118,7 @@ pub fn get_user(token: &str) -> Result<String, String> {
     let v: Value = serde_json::from_str(&r).unwrap_or(Value::Null);
     match (st, v["login"].as_str()) {
         (200, Some(l)) => Ok(l.to_string()),
-        (401, _) => Err("サインインの期限が切れています。もう一度サインインしてください".into()),
+        (401, _) => Err(EXPIRED.into()),
         _ => Err(format!("ユーザーを読めませんでした（{st}）")),
     }
 }
@@ -127,6 +130,9 @@ pub fn create_repo(token: &str, name: &str, private: bool) -> Result<Created, St
     let v: Value = serde_json::from_str(&r).unwrap_or(Value::Null);
     if st == 201 {
         return Ok(Created { clone_url: v["clone_url"].as_str().unwrap_or("").into(), html_url: v["html_url"].as_str().unwrap_or("").into() });
+    }
+    if st == 401 {
+        return Err(EXPIRED.into());
     }
     let mut msg = v["message"].as_str().unwrap_or("作成に失敗しました").to_string();
     if let Some(e) = v["errors"][0]["message"].as_str() {

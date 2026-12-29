@@ -238,8 +238,8 @@ impl KGit {
         use MenuAct::*;
         let m = |l, k, a| Some((l, k, a));
         match i {
-            0 => vec![m("フォルダーを開く…", "Ctrl+O", OpenFolder), m("クローン…", "", Clone), m("ブランチ・リポジトリを公開…", "", Publish), None, m("設定…", "Ctrl+,", Settings), None, m("終了", "", Quit)],
-            1 => vec![m("公開（リモートへ送る）…", "", Publish), None, m("フェッチ", "", Fetch), m("プル", "", Pull), m("プッシュ", "", Push), None, m("再読み込み", "F5", Reload), None, m("文字コード・改行をそろえる…", "", Encoding)],
+            0 => vec![m("フォルダーを開く…", "Ctrl+O", OpenFolder), m("クローン…", "", Clone), None, m("フォルダーを GitHub に公開…", "", PublishFolder), None, m("設定…", "Ctrl+,", Settings), None, m("終了", "", Quit)],
+            1 => vec![m("今のリポジトリを公開…", "", Publish), None, m("フェッチ", "", Fetch), m("プル", "", Pull), m("プッシュ", "", Push), None, m("再読み込み", "F5", Reload), None, m("文字コード・改行をそろえる…", "", Encoding)],
             2 => vec![m("新しいブランチ…", "", NewBranch), m("ブランチ・タグの管理…", "", Branches), m("タグを作る…", "", NewTag)],
             3 => vec![m("変更をスタッシュ…", "", StashNow), m("スタッシュの一覧…", "", Stashes)],
             4 => vec![m("変更", "", ShowChanges), m("履歴", "", ShowHistory), m("履歴を絞り込む", "Ctrl+F", FilterHistory), None, m("テーマを切り替える", "", ToggleTheme)],
@@ -509,9 +509,9 @@ impl KGit {
         let st = self.data.as_ref().map(|d| &d.status);
         let branch = st.map(|s| if s.detached { "(HEAD 分離)".to_string() } else { s.branch.clone() }).unwrap_or_else(|| "—".into());
         let remote = self.data.as_ref().and_then(|d| d.remotes.first().cloned()).unwrap_or_else(|| "origin".into());
-        let no_remote = self.data.as_ref().is_some_and(|d| d.remotes.is_empty() && !d.status.no_commits && !d.status.detached);
+        let no_remote = self.data.as_ref().is_some_and(|d| d.remotes.is_empty() && !d.status.detached);
         let (title, sub, icon) = match st {
-            _ if no_remote => ("リポジトリを公開".to_string(), "リモートがまだありません".to_string(), "⤒"),
+            _ if no_remote => ("リポジトリを公開".to_string(), "まだ GitHub にありません".to_string(), "⤒"),
             _ if self.can_publish_branch() => ("ブランチを公開（プッシュ）".to_string(), format!("このブランチは まだ {remote} にありません"), "⤒"),
             Some(s) if s.behind > 0 && !s.upstream.is_empty() => (format!("プル {remote}"), format!("{} 件の新しい変更", s.behind), "⤓"),
             Some(s) if s.ahead > 0 => (format!("プッシュ {remote}"), format!("{} 件のコミット", s.ahead), "⤒"),
@@ -543,6 +543,7 @@ impl KGit {
             f = f
                 .child(div().h_px().my_1().mx_2().bg(border()))
                 .child(Self::fly_row("pr-add", "フォルダーを追加…".into(), "Ctrl+O".into(), false).on_click(cx.listener(|this, _, _, cx| this.do_menu(MenuAct::OpenFolder, cx))))
+                .child(Self::fly_row("pr-pub", "フォルダーを GitHub に公開…".into(), String::new(), false).on_click(cx.listener(|this, _, _, cx| this.do_menu(MenuAct::PublishFolder, cx))))
                 .child(Self::fly_row("pr-clone", "クローン…".into(), String::new(), false).on_click(cx.listener(|this, _, _, cx| this.do_menu(MenuAct::Clone, cx))));
             if let Some(i) = self.cur {
                 f = f.child(Self::fly_row("pr-rm", "このリポジトリを一覧から外す".into(), String::new(), false).on_click(cx.listener(move |this, _, _, cx| {
@@ -592,6 +593,11 @@ impl KGit {
             .px(px(20.))
             .child(repo_card)
             .child(Self::tool_card("t-sync", icon, title, sub, false, 290., idle).on_click(cx.listener(|this, _, _, cx| this.primary_sync(cx))))
+            .child(Self::tool_card("t-pubf", "＋", "新しく GitHub に公開".into(), "フォルダーを選ぶ…".into(), false, 210., self.busy.is_none()).on_click(cx.listener(|this, _, _, cx| {
+                if this.busy.is_none() {
+                    this.pick_publish_folder(cx);
+                }
+            })))
             .child(div().flex_1())
             .child(
                 div()
@@ -1765,30 +1771,89 @@ impl KGit {
                             .child(primary("gh-open", "ブラウザーを開く", !uri2.is_empty()).on_click(cx.listener(move |_, _, _, _| crate::toast::open_url(&uri2)))),
                     );
             }
-            Dialog::Publish { name, private } => {
+            Dialog::Published { url } => {
+                let url2 = url.clone();
+                panel_el = panel_el
+                    .w(px(480.))
+                    .child(title_row("GitHub に公開しました"))
+                    .child(div().text_size(px(13.)).child(url.clone()))
+                    .child(
+                        div()
+                            .flex()
+                            .justify_end()
+                            .gap_2()
+                            .child(close_btn("閉じる", cx))
+                            .child(primary("pub-open", "ブラウザーで開く", url.starts_with("https://")).on_click(cx.listener(move |this, _, _, cx| {
+                                if url2.starts_with("https://") {
+                                    crate::toast::open_url(&url2);
+                                }
+                                this.dialog = None;
+                                cx.notify();
+                            }))),
+                    );
+            }
+            Dialog::Publish { name, private, folder, error } => {
                 let private = *private;
-                let signed = self.gh.clone();
-                panel_el = panel_el.w(px(520.)).child(title_row("GitHub に公開"));
-                match signed {
+                let small = |t: String| div().text_size(px(12.)).line_height(px(18.)).text_color(dim()).child(t);
+                panel_el = panel_el.w(px(540.)).child(title_row(if folder.is_some() { "フォルダーを GitHub に公開" } else { "GitHub に公開" }));
+                let mut ready = true; // 下見が終わっているか
+                if let Some(f) = folder {
+                    panel_el = panel_el.child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(f.path.display().to_string()));
+                    if let Some(top) = &f.inside {
+                        panel_el = panel_el.child(div().text_size(px(12.)).line_height(px(18.)).text_color(warn()).child(format!("このフォルダーは、別のリポジトリ（{}）の中にあります。公開すると、中に独立したリポジトリができます。", top.display())));
+                    }
+                    match &f.scan {
+                        None => {
+                            ready = false;
+                            panel_el = panel_el.child(small("入るファイルを調べています…".into()));
+                        }
+                        Some(Err(e)) => {
+                            ready = false;
+                            panel_el = panel_el.child(div().text_size(px(12.)).text_color(del_fg()).child(format!("フォルダーを調べられませんでした: {}", crate::app::first_lines(e, 3))));
+                        }
+                        Some(Ok(sc)) => {
+                            panel_el = panel_el.child(div().text_size(px(13.)).child(format!("{} 個のファイル（{}）を送ります", sc.files, kgit_core::publish::human_size(sc.bytes))));
+                            if !sc.has_gitignore && !sc.kinds.is_empty() {
+                                panel_el = panel_el.child(small(format!("{} のビルドで作り直せるファイルは、.gitignore を作って外します", sc.kinds.join("・"))));
+                            }
+                            if !sc.excluded.is_empty() {
+                                let mut list = div().id("pub-ex").max_h(px(110.)).overflow_y_scroll().p_2().rounded_md().bg(input_bg()).flex().flex_col().gap_0p5().text_size(px(12.));
+                                for (p, why) in sc.excluded.iter().take(50) {
+                                    list = list.child(div().flex().justify_between().gap_3().child(div().min_w_0().overflow_hidden().whitespace_nowrap().child(p.clone())).child(div().flex_none().text_color(warn()).child(*why)));
+                                }
+                                if sc.excluded.len() > 50 {
+                                    list = list.child(small(format!("ほか {} 個", sc.excluded.len() - 50)));
+                                }
+                                panel_el = panel_el.child(small(format!("次の {} 個は送りません（手元のファイルは消えません）", sc.excluded.len()))).child(list);
+                            }
+                        }
+                    }
+                }
+                if let Some(e) = error {
+                    panel_el = panel_el.child(div().text_size(px(12.)).line_height(px(18.)).text_color(del_fg()).child(crate::app::first_lines(e, 4)));
+                }
+                let mut row = div().flex().justify_end().gap_2().child(close_btn("キャンセル", cx));
+                if folder.is_some() {
+                    row = row.child(button("pub-local", "公開せず Git の管理だけ始める", ready).on_click(cx.listener(move |this, _, _, cx| {
+                        if ready {
+                            this.do_publish(false, cx);
+                        }
+                    })));
+                }
+                match self.gh.clone() {
                     None => {
+                        let back = folder.as_ref().map(|f| (f.path.clone(), f.inside.clone()));
                         panel_el = panel_el
-                            .child(div().text_size(px(13.)).line_height(px(20.)).child("このリポジトリには、まだリモートがありません。GitHub にサインインすると、新しいリポジトリを作って、そのまま送れます。"))
-                            .child(
-                                div()
-                                    .flex()
-                                    .justify_end()
-                                    .gap_2()
-                                    .child(close_btn("キャンセル", cx))
-                                    .child(primary("pub-login", "GitHub にサインイン", true).on_click(cx.listener(|this, _, _, cx| {
-                                        this.publish_after_login = true;
-                                        this.gh_sign_in(cx);
-                                    }))),
-                            );
+                            .child(div().text_size(px(13.)).line_height(px(20.)).child("GitHub にサインインすると、新しいリポジトリを作って、そのまま送れます。"))
+                            .child(row.child(primary("pub-login", "GitHub にサインイン", true).on_click(cx.listener(move |this, _, _, cx| {
+                                this.publish_after_login = true;
+                                this.publish_folder = back.clone();
+                                this.gh_sign_in(cx);
+                            }))));
                     }
                     Some((login, _)) => {
                         panel_el = panel_el
-                            .child(div().text_size(px(12.)).text_color(dim()).child(format!("{login} のアカウントに、新しいリポジトリを作ります")))
-                            .child(div().text_size(px(12.)).text_color(dim()).child("リポジトリの名前"))
+                            .child(small(format!("{login} のアカウントに作る、リポジトリの名前")))
                             .child(div().px_2().py_1().rounded_md().bg(input_bg()).border_1().border_color(border()).child(name.clone()))
                             .child(
                                 div()
@@ -1807,14 +1872,11 @@ impl KGit {
                                         cx.notify();
                                     })),
                             )
-                            .child(
-                                div()
-                                    .flex()
-                                    .justify_end()
-                                    .gap_2()
-                                    .child(close_btn("キャンセル", cx))
-                                    .child(primary("pub-go", "作成して公開", true).on_click(cx.listener(|this, _, _, cx| this.do_publish(cx)))),
-                            );
+                            .child(row.child(primary("pub-go", if private { "非公開で送る" } else { "全員に公開する" }, ready).on_click(cx.listener(move |this, _, _, cx| {
+                                if ready {
+                                    this.do_publish(true, cx);
+                                }
+                            }))));
                     }
                 }
             }
@@ -2210,15 +2272,37 @@ impl Render for KGit {
         }
 
         let main = if let Some(e) = &self.error {
-            div().flex_1().flex().items_center().justify_center().text_color(del_fg()).child(e.clone()).into_any_element()
+            {
+            // Git で管理していないフォルダーなら、ここからそのまま始められるようにする
+            let plain = self.repo().filter(|p| p.is_dir() && !p.join(".git").exists());
+            div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .items_center()
+                .justify_center()
+                .child(if plain.is_some() { div().text_color(dim()).child("このフォルダーは、まだ Git で管理していません") } else { div().text_color(del_fg()).child(e.clone()) })
+                .children(plain.map(|p| primary("err-pub", "このフォルダーを GitHub に公開…", true).on_click(cx.listener(move |this, _, _, cx| this.plan_publish(p.clone(), cx)))))
+                .into_any_element()
+        }
         } else if self.cur.is_none() {
             div()
                 .flex_1()
                 .flex()
+                .flex_col()
+                .gap_3()
                 .items_center()
                 .justify_center()
-                .text_color(dim())
-                .child("左の「＋ フォルダーを追加」か「クローン」から、Git リポジトリを開きます")
+                .child(div().text_color(dim()).child("フォルダーを選ぶと始められます"))
+                .child(
+                    div()
+                        .flex()
+                        .gap_2()
+                        .child(primary("e-pub", "フォルダーを GitHub に公開…", true).on_click(cx.listener(|this, _, _, cx| this.pick_publish_folder(cx))))
+                        .child(button("e-open", "フォルダーを開く…", true).on_click(cx.listener(|this, _, _, cx| this.pick_folder(cx))))
+                        .child(button("e-clone", "クローン…", true).on_click(cx.listener(|this, _, _, cx| this.open_clone(cx)))),
+                )
                 .into_any_element()
         } else {
             let body = match self.tab {
@@ -2268,7 +2352,7 @@ impl Render for KGit {
             .on_action(cx.listener(|this, _: &Submit, _, cx| match &this.dialog {
                 Some(Dialog::Prompt { .. }) => this.submit_prompt(cx),
                 Some(Dialog::Clone { .. }) => this.do_clone(cx),
-                Some(Dialog::Publish { .. }) if this.gh.is_some() => this.do_publish(cx),
+                Some(Dialog::Publish { folder, .. }) if this.gh.is_some() && folder.as_ref().is_none_or(|f| matches!(f.scan, Some(Ok(_)))) => this.do_publish(true, cx),
                 _ => {}
             }))
             .relative()

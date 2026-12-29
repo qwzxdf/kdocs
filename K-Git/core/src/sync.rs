@@ -13,6 +13,8 @@ pub struct SyncOutcome {
     pub behind: u32,
     pub updated: bool,
     pub failed: bool,
+    /// 手元の作業を守るために、Fetch だけで止めた（いつものことなので、通知しない）
+    pub skipped: bool,
     /// 取り込んだ（取り込める）先頭の数件（「作者: 件名」）
     pub commits: String,
 }
@@ -54,10 +56,13 @@ pub fn sync_repo(path: &str, attempts: u32, pull: bool) -> SyncOutcome {
     o.line = if !pull {
         if st.behind > 0 { format!("{name}: {} 件の新しい変更があります", st.behind) } else { format!("{name}: 最新です") }
     } else if st.in_trouble() {
+        o.skipped = true;
         format!("{name}: 作業の途中なので Fetch だけにしました")
     } else if !st.files.is_empty() {
+        o.skipped = true;
         format!("{name}: 変更があるので Fetch だけにしました")
     } else if st.upstream.is_empty() {
+        o.skipped = true;
         format!("{name}: 追跡先がないので Fetch だけにしました")
     } else if st.behind > 0 && st.ahead == 0 {
         // 作業中のファイルや手元のコミットを壊さない
@@ -69,6 +74,7 @@ pub fn sync_repo(path: &str, attempts: u32, pull: bool) -> SyncOutcome {
             format!("{name}: Pull に失敗しました")
         }
     } else if st.behind > 0 {
+        o.skipped = true;
         format!("{name}: 手元にも未 Push のコミットがあるので Fetch だけにしました")
     } else {
         format!("{name}: 最新です")

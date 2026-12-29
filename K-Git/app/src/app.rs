@@ -6,6 +6,7 @@ use gpui::{AppContext, AsyncApp, Context, Entity, PathPromptOptions, Subscriptio
 use kgit_core::conflict::{self, Choice, Segment};
 use kgit_core::encoding::{self, EncOptions, EncReport, Kind};
 use kgit_core::parse::{self, parse_diff};
+use kgit_core::publish::{self, FolderState};
 use kgit_core::settings::{self, Settings};
 use kgit_core::sync::sync_all;
 use kgit_core::{CommitDetail, DiffLine, RepoData, run_git};
@@ -51,6 +52,8 @@ pub enum MenuAct {
     Help(&'static str),
     /// ブランチ（リポジトリ）を公開する
     Publish,
+    /// Git で管理していないフォルダーを選んで、GitHub に公開する
+    PublishFolder,
     GhSignIn,
     GhSignOut,
 }
@@ -105,7 +108,26 @@ pub enum Dialog {
     /// GitHub のサインイン（デバイスフロー）。画面に出すコードと、今の状態
     GitHubSignIn { user_code: String, uri: String, status: String },
     /// GitHub に新しいリポジトリを作って公開する
-    Publish { name: Entity<TextInput>, private: bool },
+    /// `folder` があれば、そのフォルダーをリポジトリにするところから始める
+    Publish { name: Entity<TextInput>, private: bool, folder: Option<FolderPub>, error: Option<String> },
+    /// 公開が終わった（公開先の URL）
+    Published { url: String },
+}
+
+/// これからリポジトリにするフォルダー。
+pub struct FolderPub {
+    pub path: PathBuf,
+    /// 別のリポジトリの中にあるときは、その場所
+    pub inside: Option<PathBuf>,
+    /// 何が入るかの下見（調べている間は None）
+    pub scan: Option<Result<kgit_core::publish::Scan, String>>,
+}
+
+/// 公開の途中の、どこで止まったか。
+enum PubFail {
+    Init(String),
+    Create(String),
+    Push(String),
 }
 
 /// 右側に出すもの。
@@ -164,6 +186,8 @@ pub struct KGit {
     pub gh: Option<(String, String)>,
     /// サインインが終わったら、公開の続きをするか
     pub publish_after_login: bool,
+    /// サインインのあとに続きをするフォルダー
+    pub publish_folder: Option<(PathBuf, Option<PathBuf>)>,
     /// サインインの待ちを止めるための番号（閉じたら変える）
     pub gh_session: u64,
     pub cur: Option<usize>,
@@ -296,6 +320,7 @@ impl KGit {
             seen: Default::default(),
             gh: kgit_core::github::load_token(),
             publish_after_login: false,
+            publish_folder: None,
             gh_session: 0,
             ctx: None,
             last_commit: None,
@@ -320,6 +345,8 @@ impl KGit {
             Ok("stashes") => this.dialog = Some(Dialog::Stashes),
             Ok("settings") => this.dialog = Some(Dialog::Settings),
             Ok("publish") => this.open_publish(cx),
+            Ok("publish-folder") => this.plan_publish(PathBuf::from(std::env::var("KGIT_PUBLISH_DIR").unwrap_or_default()), cx),
+            Ok("menu0") => this.pop = Some(Pop::Menu(0)),
             _ => {}
         }
         if let Some(arg) = std::env::args().nth(1).filter(|a| !a.starts_with("--")) {
@@ -433,20 +460,102 @@ impl KGit {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some("Git リポジトリのフォルダーを選ぶ".into()),
+            prompt: Some("フォルダーを選ぶ".into()),
         });
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             if let Ok(Ok(Some(paths))) = rx.await {
                 if let Some(p) = paths.into_iter().next() {
+                    let p2 = p.clone();
+                    let st = cx.background_spawn(async move { publish::folder_state(&p2) }).await;
                     this.update(cx, |this, cx| {
-                        this.add_repo_path(p);
-                        this.select_repo(this.cur.unwrap_or(0), cx);
+                        if st == FolderState::Plain {
+                            // Git で管理していないフォルダーは、開いてもエラーになるだけなので、始め方を出す
+                            this.plan_publish(p, cx);
+                        } else {
+                            this.add_repo_path(p);
+                            this.select_repo(this.cur.unwrap_or(0), cx);
+                        }
                     })
                     .ok();
                 }
             }
         })
         .detach();
+    }
+
+    /// 公開したいフォルダーを選んでもらう。
+    pub fn pick_publish_folder(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions { files: false, directories: true, multiple: false, prompt: Some("公開するフォルダーを選ぶ".into()) });
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            if let Ok(Ok(Some(paths))) = rx.await {
+                if let Some(p) = paths.into_iter().next() {
+                    this.update(cx, |this, cx| this.plan_publish(p, cx)).ok();
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// 選んだフォルダーの今の状態に合わせて、公開の続きを出す。
+    pub fn plan_publish(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let p = path.clone();
+            let (refuse, st) = cx.background_spawn(async move { (publish::refuse_reason(&p), publish::folder_state(&p)) }).await;
+            this.update(cx, |this, cx| {
+                match st {
+                    // もうリポジトリになっているものは、開いてから、いつもの公開に進む
+                    FolderState::Repo { commits, remote } if commits || remote => {
+                        this.add_repo_path(path);
+                        this.select_repo(this.cur.unwrap_or(0), cx);
+                        if remote {
+                            this.log = Some((true, "このフォルダーには、もう公開先があります。変更は「プッシュ」で送れます".into()));
+                        } else {
+                            this.open_publish(cx);
+                        }
+                    }
+                    _ if refuse.is_some() => {
+                        this.dialog = Some(Dialog::Info { title: "このフォルダーは公開できません".into(), body: refuse.unwrap_or_default().into() });
+                    }
+                    FolderState::Inside(top) => this.open_publish_folder(path, Some(top), cx),
+                    _ => this.open_publish_folder(path, None, cx),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// フォルダーを公開するダイアログを出して、何が入るかを裏で調べる。
+    pub fn open_publish_folder(&mut self, path: PathBuf, inside: Option<PathBuf>, cx: &mut Context<Self>) {
+        let init = publish::repo_name(&path);
+        self.show_publish(&init, Some(FolderPub { path: path.clone(), inside, scan: None }), cx);
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let p = path.clone();
+            let r = cx.background_spawn(async move { publish::scan(&p) }).await;
+            this.update(cx, |this, cx| {
+                if let Some(Dialog::Publish { folder: Some(f), .. }) = &mut this.dialog {
+                    if f.path == path {
+                        f.scan = Some(r);
+                        cx.notify();
+                    }
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn show_publish(&mut self, init: &str, folder: Option<FolderPub>, cx: &mut Context<Self>) {
+        let init = init.to_string();
+        let name = cx.new(|cx| {
+            let mut t = TextInput::new(cx, "リポジトリの名前（半角の英数字）");
+            t.set_text(&init, cx);
+            t
+        });
+        self.dialog = Some(Dialog::Publish { name, private: true, folder, error: None });
+        self.pending_focus = true;
+        cx.notify();
     }
 
     /// 新しい版を落として入れる。入れ替わるときは、インストーラーが K-Git を閉じて、起動し直す。
@@ -654,9 +763,9 @@ impl KGit {
         self.right = Right::Diff;
         self.sel_file = Some((path.clone(), staged));
         self.diff_title = path.clone();
-        if let Some(lines) = self.diff_cache.get(&(path.clone(), ws)) {
+        if let Some(lines) = self.diff_cache.get(&(path.clone(), ws)).cloned() {
             // 読み込み済みなら、git を呼ばずにすぐ出す
-            self.diff = lines.clone();
+            self.set_diff(lines);
             self.diff_loading = false;
             self.diff_scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
             cx.notify();
@@ -1240,7 +1349,12 @@ impl KGit {
     /// 公開する。リモートがなければ URL を聞いて登録し、あれば今のブランチを送る。
     pub fn publish(&mut self, cx: &mut Context<Self>) {
         let Some(d) = &self.data else { return };
-        if d.status.no_commits {
+        if d.status.no_commits && d.remotes.is_empty() {
+            // 最初のコミットから、まとめて作る
+            if let Some(p) = self.repo() {
+                self.plan_publish(p, cx);
+            }
+        } else if d.status.no_commits {
             self.dialog = Some(Dialog::Info { title: "公開できません".into(), body: "まだコミットがありません。最初のコミットを作ってから公開してください。".into() });
         } else if d.status.detached {
             self.dialog = Some(Dialog::Info { title: "公開できません".into(), body: "ブランチの上にいません（HEAD が分離しています）。ブランチを作るか切り替えてから公開してください。".into() });
@@ -1274,15 +1388,8 @@ impl KGit {
     }
 
     pub fn open_publish(&mut self, cx: &mut Context<Self>) {
-        let init = self.repo().and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).unwrap_or_default();
-        let name = cx.new(|cx| {
-            let mut t = TextInput::new(cx, "リポジトリの名前");
-            t.set_text(&init, cx);
-            t
-        });
-        self.dialog = Some(Dialog::Publish { name, private: true });
-        self.pending_focus = true;
-        cx.notify();
+        let init = self.repo().map(|p| publish::repo_name(&p)).unwrap_or_default();
+        self.show_publish(&init, None, cx);
     }
 
     /// GitHub にサインインする（ブラウザーでコードを入れてもらう）。
@@ -1354,7 +1461,10 @@ impl KGit {
                                     this.log = Some((true, format!("GitHub に {login} としてサインインしました")));
                                     this.dialog = None;
                                     if std::mem::take(&mut this.publish_after_login) {
-                                        this.open_publish(cx);
+                                        match this.publish_folder.take() {
+                                            Some((p, inside)) => this.open_publish_folder(p, inside, cx),
+                                            None => this.open_publish(cx),
+                                        }
                                     }
                                 }
                                 Err(e) => this.dialog = Some(Dialog::Info { title: "サインインできませんでした".into(), body: e }),
@@ -1370,36 +1480,90 @@ impl KGit {
         .detach();
     }
 
-    /// GitHub にリポジトリを作って、今のブランチを送る。
-    pub fn do_publish(&mut self, cx: &mut Context<Self>) {
-        let Some(Dialog::Publish { name, private }) = &self.dialog else { return };
-        let name = name.read(cx).text().trim().to_string();
-        let private = *private;
-        let Some((_, token)) = self.gh.clone() else { return };
-        let branch = self.data.as_ref().map(|d| d.status.branch.clone()).unwrap_or_default();
-        if name.is_empty() || name.contains(' ') || name.contains('/') {
-            self.log = Some((false, "リポジトリの名前を入れてください（空白と / は使えません）".into()));
-            cx.notify();
+    /// GitHub にリポジトリを作って、今のブランチを送る。フォルダーを選んでいれば、リポジトリにするところから始める。
+    /// `push` が false なら、手元で Git の管理を始めるところまで。
+    pub fn do_publish(&mut self, push: bool, cx: &mut Context<Self>) {
+        if self.busy.is_some() {
             return;
         }
+        let gh = self.gh.clone();
+        let current = self.repo();
+        let Some(Dialog::Publish { name, private, folder, error }) = &mut self.dialog else { return };
+        let name = name.read(cx).text().trim().to_string();
+        let private = *private;
+        if push {
+            if gh.is_none() {
+                return;
+            }
+            if let Some(e) = publish::name_error(&name) {
+                *error = Some(e.into());
+                cx.notify();
+                return;
+            }
+        }
+        let make = folder.is_some();
+        let Some(path) = folder.as_ref().map(|f| f.path.clone()).or(current) else { return };
+        let inside = folder.as_ref().and_then(|f| f.inside.clone());
         self.dialog = None;
-        self.busy = Some("GitHub にリポジトリを作成".into());
+        self.busy = Some(if push { "GitHub に公開" } else { "Git の管理を始める準備" }.into());
         cx.notify();
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            let t = token.clone();
-            let r = cx.background_spawn(async move { kgit_core::github::create_repo(&t, &name, private) }).await;
+            let (p, n) = (path.clone(), name.clone());
+            let r: Result<Option<String>, PubFail> = cx
+                .background_spawn(async move {
+                    if make {
+                        publish::init_and_commit(&p, gh.as_ref().map(|g| g.0.as_str())).map_err(PubFail::Init)?;
+                    }
+                    let (true, Some((_, token))) = (push, &gh) else { return Ok(None) };
+                    let c = kgit_core::github::create_repo(token, &n, private).map_err(PubFail::Create)?;
+                    publish::connect_and_push(&p, &c.clone_url, Some(token)).map_err(PubFail::Push)?;
+                    Ok(Some(c.html_url))
+                })
+                .await;
             this.update(cx, |this, cx| {
                 this.busy = None;
+                if make && !matches!(r, Err(PubFail::Init(_))) {
+                    // もうリポジトリになったので、一覧に足して開く
+                    this.add_repo_path(path.clone());
+                    this.select_repo(this.cur.unwrap_or(0), cx);
+                } else if !make && this.repo().as_ref() == Some(&path) {
+                    this.reload(cx, true);
+                }
+                let mut retry = None;
                 match r {
-                    Ok(c) => {
-                        let cmds = vec![
-                            g(&["remote", "add", "origin", &c.clone_url]),
-                            g(&["-c", &kgit_core::github::auth_header_arg(&token), "push", "-u", "origin", &branch]),
-                        ];
-                        this.run_ops("リポジトリを公開", cmds, cx);
+                    Ok(Some(url)) => {
+                        this.log = Some((true, format!("公開しました: {url}")));
+                        this.dialog = Some(Dialog::Published { url });
                     }
-                    Err(e) => {
-                        this.dialog = Some(Dialog::Info { title: "リポジトリを作れませんでした".into(), body: e });
+                    Ok(None) => this.log = Some((true, "Git の管理を始めました。最初のコミットも作ってあります".into())),
+                    Err(PubFail::Init(e)) => {
+                        this.open_publish_folder(path, inside, cx);
+                        retry = Some(e);
+                    }
+                    // 名前がもう使われているときなど。名前を直して、もう一度できるようにする
+                    Err(PubFail::Create(e)) => {
+                        if e == kgit_core::github::EXPIRED {
+                            this.gh = None; // ダイアログに「サインイン」のボタンを出す
+                        }
+                        if this.repo().as_ref().is_some_and(|r| publish::repo_name(r) == publish::repo_name(&path)) {
+                            this.open_publish(cx);
+                            retry = Some(e);
+                        } else {
+                            this.dialog = Some(Dialog::Info { title: "リポジトリを作れませんでした".into(), body: e });
+                        }
+                    }
+                    Err(PubFail::Push(e)) => {
+                        this.dialog = Some(Dialog::Info {
+                            title: "GitHub に送れませんでした".into(),
+                            body: format!("リポジトリは作れましたが、中身を送るところで止まりました。上の「ブランチを公開」から、もう一度送れます。\n\n{}", first_lines(&e, 6)),
+                        });
+                    }
+                }
+                if let (Some(e), Some(Dialog::Publish { error, private: p, name: input, .. })) = (retry, &mut this.dialog) {
+                    *error = Some(e);
+                    *p = private;
+                    if !name.is_empty() {
+                        input.update(cx, |t, cx| t.set_text(&name, cx));
                     }
                 }
                 cx.notify();
@@ -1448,6 +1612,7 @@ impl KGit {
             MenuAct::Settings => self.dialog = Some(Dialog::Settings),
             MenuAct::Quit => cx.quit(),
             MenuAct::Publish => self.publish(cx),
+            MenuAct::PublishFolder => self.pick_publish_folder(cx),
             MenuAct::GhSignIn => self.gh_sign_in(cx),
             MenuAct::GhSignOut => {
                 kgit_core::github::clear_token();
@@ -2007,6 +2172,8 @@ impl KGit {
                     if o.updated {
                         this.notified.insert(p.clone(), 0);
                         news.push(o.line.clone());
+                    } else if o.skipped {
+                        // 手元の作業を守って Fetch だけにしたときは、知らせない（件数は上のボタンに出る）
                     } else if o.behind > prev {
                         this.notified.insert(p.clone(), o.behind);
                         news.push(o.line.clone());
