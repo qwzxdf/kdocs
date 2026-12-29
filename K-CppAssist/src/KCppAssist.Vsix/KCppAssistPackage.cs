@@ -30,10 +30,12 @@ namespace KCppAssist
     /// Alt+Q はローカル変数(その場に型を足す)、Alt+W はクラスのメンバー変数(ヘッダーに足す)。
     /// </summary>
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
-    [InstalledProductRegistration("K-CppUltimateAssist", "C++ の宣言・include・引数の同期・ファイル名の同期・呼び出しのチェック・エラーログ・書き換えと生成", "0.44.0")]
+    [InstalledProductRegistration("K-CppUltimateAssist", "C++ の宣言・include・引数の同期・ファイル名の同期・呼び出しのチェック・エラーログ・書き換えと生成", "0.45.0")]
     [ProvideMenuResource("Menus.ctmenu", 1)]
     [ProvideOptionPage(typeof(OptionsPage), "K-CppUltimateAssist", "全般", 0, 0, true)]
     [ProvideToolWindow(typeof(KCppAssist.Vcpkg.VcpkgToolWindow), Style = VsDockStyle.Float, Transient = true, Width = 1500, Height = 950)]
+    // 「エラー一覧」と同じ、下の欄のタブにする
+    [ProvideToolWindow(typeof(KCppAssist.BuildStack.BuildStackWindow), Style = VsDockStyle.Tabbed, Window = ToolWindowGuids80.ErrorList)]
     [ProvideAutoLoad(VSConstants.UICONTEXT.SolutionExists_string, PackageAutoLoadFlags.BackgroundLoad)]
     [ProvideAutoLoad(VSConstants.UICONTEXT.NoSolution_string, PackageAutoLoadFlags.BackgroundLoad)]
     [Guid(PackageGuid)]
@@ -81,6 +83,7 @@ namespace KCppAssist
             [0x0108] = "ファイル名をまとめて変える (Name / Alt+N)",
             [0x0103] = L.T("K-Cpp: 設定..."),
             [0x0116] = "K-Cpp: vcpkg パッケージ...",
+            [CmdBuildStack] = "K-Cpp: コンパイル呼び出し履歴",
         };
 
         /// <summary>
@@ -166,6 +169,7 @@ namespace KCppAssist
                 RegisterRefactorCommands(commands);
                 RegisterHelpCommand(commands);
                 RegisterVcpkgCommand(commands);
+                RegisterBuildStackCommand(commands);
                 RegisterEncodingCommand(commands);
                 AddCmd(commands, CmdSettings, () => ShowOptionPage(typeof(OptionsPage)));
                 ApplyMenuTexts(commands);
@@ -176,6 +180,7 @@ namespace KCppAssist
             catch (Exception ex) { Log("migrate defaults failed: " + ex.Message); }
             _dte = await GetServiceAsync(typeof(EnvDTE.DTE)) as EnvDTE80.DTE2;
             await InitializeRenameAsync();
+            InitBuildStack();
             Safe.Sink = Log;   // 握りつぶした例外を vsix.log に残す
             Log("package initialized");
         }

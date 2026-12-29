@@ -77,7 +77,7 @@ namespace KCppAssist
         }
 
         /// <summary>種類から、エディターの色を引く。見つからなければ null(ふつうの文字の色のまま)。</summary>
-        private sealed class Lookup
+        internal sealed class Lookup
         {
             private readonly IClassificationFormatMap map;
             private readonly IClassificationTypeRegistryService registry;
@@ -95,6 +95,65 @@ namespace KCppAssist
                     if (b != null) dark = b.Color.R * 0.3 + b.Color.G * 0.59 + b.Color.B * 0.11 < 128;
                 }
                 catch (Exception swallowed) { Safe.Ignore(swallowed); }
+            }
+
+            /// <summary>エディターの外(ツール ウィンドウ)で使う。色は「フォントおよび色」の「テキスト エディター」、明るさは VS のテーマ。</summary>
+            public Lookup()
+            {
+                try
+                {
+                    var model = Package.GetGlobalService(typeof(SComponentModel)) as IComponentModel;
+                    if (model == null) return;
+                    registry = model.GetService<IClassificationTypeRegistryService>();
+                    map = model.GetService<IClassificationFormatMapService>().GetClassificationFormatMap("text");
+                    FontFamily = map.DefaultTextProperties.Typeface.FontFamily;
+                    dark = Vcpkg.Theme.IsDark;
+                }
+                catch (Exception swallowed) { Safe.Ignore(swallowed); }
+            }
+
+            public FontFamily FontFamily { get; private set; }
+
+            /// <summary>「Class&lt;Arg&gt;::Func&lt;Arg&gt;」に色を付けて足す。いちばん外側の最後の名前を、関数(type なら型)の色にする。</summary>
+            public void Append(TextBlock into, string name, bool type)
+            {
+                int depth = 0, last = -1;
+                var words = new List<PeekColor.Piece>();
+                for (int i = 0; i < name.Length;)
+                {
+                    char c = name[i];
+                    int s = i;
+                    if (char.IsLetter(c) || c == '_')
+                    {
+                        while (i < name.Length && (char.IsLetterOrDigit(name[i]) || name[i] == '_')) i++;
+                        string w = name.Substring(s, i - s);
+                        if (depth == 0) last = words.Count;
+                        words.Add(new PeekColor.Piece { Start = s, Length = i - s, Kind = PeekColor.IsKeyword(w) ? PeekColor.Kind.Keyword : PeekColor.Kind.Type });
+                        continue;
+                    }
+                    if (char.IsDigit(c))
+                    {
+                        while (i < name.Length && (char.IsLetterOrDigit(name[i]) || name[i] == '.')) i++;
+                        words.Add(new PeekColor.Piece { Start = s, Length = i - s, Kind = PeekColor.Kind.Number });
+                        continue;
+                    }
+                    if (c == '<') depth++;
+                    else if (c == '>' && depth > 0) depth--;
+                    i++;
+                }
+                int pos = 0;
+                for (int k = 0; k < words.Count; k++)
+                {
+                    PeekColor.Piece p = words[k];
+                    if (k == last && !type && p.Kind == PeekColor.Kind.Type) p.Kind = PeekColor.Kind.Function;
+                    if (p.Start > pos) into.Inlines.Add(new Run(name.Substring(pos, p.Start - pos)));
+                    var run = new Run(name.Substring(p.Start, p.Length));
+                    Brush b = Get(p);
+                    if (b != null) run.Foreground = b;
+                    into.Inlines.Add(run);
+                    pos = p.Start + p.Length;
+                }
+                if (pos < name.Length) into.Inlines.Add(new Run(name.Substring(pos)));
             }
 
             public Brush Get(PeekColor.Piece p)

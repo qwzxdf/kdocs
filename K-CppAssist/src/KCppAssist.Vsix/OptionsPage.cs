@@ -41,6 +41,10 @@ namespace KCppAssist
         [Browsable(false)]
         public bool LanguageInitialized { get; set; } = false;
 
+        /// <summary>「コンパイル呼び出し履歴」のタブを、下の欄に足したか(ユーザーが閉じたら、二度と足さない)。</summary>
+        [Browsable(false)]
+        public bool BuildStackPlaced { get; set; } = false;
+
         [LocCategory("Getter・Setter")]
         [LocDisplayName("Getter と Setter の間に空行を入れる")]
         [LocDescription("True のとき、Alt+G で作る Getter と Setter の間と、その前の行との間と、足した行の下(すぐ次が別のメンバーや private: のとき)に、空行を 1 行入れます。")]

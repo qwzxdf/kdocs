@@ -39,6 +39,14 @@ if ($LASTEXITCODE -ne 0) { throw 'hover compile failed' }
 & $outHover
 if ($LASTEXITCODE -ne 0) { $code = 1 }
 
+# 7. Compile-time call stack (CompileTrace; no VS dependency)
+$outTrace = Join-Path ([System.IO.Path]::GetTempPath()) 'kcppassist-trace-tests.exe'
+$traceFiles = @('CompileTrace', 'CppText', 'FunctionScan', 'Lang', 'LangData', 'Safe') | ForEach-Object { Join-Path $coreDir "$_.cs" }
+& $csc -nologo "-out:$outTrace" -langversion:latest (Join-Path $PSScriptRoot 'CompileTraceTests.cs') @traceFiles
+if ($LASTEXITCODE -ne 0) { throw 'trace compile failed' }
+& $outTrace
+if ($LASTEXITCODE -ne 0) { $code = 1 }
+
 # 5. make_unique completion (MakeUniqueGen; no VS dependency)
 $outUniq = Join-Path ([System.IO.Path]::GetTempPath()) 'kcppassist-makeunique-tests.exe'
 $uniqFiles = Get-ChildItem $core -Filter *.cs | ForEach-Object FullName

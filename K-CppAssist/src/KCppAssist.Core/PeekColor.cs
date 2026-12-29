@@ -24,6 +24,8 @@ namespace KCppAssist
             "__declspec", "__cdecl", "__stdcall", "__vectorcall", "__forceinline",
         };
 
+        public static bool IsKeyword(string word) { return Keywords.Contains(word); }
+
         // 後ろに型の名前が続く語。「const Foo」の Foo は、引数の名前ではなく型
         private static readonly HashSet<string> BeforeType = new HashSet<string>(StringComparer.Ordinal)
         {

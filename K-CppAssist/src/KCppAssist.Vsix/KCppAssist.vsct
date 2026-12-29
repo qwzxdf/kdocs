@@ -163,6 +163,13 @@
           <ButtonText>K-Cpp: vcpkg パッケージ...</ButtonText>
         </Strings>
       </Button>
+      <Button guid="guidKCppAssistCmdSet" id="CmdBuildStack" priority="0x0105" type="Button">
+        <Parent guid="guidKCppAssistCmdSet" id="KCppAssistSubA" />
+        <CommandFlag>TextChanges</CommandFlag>
+        <Strings>
+          <ButtonText>K-Cpp: コンパイル呼び出し履歴</ButtonText>
+        </Strings>
+      </Button>
       <!-- 拡張機能 メニューに出るのは、設定画面を開くものと、エラーログを開くものの 2 つ -->
       <Button guid="guidKCppAssistCmdSet" id="CmdSettings" priority="0x0103" type="Button">
         <Parent guid="guidKCppAssistCmdSet" id="KCppAssistSubA" />
@@ -246,6 +253,7 @@
       <IDSymbol name="CmdEncoding" value="0x0114" />
       <IDSymbol name="CmdRefactor" value="0x0115" />
       <IDSymbol name="CmdVcpkg" value="0x0116" />
+      <IDSymbol name="CmdBuildStack" value="0x0118" />
     </GuidSymbol>
   </Symbols>
 
