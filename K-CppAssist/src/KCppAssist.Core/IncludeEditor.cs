@@ -74,6 +74,34 @@ namespace KCppAssist
             }
         }
 
+        private static readonly Regex TitleInclude = new Regex(@"#include\s*[""<]([^""<>]+)["">]", RegexOptions.Compiled);
+
+        /// <summary>電球の項目の文字(「#include "a/b.h" を追加」)から、ヘッダーのパスを取り出す。#include の項目でなければ null。</summary>
+        public static string PathInTitle(string title)
+        {
+            var m = TitleInclude.Match(title ?? "");
+            return m.Success ? m.Groups[1].Value.Replace("__", "_") : null;     // VS は、アクセス キーにならないように _ を 2 つ重ねる
+        }
+
+        /// <summary>
+        /// 2 つの書き方が、同じヘッダーを指していそうか。基準のフォルダーが違うだけなら同じとみなす
+        /// (「MeshAsset.h」「../Asset/MeshAsset.h」「Prest/Asset/MeshAsset.h」)。「a/Scene.h」と「b/Scene.h」は別。
+        /// </summary>
+        public static bool SameHeader(string a, string b)
+        {
+            a = TrimPath(a);
+            b = TrimPath(b);
+            if (a.Length == 0 || b.Length == 0) return false;
+            return ("/" + a).EndsWith("/" + b, StringComparison.OrdinalIgnoreCase) || ("/" + b).EndsWith("/" + a, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string TrimPath(string path)
+        {
+            string p = (path ?? "").Trim('<', '>', '"', ' ').Replace('\\', '/');
+            while (p.StartsWith("../", StringComparison.Ordinal) || p.StartsWith("./", StringComparison.Ordinal)) p = p.Substring(p.IndexOf('/') + 1);
+            return p;
+        }
+
         public static bool Has(string text, string path)
         {
             string file = FileName(path);

@@ -46,25 +46,91 @@ namespace KCppAssist
             this.buffer = buffer;
             ITextDocument doc;
             if (ThreadHelper.CheckAccess() && provider.Documents.TryGetTextDocument(buffer, out doc)) root = IncludeService.RootFor(doc.FilePath);
+            caretPoint = new CaretPoint { Point = view.Caret.Position.BufferPosition };
+            view.Caret.PositionChanged += OnCaretMoved;
+        }
+
+        // キャレットの位置。裏のスレッドからも読むので、動いたときに覚えておく(構造体のままだと読みかけの値になりうるので、クラスで包む)
+        private sealed class CaretPoint { public SnapshotPoint Point; }
+        private volatile CaretPoint caretPoint;
+
+        private void OnCaretMoved(object sender, CaretPositionChangedEventArgs e) { caretPoint = new CaretPoint { Point = e.NewPosition.BufferPosition }; }
+
+        /// <summary>
+        /// 項目を決めるのに使う位置。VS が渡す range は、キャレットのある行の全体なので、先頭ではなくキャレットの位置を使う。
+        /// キャレットが range の外にあるとき(ほかの行の電球など)だけ、range の先頭にする。
+        /// </summary>
+        private int CaretIn(SnapshotSpan range)
+        {
+            var c = caretPoint;
+            if (c != null && c.Point.Snapshot != null && c.Point.Snapshot.TextBuffer == range.Snapshot.TextBuffer)
+            {
+                int pos = c.Point.TranslateTo(range.Snapshot, PointTrackingMode.Positive).Position;
+                if (pos >= range.Start.Position && pos <= range.End.Position) return pos;
+            }
+            return range.Start.Position;
         }
 
         public event EventHandler<EventArgs> SuggestedActionsChanged { add { } remove { } }
 
         public Task<bool> HasSuggestedActionsAsync(ISuggestedActionCategorySet requestedActionCategories, SnapshotSpan range, CancellationToken cancellationToken)
         {
-            return Task.Run(() => Collect(range).Count > 0, cancellationToken);
+            return Task.Run(() => WithoutVsIncludes(Collect(range), range, cancellationToken).Count > 0, cancellationToken);
         }
 
         public IEnumerable<SuggestedActionSet> GetSuggestedActions(ISuggestedActionCategorySet requestedActionCategories, SnapshotSpan range, CancellationToken cancellationToken)
         {
-            var actions = Collect(range);
+            var actions = WithoutVsIncludes(Collect(range), range, cancellationToken);
             if (actions.Count == 0) return Enumerable.Empty<SuggestedActionSet>();
             return new[] { new SuggestedActionSet(PredefinedSuggestedActionCategoryNames.Any, actions, null, SuggestedActionSetPriority.Low, null) };
         }
 
         public bool TryGetTelemetryId(out Guid telemetryId) { telemetryId = Guid.Empty; return false; }
 
-        public void Dispose() { }
+        public void Dispose() { view.Caret.PositionChanged -= OnCaretMoved; }
+
+        // VS の C++ が、エラーの直し方(足りない #include など)を出す提供元。バッファーに 1 つだけ作られて、プロパティに置かれている
+        private const string VsErrorFixSource = "Microsoft.VisualStudio.VC.VCErrorFixSuggestedActionSource";
+
+        /// <summary>
+        /// VS の標準の候補が同じヘッダーの #include を出しているときは、こちらの項目を除く(同じものが 2 つ並ばないようにする)。
+        /// VS の候補は、文字が変わらなくても後から届くので、Collect の結果とは別に、毎回調べる。
+        /// </summary>
+        private List<ISuggestedAction> WithoutVsIncludes(List<ISuggestedAction> actions, SnapshotSpan range, CancellationToken cancellationToken)
+        {
+            if (!actions.OfType<QuickFixAction>().Any(a => a.IncludeToken != null)) return actions;
+            var vs = VsIncludes(range, cancellationToken);
+            if (vs.Count == 0) return actions;
+            return actions.Where(a =>
+            {
+                var q = a as QuickFixAction;
+                return q == null || q.IncludeToken == null || !vs.Any(v => IncludeEditor.SameHeader(v, q.IncludeToken));
+            }).ToList();
+        }
+
+        /// <summary>VS の標準の候補が、range に出している #include のヘッダー。VS の作りが変わって読めないときは空(項目は 2 つ出るが、消えはしない)。</summary>
+        private List<string> VsIncludes(SnapshotSpan range, CancellationToken cancellationToken)
+        {
+            var list = new List<string>();
+            try
+            {
+                foreach (var kv in buffer.Properties.PropertyList)
+                {
+                    var key = kv.Key as Type;
+                    var source = kv.Value as ISuggestedActionsSource;
+                    if (key == null || source == null || key.FullName != VsErrorFixSource) continue;
+                    // 覚えてある候補を読むだけ(VS に探させるわけではない)
+                    foreach (var set in source.GetSuggestedActions(null, range, cancellationToken) ?? Enumerable.Empty<SuggestedActionSet>())
+                        foreach (var a in set.Actions)
+                        {
+                            string path = IncludeEditor.PathInTitle(a.DisplayText);
+                            if (path != null) list.Add(path);
+                        }
+                }
+            }
+            catch (Exception ex) { KCppAssistPackage.Log("quickfix vs includes failed: " + ex.Message); }
+            return list;
+        }
 
         private readonly object cacheGate = new object();
         private ITextSnapshot cachedSnapshot;
@@ -77,10 +143,11 @@ namespace KCppAssist
         /// </summary>
         private List<ISuggestedAction> Collect(SnapshotSpan range)
         {
+            int caret = CaretIn(range);
             lock (cacheGate)
-                if (cachedSnapshot == range.Snapshot && cachedPos == range.Start.Position && cachedList != null) return cachedList;
-            var result = CollectCore(range);
-            lock (cacheGate) { cachedSnapshot = range.Snapshot; cachedPos = range.Start.Position; cachedList = result; }
+                if (cachedSnapshot == range.Snapshot && cachedPos == caret && cachedList != null) return cachedList;
+            var result = CollectCore(range, caret);
+            lock (cacheGate) { cachedSnapshot = range.Snapshot; cachedPos = caret; cachedList = result; }
             return result;
         }
 
@@ -117,7 +184,7 @@ namespace KCppAssist
             lock (cacheGate) { scanSnapshot = snapshot; scanText = text; scanSigs = sigs; }
         }
 
-        private List<ISuggestedAction> CollectCore(SnapshotSpan range)
+        private List<ISuggestedAction> CollectCore(SnapshotSpan range, int caret)
         {
             var list = new List<ISuggestedAction>();
             try
@@ -126,7 +193,7 @@ namespace KCppAssist
                 if (opt == null || !opt.ShowQuickFix) return list;
                 ITextDocument doc;
                 if (!provider.Documents.TryGetTextDocument(buffer, out doc)) return list;
-                var c = new OfferContext { Options = opt, Path = doc.FilePath, Caret = range.Start.Position, List = list };
+                var c = new OfferContext { Options = opt, Path = doc.FilePath, Caret = caret, List = list };
                 List<FunctionScan.Sig> sigs;
                 TextAndSigs(range.Snapshot, out c.Text, out sigs);
                 c.Sigs = sigs;
@@ -134,7 +201,6 @@ namespace KCppAssist
                 c.LineText = line.GetText();
                 c.LineStart = line.Start.Position;
                 c.LineEnd = line.End.Position;
-                int caret = c.Caret;
                 c.Sig = sigs.FirstOrDefault(s => (caret >= s.NameStart && caret <= s.Close + 1) || (s.Open >= c.LineStart && s.Open <= c.LineEnd));
                 c.Header = IncludeService.IsHeader(c.Path);
 
@@ -278,7 +344,7 @@ namespace KCppAssist
                 {
                     if (IncludeService.WouldCycle(f.Value, c.Path)) continue;   // 足すと循環する
                     string token = f.Key, file = f.Value;
-                    c.List.Add(Action(L.F("#include {0} を追加", token), () => Invoke(p => p.RunInclude(token, file))));
+                    c.List.Add(new QuickFixAction(L.F("#include {0} を追加", token), () => Invoke(p => p.RunInclude(token, file))) { IncludeToken = token });
                 }
                 return;
             }
@@ -386,6 +452,9 @@ namespace KCppAssist
     {
         private readonly string title;
         private readonly Action run;
+
+        /// <summary>#include を足す項目のとき、そのヘッダー(「"core/scene.h"」)。ほかの項目は null。</summary>
+        public string IncludeToken { get; set; }
 
         public QuickFixAction(string title, Action run) { this.title = title; this.run = run; }
 

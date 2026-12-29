@@ -19,6 +19,16 @@ static class TidyTests
 
     public static int Run()
     {
+        // ---- VS の標準の候補との重なり ----
+        Check("項目の文字からヘッダー(日本語)", IncludeEditor.PathInTitle("#include \"Prest/Asset/MeshAsset.h\" を追加"), "Prest/Asset/MeshAsset.h");
+        Check("項目の文字からヘッダー(英語・<>・__)", IncludeEditor.PathInTitle("Add #include <my__lib/a__b.h>"), "my_lib/a_b.h");
+        Check("#include の項目ではない", IncludeEditor.PathInTitle("'MeshAsset' の定義を作成") ?? "null", "null");
+        Check("同じヘッダー(基準が違う)", IncludeEditor.SameHeader("Prest/Asset/MeshAsset.h", "\"MeshAsset.h\"").ToString(), "True");
+        Check("同じヘッダー(.. と \\)", IncludeEditor.SameHeader("Prest\\Asset\\MeshAsset.h", "\"../Asset/MeshAsset.h\"").ToString(), "True");
+        Check("同じヘッダー(標準)", IncludeEditor.SameHeader("vector", "<vector>").ToString(), "True");
+        Check("別のフォルダーの同じ名前", IncludeEditor.SameHeader("a/Scene.h", "\"b/Scene.h\"").ToString(), "False");
+        Check("名前の後ろだけ同じ", IncludeEditor.SameHeader("MyScene.h", "\"Scene.h\"").ToString(), "False");
+
         // ---- 整理 ----
         Check("グループ分けと並べ替え",
             IncludeTidy.Organize("#include \"b.h\"\n#include <vector>\n#include \"a.h\"\n#include <stdio.h>\n#include \"scene.h\"\n#include <string>\n\nint x;\n", "scene", "\n"),
