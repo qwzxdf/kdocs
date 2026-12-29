@@ -91,6 +91,16 @@ namespace KCppAssist
         [LocDescription("書き換えた相手の行の小窓が、薄くなり始めるまでの時間。初期値は 1500。")]
         public int SyncPeekMs { get; set; } = 1500;
 
+        [LocCategory("ホバー")]
+        [LocDisplayName("ホバーの namespace を省略する")]
+        [LocDescription("True のとき、Visual Studio のホバーの宣言から namespace を省きます(std::vector は vector、std::basic_string<char, …> は string)。ホバーのいちばん下の「namespace を省略」をクリックしても切り替わります。")]
+        public bool HoverOmitNamespace { get; set; } = true;
+
+        [LocCategory("ホバー")]
+        [LocDisplayName("ホバーの最大の幅(%)")]
+        [LocDescription("Visual Studio のホバーが折り返すまでの幅。元の幅を 100 とします。初期値は 160。100 にすると元の幅のままです。")]
+        public int HoverWidthPercent { get; set; } = 160;
+
         [LocCategory("名前の変更")]
         [LocDisplayName("宣言の名前を変えたら、使っている場所も変える")]
         [LocDescription("Off: 何もしない。OnLeave: カーソルが名前から離れたときに、まとめて変える。Auto: 打つそばから変える。対象は、ローカル変数・引数・メンバー変数・メンバー関数・関数の、宣言(と定義)の名前。使っている側の名前を書き換えても、ほかは変えません。")]

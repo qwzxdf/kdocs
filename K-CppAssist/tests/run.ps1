@@ -32,6 +32,13 @@ if ($LASTEXITCODE -ne 0) { throw 'callcheck compile failed' }
 & $outCall
 if ($LASTEXITCODE -ne 0) { $code = 1 }
 
+# 6. Hover text (HoverText; no VS dependency)
+$outHover = Join-Path ([System.IO.Path]::GetTempPath()) 'kcppassist-hover-tests.exe'
+& $csc -nologo "-out:$outHover" -langversion:latest (Join-Path $PSScriptRoot 'HoverTests.cs') (Join-Path $coreDir 'HoverText.cs')
+if ($LASTEXITCODE -ne 0) { throw 'hover compile failed' }
+& $outHover
+if ($LASTEXITCODE -ne 0) { $code = 1 }
+
 # 5. make_unique completion (MakeUniqueGen; no VS dependency)
 $outUniq = Join-Path ([System.IO.Path]::GetTempPath()) 'kcppassist-makeunique-tests.exe'
 $uniqFiles = Get-ChildItem $core -Filter *.cs | ForEach-Object FullName

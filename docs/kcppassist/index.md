@@ -15,7 +15,7 @@ K-CppUltimateAssist はこの往復をキー 1 つにする Visual Studio 用の
 !!! note "名前を変えました"
     0.27.0 で、K-CppAssist から K-CppUltimateAssist に名前を変えました。メニュー・ステータスバー・ダイアログでは、短く「K-Cpp:」と出ます。上書きでインストールすれば、設定はそのまま引き継ぎます（ログは今までどおり `%LOCALAPPDATA%\K-CppAssist\vsix.log` です）。
 
-<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.43.7.vsix" download>K-CppUltimateAssist 0.43.7 をダウンロード（.vsix、約 769 KB）</a></p>
+<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.44.0.vsix" download>K-CppUltimateAssist 0.44.0 をダウンロード（.vsix、約 777 KB）</a></p>
 
 Visual Studio 2026（Community・Professional・Enterprise）で動きます。2022 にも入れられます。Windows の x64 が対象です。ダウンロードした `.vsix` をダブルクリックして、画面の指示に従ってインストールし、Visual Studio を再起動します。新しいバージョンに更新するときも同じ手順で上書きできます。アンインストールは Visual Studio の「拡張機能の管理」から行います。
 
@@ -536,6 +536,20 @@ render_ = std::make_u                   // → std::make_unique<              IR
 
 `public:` のないクラス（`class X { int a_; };` のように、指定子を書いていないもの）に宣言を足すときは、クラスの先頭に `public:` を作って宣言を置き、その下に `private:` を足します。もとからあったメンバーは private のままです。
 
+## ホバーを読みやすくする {#hover}
+
+関数や変数にマウスを乗せると出る Visual Studio のホバーは、テンプレートが絡むと `std::` と `Prest::` だらけになって、肝心の型と引数が読み取りにくくなります。K-Cpp はこのホバーの宣言から namespace を省き、折り返すまでの幅を 1.6 倍に広げます。
+
+```text
+省く前: constexpr std::unique_ptr<Prest::SharedTexture> &std::vector<std::unique_ptr<Prest::SharedTexture>>::emplace_back<…>(…)
+省いた: constexpr unique_ptr<SharedTexture> &vector<unique_ptr<SharedTexture>>::emplace_back<…>(…)
+```
+
+- 元の表示に戻したいときは、ホバーのいちばん下の「namespace を省略」をクリックします。開いているホバーがその場で切り替わり、次からのホバーにも効きます。
+- `std::basic_string<char, std::char_traits<char>, std::allocator<char>>` は `string` と出ます。`wstring`・`string_view`・`ostream` なども同じです。アロケーターなどが標準のものと違うときは、別の型なので短くしません。
+- 色・アイコン・説明文と、型の名前をクリックして定義へ飛ぶリンクは Visual Studio のものをそのまま使います。
+- クラスの中の型の `::`（`SharedTexture::Desc` など）は残します。`namespace` の名前そのものに乗せたときも省きません。
+
 ## 片方だけの関数の印
 
 ヘッダーに宣言を書いて cpp の定義を忘れると、気づくのはリンクエラーが出たときです。K-CppUltimateAssist は、相手がまだない関数の行の左に小さい印を常に出します。
@@ -900,6 +914,7 @@ vcpkg が見つからないと、窓に入れ方の案内が出ます。
 - <strong>Getter と Setter の間に空行を入れる</strong>（初期値は True）。True のときは Getter の前（直前がメンバーの行のとき）と Getter と Setter の間に空行を 1 行入れます。
 - <strong>書き換えた場所に点線を出す</strong>（初期値は True）。引数を相手のファイルへ写したときと、名前を変えたときと、呼び出しの引数を直したときに、書き換えた名前の下に点線を約 1.4 秒だけ出します。C# の名前の変更と同じ見せかたで、ウィンドウは出さないので、コードを隠しません。点線が出るのはいま開いているエディターの中の場所だけです（ほかのファイルの変更は、点線では見えません）。
 - <strong>書き換えた相手の行を小窓で出す</strong>（初期値は True）と<strong>小窓を出しておく時間</strong>（初期値は 1500 ミリ秒）。引数・戻り値の型・`const` を相手のファイルへ写した直後に出る小窓の設定です。
+- <strong>ホバーの namespace を省略する</strong>（初期値は True）と<strong>ホバーの最大の幅</strong>（初期値は元の幅の 160%）。100 にすると元の幅のままです。
 - <strong>宣言の名前を変えたら、使っている場所も変える</strong>。`Off`（何もしない）・`OnLeave`（カーソルが名前から離れたときにまとめて変える）・`Auto`（打つそばから変える）。初期値は `Auto`。
 - <strong>一緒に変わる場所を枠で囲む</strong>（初期値は True）。名前を書き換えている間、一緒に変わる場所を点線で、書き換えている宣言を実線で囲みます。色は ツール → オプション → 環境 → フォントおよび色 の「K-Cpp: 一緒に変わる場所」「K-Cpp: 名前を変えている宣言」で変えられます。
 - <strong>型が分からない obj.name も変える</strong>（初期値は False）。False のときは `obj` の型を宣言から読めて同じクラスだと分かるものだけ変えます。
@@ -939,6 +954,7 @@ vcpkg が見つからないと、窓に入れ方の案内が出ます。
 
 | バージョン | 内容 |
 | --- | --- |
+| 0.44.0 | Visual Studio のホバーを横長にして、宣言の namespace を省くようにした。ホバーのいちばん下の「namespace を省略」をクリックすると、元の表示と切り替わる。`std::basic_string<char, …>` は `string` と出る |
 | 0.43.7 | 書き換えたあとに出る青い点線が消えるまでの時間を半分にした（名前の下の点線は約 2.8 秒から 1.4 秒、書き換えた場所を囲む枠は約 8 秒から 4 秒） |
 | 0.43.6 | 引数や戻り値を相手に写すとき、画面が一瞬止まっていたのを直した。書き換えを見せる小窓は、消えるときに画面を止めないようにした。相手のファイルが閉じているときは、開かずに書き換えて保存する（入力が 0.4 秒止まってから。文字コードは変えない） |
 | 0.43.5 | 印や Alt+Enter から cpp に定義を作った直後に、左の印がすぐ更新されるようにした（0.6 秒待っていた）。作ったあとは cpp を開いて、足した関数の本体にカーソルを置く |
