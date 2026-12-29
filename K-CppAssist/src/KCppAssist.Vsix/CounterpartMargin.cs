@@ -75,11 +75,35 @@ namespace KCppAssist
             view.TextBuffer.Changed += OnChanged;
             view.LayoutChanged += OnLayout;
             view.GotAggregateFocus += OnFocus;          // 相手のファイルを直して戻ってきたときに、調べ直す
+            live.Add(this);
             timer.Start();
         }
 
-        private void OnChanged(object s, TextContentChangedEventArgs e) { timer.Stop(); timer.Start(); }
-        private void OnFocus(object s, EventArgs e) { timer.Stop(); timer.Start(); }
+        // 開いているエディターの印(UI スレッドだけで使う)
+        private static readonly List<CounterpartMargin> live = new List<CounterpartMargin>();
+
+        /// <summary>開いているすべてのファイルの印を、待たずに調べ直す。定義や宣言を作った直後に呼ぶ(押した印が残って見えないようにする)。</summary>
+        public static void RefreshAll()
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            foreach (var m in live.ToList()) m.RefreshNow();
+        }
+
+        private void RefreshNow()
+        {
+            if (disposed) return;
+            timer.Stop();
+            var ignored = ThreadHelper.JoinableTaskFactory.RunAsync(RefreshAsync);
+        }
+
+        private void OnChanged(object s, TextContentChangedEventArgs e)
+        {
+            // 並べて見えているほかのファイルの印も、この変更で変わることがある
+            foreach (var m in live)
+                if (m == this || m.IsVisible) { m.timer.Stop(); m.timer.Start(); }
+        }
+
+        private void OnFocus(object s, EventArgs e) { RefreshNow(); }
         private void OnLayout(object s, TextViewLayoutChangedEventArgs e) { Draw(); }
 
         private async Task RefreshAsync()
@@ -244,6 +268,7 @@ namespace KCppAssist
         {
             if (disposed) return;
             disposed = true;
+            live.Remove(this);
             timer.Stop();
             view.TextBuffer.Changed -= OnChanged;
             view.LayoutChanged -= OnLayout;

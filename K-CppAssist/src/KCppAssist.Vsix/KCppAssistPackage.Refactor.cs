@@ -69,6 +69,7 @@ namespace KCppAssist
             {
                 try { await RunRefactorAsync(id); }
                 catch (Exception ex) { await ReportAsync(L.F("例外: {0}", ex.Message), true); Log(ex.ToString()); }
+                finally { await RefreshMarksAsync(); }
             });
         }
 
@@ -263,6 +264,7 @@ namespace KCppAssist
             if (cpps.Count == 0) { await ReportAsync(L.F("{0} の cpp が見つかりません。先に cpp を作ってください", cls.Name), true); return; }
             ITextBuffer buf = SyncService.OpenForEdit(cpps[0], a.Adapters);
             if (buf == null) { await ReportAsync(L.F("{0} を開けませんでした", Path.GetFileName(cpps[0])), true); return; }
+            string before = buf.CurrentSnapshot.GetText();
             int made = 0;
             var failed = new List<string>();
             foreach (var decl in FileGen.Declarations(a.Text, cls.Scope))
@@ -276,7 +278,7 @@ namespace KCppAssist
                 SyncService.Insert(buf, def.Position, def.Text, a.Undo, L.T("K-Cpp: 定義を作る"));
                 made++;
             }
-            ReturnTo(a.Path, cpps[0]);
+            if (made > 0) ShowCreated(cpps[0], buf, before); else ReturnTo(a.Path, cpps[0]);
             if (made == 0 && failed.Count == 0) { await ReportAsync(L.T("定義のない関数はありません"), true); return; }
             await ReportAsync(L.F("{0} に定義を {1} 個作りました{2}", Path.GetFileName(cpps[0]), made, (failed.Count > 0 ? L.T(" (作れなかったもの: ") + string.Join(", ", failed) + ")" : "")), false);
         }

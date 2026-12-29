@@ -15,7 +15,7 @@ K-CppUltimateAssist はこの往復をキー 1 つにする Visual Studio 用の
 !!! note "名前を変えました"
     0.27.0 で、K-CppAssist から K-CppUltimateAssist に名前を変えました。メニュー・ステータスバー・ダイアログでは、短く「K-Cpp:」と出ます。上書きでインストールすれば、設定はそのまま引き継ぎます（ログは今までどおり `%LOCALAPPDATA%\K-CppAssist\vsix.log` です）。
 
-<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.43.4.vsix" download>K-CppUltimateAssist 0.43.4 をダウンロード（.vsix、約 766 KB）</a></p>
+<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.43.5.vsix" download>K-CppUltimateAssist 0.43.5 をダウンロード（.vsix、約 767 KB）</a></p>
 
 Visual Studio 2026（Community・Professional・Enterprise）で動きます。2022 にも入れられます。Windows の x64 が対象です。ダウンロードした `.vsix` をダブルクリックして、画面の指示に従ってインストールし、Visual Studio を再起動します。新しいバージョンに更新するときも同じ手順で上書きできます。アンインストールは Visual Studio の「拡張機能の管理」から行います。
 
@@ -545,6 +545,8 @@ render_ = std::make_u                   // → std::make_unique<              IR
 
 定義のない関数がある `class`・`struct` の行には、横線 3 本の印も出ます。押すと、そのクラス（入れ子のクラスを含む）の定義のない関数をまとめて cpp に作ります。対象は「C」の印が出る関数と同じで、もう定義がある関数は作り直しません。1 回の「元に戻す」で全部戻せます。
 
+cpp に作ったあとは、その cpp を開いて、足した最初の関数の本体にカーソルを置きます。印は作った直後に調べ直すので、相手ができた関数の印はすぐ消えます。
+
 わざと cpp だけに置く関数には出しません。`static` の関数、無名 namespace の中の関数、`main`・`WinMain`・`DllMain`、同じ cpp の中で呼んでいる自由関数（補助関数とみなします）、同じ名前のヘッダーがない cpp の自由関数が対象外です。ヘッダー側では純粋仮想・`= default`・`= delete`・`constexpr`・`template`・`dllimport` の宣言に出しません。ソリューションの外と、`ThirdParty`・`external` などのフォルダーのファイルにも出しません。
 
 引数だけが違う組は「片方だけ」と数えません。直している途中で 2 つ目の定義ができないようにするためで、こちらは Alt+S で合わせます。印が要らないときは設定の「片方だけの関数の左に印を出す」を False にします。
@@ -937,6 +939,7 @@ vcpkg が見つからないと、窓に入れ方の案内が出ます。
 
 | バージョン | 内容 |
 | --- | --- |
+| 0.43.5 | 印や Alt+Enter から cpp に定義を作った直後に、左の印がすぐ更新されるようにした（0.6 秒待っていた）。作ったあとは cpp を開いて、足した関数の本体にカーソルを置く |
 | 0.43.4 | Alt+Enter と Alt+X の「定義のない関数を cpp にまとめて作る」でも、デストラクターが抜けていたのを直した |
 | 0.43.3 | 左の印（「≡」「C」「H」）から作るとき、デストラクターが抜けていたのを直した。宣言だけのデストラクターにも印が出て、`Foo::~Foo()` の定義を cpp に作る。cpp に `Foo::~Foo() = default;` があれば、定義があるものとして数える |
 | 0.43.2 | Alt+Enter の `#include` の追加が、Visual Studio の標準の候補と 2 つ並ぶことがあるのを直した。同じヘッダーを標準の候補が出しているときは、こちらの項目を出さない。型の上でカーソルを置いても、行の先頭でないと `#include` の項目が出ないことがあるのも直した |

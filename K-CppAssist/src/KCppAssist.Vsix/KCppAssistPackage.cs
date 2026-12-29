@@ -30,7 +30,7 @@ namespace KCppAssist
     /// Alt+Q はローカル変数(その場に型を足す)、Alt+W はクラスのメンバー変数(ヘッダーに足す)。
     /// </summary>
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
-    [InstalledProductRegistration("K-CppUltimateAssist", "C++ の宣言・include・引数の同期・ファイル名の同期・呼び出しのチェック・エラーログ・書き換えと生成", "0.43.4")]
+    [InstalledProductRegistration("K-CppUltimateAssist", "C++ の宣言・include・引数の同期・ファイル名の同期・呼び出しのチェック・エラーログ・書き換えと生成", "0.43.5")]
     [ProvideMenuResource("Menus.ctmenu", 1)]
     [ProvideOptionPage(typeof(OptionsPage), "K-CppUltimateAssist", "全般", 0, 0, true)]
     [ProvideToolWindow(typeof(KCppAssist.Vcpkg.VcpkgToolWindow), Style = VsDockStyle.Float, Transient = true, Width = 1500, Height = 950)]
@@ -668,6 +668,7 @@ namespace KCppAssist
             {
                 try { await RunCreateAsync(); }
                 catch (Exception ex) { await ReportAsync(L.F("例外: {0}", ex.Message), true); Log(ex.ToString()); }
+                finally { await RefreshMarksAsync(); }
             });
         }
 
@@ -726,6 +727,7 @@ namespace KCppAssist
                     else await CreateFreeDeclarationAsync(path, text, sig, label, adapters, undo);
                 }
                 catch (Exception ex) { await ReportAsync(L.F("例外: {0}", ex.Message), true); Log(ex.ToString()); }
+                finally { await RefreshMarksAsync(); }
             });
         }
 
@@ -746,6 +748,7 @@ namespace KCppAssist
                     await CreateAllDefinitionsAsync(doc.FilePath, view.TextSnapshot.GetText(), position, adapters, undo, dte);
                 }
                 catch (Exception ex) { await ReportAsync(L.F("例外: {0}", ex.Message), true); Log(ex.ToString()); }
+                finally { await RefreshMarksAsync(); }
             });
         }
 
@@ -795,7 +798,7 @@ namespace KCppAssist
             var failed = new List<string>();
             string after = Orphans.AddDefinitions(text, gap.Missing, cppText, CppText.Eol(cppText, CppText.Eol(text)), out made, failed);
             if (made > 0) SyncService.ApplyEdits(buf, SyncService.Diff(cppText, after), undo, L.T("K-Cpp: 定義を作る"));
-            ReturnTo(path, cppFile);
+            ShowCreated(cppFile, buf, cppText);
             await ReportAsync(L.F("{0} に定義を {1} 個作りました{2}", Path.GetFileName(cppFile), made, (failed.Count > 0 ? L.T(" (作れなかったもの: ") + string.Join(", ", failed) + ")" : "")), false);
         }
 
@@ -860,26 +863,47 @@ namespace KCppAssist
             if (edit == null) { await ReportAsync(label + ": " + why, true); return; }
             SyncService.Insert(buf, edit.Position, edit.Text, undo, L.T("K-Cpp: 定義を作る"));
 
-            // 足した関数の本体へカーソルを置く(cpp がアクティブのまま)
-            try
-            {
-                IVsTextView hv; manager_GetActive(out hv);
-                IWpfTextView cv = hv == null ? null : adapters.GetWpfTextView(hv);
-                if (cv != null && cv.TextBuffer == buf)
-                {
-                    int body = edit.Position + edit.Text.IndexOf('{') + 1 + eol.Length;
-                    cv.Caret.MoveTo(new SnapshotPoint(cv.TextSnapshot, Math.Min(body, cv.TextSnapshot.Length)));
-                    cv.ViewScroller.EnsureSpanVisible(new SnapshotSpan(cv.TextSnapshot, Math.Min(body, cv.TextSnapshot.Length), 0), Microsoft.VisualStudio.Text.Editor.EnsureSpanVisibleOptions.AlwaysCenter);
-                }
-            }
-            catch (Exception ex) { Log("move caret failed: " + ex.Message); }
+            ShowCreated(cppFile, buf, cppText);
             await ReportAsync(L.F("{0} の定義を {1} に足しました", label, Path.GetFileName(cppFile)), false);
         }
 
-        private void manager_GetActive(out IVsTextView view)
+        /// <summary>
+        /// 定義を足した cpp を前に出して、足した最初の関数の本体へカーソルを置く。before は、足す前の cpp の文字。
+        /// (開いていた cpp は、書き換えただけではタブが前に出ない)
+        /// </summary>
+        private void ShowCreated(string cppFile, ITextBuffer buf, string before)
         {
-            var manager = (IVsTextManager)GetService(typeof(SVsTextManager));
-            manager.GetActiveView(1, null, out view);
+            ThreadHelper.ThrowIfNotOnUIThread();
+            try
+            {
+                IVsUIHierarchy hier; uint id; IVsWindowFrame frame;
+                Microsoft.VisualStudio.Shell.VsShellUtilities.OpenDocument(this, cppFile, Guid.Empty, out hier, out id, out frame);
+                if (frame == null) return;
+                frame.Show();
+                var model = (IComponentModel)GetGlobalService(typeof(SComponentModel));
+                IVsTextView tv = Microsoft.VisualStudio.Shell.VsShellUtilities.GetTextView(frame);
+                IWpfTextView cv = tv == null ? null : model.GetService<IVsEditorAdaptersFactoryService>().GetWpfTextView(tv);
+                if (cv == null || cv.TextBuffer != buf) return;
+                string after = cv.TextSnapshot.GetText();
+                var diff = SyncService.Diff(before, after);
+                if (diff.Count == 0) return;
+                var first = FunctionScan.ScanWithDestructors(after).FirstOrDefault(s => s.HasBody && s.BodyOpen >= diff[0].Item1);
+                if (first == null) return;
+                int body = after.IndexOf('\n', first.BodyOpen) + 1;        // 「{」の次の行
+                if (body <= 0) body = first.BodyOpen + 1;
+                cv.Caret.MoveTo(new SnapshotPoint(cv.TextSnapshot, body));
+                cv.ViewScroller.EnsureSpanVisible(new SnapshotSpan(cv.TextSnapshot, body, 0), Microsoft.VisualStudio.Text.Editor.EnsureSpanVisibleOptions.AlwaysCenter);
+                cv.VisualElement.Focus();
+            }
+            catch (Exception ex) { Log("show created failed: " + ex.Message); }
+        }
+
+        /// <summary>左の印を、すぐに調べ直す。</summary>
+        private async Task RefreshMarksAsync()
+        {
+            await JoinableTaskFactory.SwitchToMainThreadAsync();
+            try { CounterpartMargin.RefreshAll(); }
+            catch (Exception ex) { Log("refresh marks failed: " + ex.Message); }
         }
 
         private async Task CreateDeclarationAsync(IWpfTextView view, string path, string text, FunctionScan.Sig sig, string label,
