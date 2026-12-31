@@ -344,9 +344,14 @@ namespace KCppAssist
                 if (found.Keys.Any(t => IncludeEditor.Has(c.Text, t.Trim('<', '>', '"')))) return;
                 foreach (var f in found.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase).Take(5))
                 {
-                    if (IncludeService.WouldCycle(f.Value, c.Path)) continue;   // 足すと循環する
                     string token = f.Key, file = f.Value;
-                    c.List.Add(new QuickFixAction(L.F("#include {0} を追加", token), () => Invoke(p => p.RunInclude(token, file))) { IncludeToken = token });
+                    if (!IncludeService.WouldCycle(file, c.Path))       // 足すと循環するものは出さない(前方宣言なら循環しない)
+                        c.List.Add(new QuickFixAction(L.F("#include {0} を追加", token), () => Invoke(p => p.RunInclude(token, file))) { IncludeToken = token });
+                    if (!c.Header || file == null || CppText.IsForwardDeclared(CppText.Mask(c.Text), last)) continue;
+                    var type = KCppAssistPackage.ForwardableType(file, last);
+                    string why;
+                    if (type == null || ForwardDecl.Add(c.Text, type, CppText.Eol(c.Text), false, out why) == null) continue;     // 値で持つなど、前方宣言では足りない
+                    c.List.Add(new QuickFixAction(L.F("前方宣言を追加 (cpp に #include {0} を追加)", Path.GetFileName(file)), () => Invoke(p => p.RunForward(last, file))));
                 }
                 return;
             }

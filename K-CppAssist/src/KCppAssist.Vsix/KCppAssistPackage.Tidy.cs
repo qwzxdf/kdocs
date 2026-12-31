@@ -296,17 +296,27 @@ namespace KCppAssist
 
         // ---- #include を前方宣言にする ----
 
-        /// <summary>typeName を渡すと、その型を定義している #include だけを前方宣言にする(メンバー変数の行の電球から)。</summary>
-        internal void RunForward(string typeName = null)
+        /// <summary>
+        /// typeName を渡すと、その型を定義している #include だけを前方宣言にする(メンバー変数の行の電球から)。
+        /// addFrom も渡すと、まだ #include していない型 typeName(addFrom のヘッダーにある)の前方宣言を足して、cpp に #include を足す。
+        /// </summary>
+        internal void RunForward(string typeName = null, string addFrom = null)
         {
             _ = JoinableTaskFactory.RunAsync(async () =>
             {
-                try { await RunForwardAsync(typeName); }
+                try { await RunForwardAsync(typeName, addFrom); }
                 catch (Exception ex) { await ReportAsync(L.F("例外: {0}", ex.Message), true); Log(ex.ToString()); }
             });
         }
 
-        private async Task RunForwardAsync(string typeName)
+        /// <summary>ヘッダー file にある、前方宣言できる型 name。開いているファイルは、保存前の文字を読む。なければ null。</summary>
+        internal static ForwardDecl.TypeInfo ForwardableType(string file, string name)
+        {
+            string text = CallCheckHub.OpenText(file) ?? SymbolService.ReadText(file);
+            return string.IsNullOrEmpty(text) ? null : ForwardDecl.Types(text).FirstOrDefault(t => t.Name == name);
+        }
+
+        private async Task RunForwardAsync(string typeName, string addFrom)
         {
             await JoinableTaskFactory.SwitchToMainThreadAsync();
             var model = (IComponentModel)await GetServiceAsync(typeof(SComponentModel));
@@ -331,7 +341,8 @@ namespace KCppAssist
             var skip = IncludeService.SkipDirs(opt);
             var isProject = IncludeService.ProjectHeaders(path, root, skip);
             var includes = IncludeTidy.Parse(text).Where(i => i.Depth == 0 && (!i.Angle || typeName != null || isProject(i.Path))).ToList();
-            if (includes.Count == 0) { await ReportAsync(L.T("このヘッダーに、\"...\" の #include がありません"), true); return; }
+            if (addFrom != null) includes.Clear();      // いまの #include は変えない
+            else if (includes.Count == 0) { await ReportAsync(L.T("このヘッダーに、\"...\" の #include がありません"), true); return; }
             var onLine = typeName != null ? null : includes.FirstOrDefault(i => caret >= i.Start && caret < i.End);
             var targets = onLine != null ? new List<IncludeTidy.Item> { onLine } : includes;
 
@@ -341,6 +352,17 @@ namespace KCppAssist
             var done = new List<string>();
             var why = new List<string>();
             string current = text;
+            if (addFrom != null)
+            {
+                var type = ForwardableType(addFrom, typeName);
+                string reason = null;
+                string added = type == null ? null : ForwardDecl.Add(text, type, eol, opt.NewFileNamespaceComment, out reason);
+                if (added == null) { await ReportAsync(L.F("{0} の前方宣言を足せません。{1}", typeName, reason ?? ""), true); return; }
+                current = added;
+                cppTokens.Add(Tuple.Create(IncludeService.Token(addFrom, path, opt), addFrom));
+                done.Add(typeName);
+                fwdNames.Add(typeName);
+            }
             foreach (var inc0 in targets)
             {
                 // 前の置き換えで位置が動くので、毎回、文字から探し直す
@@ -358,7 +380,7 @@ namespace KCppAssist
                 var provided = cache.For(inc, path, root);
                 if (provided != null) transitive.UnionWith(provided);
                 string reason;
-                var r = ForwardDecl.Make(current, inc, types, transitive, eol, out reason);
+                var r = ForwardDecl.Make(current, inc, types, transitive, eol, out reason, opt.NewFileNamespaceComment);
                 if (r == null) { why.Add(inc.Path + ": " + reason); continue; }
                 current = r.NewText;
                 cppTokens.Add(Tuple.Create(r.CppToken, file));
@@ -443,7 +465,7 @@ namespace KCppAssist
             }
             SyncService.ApplyEdits(view.TextBuffer, SyncService.Diff(text, current), undo, L.T("K-Cpp: #include を前方宣言にする"));
             Log("forward: " + string.Join(" / ", done));
-            await ReportAsync(L.F("{0} を前方宣言にしました{1}{2}", string.Join("、", done), (addedTo.Count > 0 ? L.T("。#include は ") + string.Join(L.T("・"), addedTo) + L.T(" に足しました") : L.T("。cpp が見つからないので、#include は移していません")), (movedSpecials.Count > 0 ? L.T("。unique_ptr のため、") + string.Join(L.T("・"), movedSpecials.Select(x => x.Substring(x.IndexOf("::") + 2))) + L.T(" を cpp に = default で定義しました") : "")), false);
+            await ReportAsync(L.F("{0} を前方宣言にしました{1}{2}", string.Join("、", done), (addedTo.Count > 0 ? L.T("。#include は ") + string.Join(L.T("・"), addedTo) + L.T(" に足しました") : cpps.Count > 0 ? L.T("。#include は cpp にもうあります") : L.T("。cpp が見つからないので、#include は移していません")), (movedSpecials.Count > 0 ? L.T("。unique_ptr のため、") + string.Join(L.T("・"), movedSpecials.Select(x => x.Substring(x.IndexOf("::") + 2))) + L.T(" を cpp に = default で定義しました") : "")), false);
         }
     }
 }

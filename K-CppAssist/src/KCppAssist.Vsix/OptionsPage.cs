@@ -180,6 +180,11 @@ namespace KCppAssist
         [Description(KeyHelp)]
         public string RenameKey { get; set; } = "Alt+N";
 
+        [LocCategory("キー")]
+        [LocDisplayName("Insert キーを無効にする")]
+        [LocDescription("True のとき、Insert キーを押しても上書きモードになりません。すべてのテキスト エディターで効きます。Shift+Insert(貼り付け)と Ctrl+Insert(コピー)は、そのまま使えます。初期値は False です。")]
+        public bool DisableInsertKey { get; set; } = false;
+
         [LocCategory("全般")]
         [LocDisplayName("ステータスバーに知らせる")]
         [LocDescription("True のとき、#include を足した、引数を写した、ファイル名を直した、などをステータスバーに 1 行出します。False でも、失敗の知らせは出ます。")]
@@ -572,7 +577,7 @@ namespace KCppAssist
 
         [LocCategory("新規ファイル")]
         [LocDisplayName("namespace を閉じる行にコメントを付ける")]
-        [LocDescription("True のとき、「}  // namespace 名前」と書きます。False(初期値)なら「}」だけです。")]
+        [LocDescription("True のとき、「}  // namespace 名前」と書きます。False(初期値)なら「}」だけです。前方宣言の namespace にも使います。")]
         public bool NewFileNamespaceComment { get; set; } = false;
 
         [LocCategory("新規ファイル")]

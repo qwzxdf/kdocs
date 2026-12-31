@@ -34,11 +34,11 @@ namespace KCppAssist
         private static readonly Regex SmartBefore = new Regex(@"(?:shared_ptr|weak_ptr|unique_ptr)\s*<\s*(?:const\s+)?$", RegexOptions.Compiled);
 
         /// <summary>#include foo.h を前方宣言にできるか。できなければ null で、理由を why に入れる。</summary>
-        public static Result Make(string text, IncludeTidy.Item inc, List<TypeInfo> types, ISet<string> otherNames, string eol, out string why)
+        public static Result Make(string text, IncludeTidy.Item inc, List<TypeInfo> types, ISet<string> otherNames, string eol, out string why, bool nsComment = false)
         {
             why = null;
             string m = CppText.Mask(text);
-            string noInc = Regex.Replace(m, @"(?m)^[ \t]*#[^\r\n]*", match => new string(' ', match.Length));
+            string noInc = m;       // Mask は、# の行も消している
             var used = IncludeTidy.Used(text);
 
             var usedTypes = types.Where(t => used.Contains(t.Name)).GroupBy(t => t.Name).Select(g => g.First()).ToList();
@@ -46,11 +46,30 @@ namespace KCppAssist
             var typeNames = new HashSet<string>(types.Select(t => t.Name));
             foreach (string o in otherNames) if (!typeNames.Contains(o) && used.Contains(o)) { why = L.F("型以外の名前 {0} を使っているので、前方宣言にできません", o); return null; }
 
+            why = Blocker(text, noInc, usedTypes);
+            if (why != null) return null;
+
+            string removed = text.Substring(0, inc.Start) + text.Substring(inc.End);
+            removed = Insert(removed, usedTypes, eol, nsComment);
+            return new Result { NewText = removed, CppToken = inc.Token, Names = usedTypes.Select(t => t.Name).ToList() };
+        }
+
+        /// <summary>
+        /// #include していない型 t の前方宣言を、ヘッダーに足す。前方宣言では足りない使い方(値のメンバー・継承など)なら null で、理由を why に入れる。
+        /// すでに前方宣言があれば、text をそのまま返す。
+        /// </summary>
+        public static string Add(string text, TypeInfo t, string eol, bool nsComment, out string why)
+        {
+            var one = new List<TypeInfo> { t };
+            why = Blocker(text, CppText.Mask(text), one);
+            return why != null ? null : Insert(text, one, eol, nsComment);
+        }
+
+        /// <summary>usedTypes のどれかを、完全な型が要る形で使っていれば、その理由。前方宣言で足りるなら null。</summary>
+        private static string Blocker(string text, string noInc, List<TypeInfo> usedTypes)
+        {
             // 本体({ ... })の範囲(関数の中の使い方は、完全な型が要るかもしれない)
             var bodies = FunctionScan.Scan(text).Where(s => s.HasBody).Select(s => new[] { s.BodyOpen, s.End }).ToList();
-
-            var already = new HashSet<string>(StringComparer.Ordinal);
-            foreach (Match x in Regex.Matches(noInc, @"\b(?:class|struct)\s+([A-Za-z_]\w*)\s*;")) already.Add(x.Groups[1].Value);
 
             var holders = new Dictionary<string, string>(StringComparer.Ordinal);    // ポインター・参照で持っている名前 → 型
             foreach (var t in usedTypes)
@@ -61,7 +80,7 @@ namespace KCppAssist
                     string beforeAll = noInc.Substring(0, o.Index);
                     // 「class Foo;」の前方宣言そのもの
                     if (Regex.IsMatch(beforeAll, @"\b(?:class|struct)\s+$") && Regex.IsMatch(noInc.Substring(o.Index + o.Length, Math.Min(20, noInc.Length - o.Index - o.Length)), @"^\s*;")) continue;
-                    if (bodies.Any(b => o.Index > b[0] && o.Index < b[1])) { why = L.F("{0} を、関数の本体の中で使っています ({1} 行目)", t.Name, line); return null; }
+                    if (bodies.Any(b => o.Index > b[0] && o.Index < b[1])) { return L.F("{0} を、関数の本体の中で使っています ({1} 行目)", t.Name, line); }
                     int after = o.Index + o.Length;
                     if (Ptr.IsMatch(noInc, after))
                     {
@@ -81,8 +100,7 @@ namespace KCppAssist
                             continue;
                         }
                     }
-                    why = L.F("{0} を、ポインター・参照以外で使っています ({1} 行目)", t.Name, line);
-                    return null;
+                    return L.F("{0} を、ポインター・参照以外で使っています ({1} 行目)", t.Name, line);
                 }
             }
 
@@ -94,40 +112,122 @@ namespace KCppAssist
                     Match use = Regex.Match(body, @"(?<![\w.>])" + Regex.Escape(h.Key) + @"\s*(?:->|\.(?!\.))|\*\s*" + Regex.Escape(h.Key) + @"\b");
                     if (!use.Success) continue;
                     int line = text.Take(b[0] + use.Index).Count(c => c == '\n') + 1;
-                    why = L.F("{0} ({1}) の中身を、関数の本体で使っています ({2} 行目)。前方宣言では型の中身が見えません", h.Key, h.Value, line);
-                    return null;
+                    return L.F("{0} ({1}) の中身を、関数の本体で使っています ({2} 行目)。前方宣言では型の中身が見えません", h.Key, h.Value, line);
                 }
+            return null;
+        }
 
-            // 前方宣言のブロックを作る(名前空間ごとにまとめる)
-            var need = usedTypes.Where(t => !already.Contains(t.Name)).ToList();
-            var sb = new StringBuilder();
-            foreach (var g in need.GroupBy(t => string.Join("::", t.Namespaces)))
+        private static readonly Regex Decl = new Regex(@"\b(?:class|struct)\s+([A-Za-z_]\w*)\s*;", RegexOptions.Compiled);
+
+        /// <summary>
+        /// types の前方宣言を足す(すでにあるものは除く)。同じ namespace の前方宣言がもう並んでいれば、その並びの最後に足す。
+        /// なければ、#include の最後のあと(なければ #pragma once のあと、なければ先頭)に、namespace ごとのブロックを作る。
+        /// </summary>
+        private static string Insert(string text, List<TypeInfo> types, string eol, bool nsComment)
+        {
+            var fresh = new StringBuilder();
+            string indent = NamespaceIndent(text);
+            foreach (var g in types.GroupBy(t => string.Join("::", t.Namespaces)))
             {
-                var ns = g.First().Namespaces;
-                if (ns.Count > 0) sb.Append("namespace ").Append(string.Join("::", ns)).Append(" {").Append(eol);
-                foreach (var t in g) sb.Append(t.Kind).Append(' ').Append(t.Name).Append(';').Append(eol);
-                if (ns.Count > 0) sb.Append("}  // namespace ").Append(string.Join("::", ns)).Append(eol);
+                string noInc = CppText.Mask(text);
+                var already = new HashSet<string>(Decl.Matches(noInc).Cast<Match>().Select(x => x.Groups[1].Value), StringComparer.Ordinal);
+                var need = g.Where(t => !already.Contains(t.Name)).ToList();
+                if (need.Count == 0) continue;
+                string joined = AppendToRun(text, noInc, need);
+                if (joined != null) { text = joined; continue; }
+                if (g.Key.Length > 0) fresh.Append("namespace ").Append(g.Key).Append(" {").Append(eol);
+                foreach (var t in need) fresh.Append(g.Key.Length > 0 ? indent : "").Append(t.Kind).Append(' ').Append(t.Name).Append(';').Append(eol);
+                if (g.Key.Length > 0) fresh.Append("}").Append(nsComment ? "  // namespace " + g.Key : "").Append(eol);
             }
+            if (fresh.Length == 0) return text;
 
-            // #include の行を消して、残りの #include の最後のあと(なければ #pragma once のあと、なければ先頭)に置く
-            string removed = text.Substring(0, inc.Start) + text.Substring(inc.End);
-            if (sb.Length > 0)
+            int at = 0;
+            var rest = IncludeTidy.Parse(text).Where(i => i.Depth == 0).ToList();
+            if (rest.Count > 0) at = rest[rest.Count - 1].End;
+            else
             {
-                int at = 0;
-                var rest = IncludeTidy.Parse(removed).Where(i => i.Depth == 0).ToList();
-                if (rest.Count > 0) at = rest[rest.Count - 1].End;
-                else
+                var pragma = Regex.Match(text, @"(?m)^[ \t]*#[ \t]*pragma[ \t]+once[^\r\n]*\r?\n?");
+                if (pragma.Success) at = pragma.Index + pragma.Length;
+            }
+            string tail = text.Substring(at);
+            bool nextIsBlank = tail.Length == 0 || tail.StartsWith(eol) || tail.StartsWith("\n");
+            return text.Substring(0, at) + (at > 0 ? eol : "") + fresh + (nextIsBlank ? "" : eol) + tail;
+        }
+
+        /// <summary>同じ namespace に前方宣言が並んでいれば、最初の並びの最後に need を足す。ないか、並びが最初に使う場所より後ろなら null。</summary>
+        private static string AppendToRun(string text, string noInc, List<TypeInfo> need)
+        {
+            var ns = need[0].Namespaces;
+            var scopes = Scopes.Parse(text);
+            int firstUse = need.Select(t => Regex.Match(noInc, @"(?<!\w)" + Regex.Escape(t.Name) + @"(?!\w)")).Where(x => x.Success).Select(x => x.Index).DefaultIfEmpty(noInc.Length).Min();
+            Match last = null;
+            Scopes.Scope home = null;
+            foreach (Match d in Decl.Matches(noInc))
+            {
+                if (d.Index > firstUse) break;
+                var inner = scopes.Where(s => s.Open < d.Index && d.Index < s.Close).OrderByDescending(s => s.Open).FirstOrDefault();
+                // 並びが続いている間は、最後のものを覚える(間に空白しかない)
+                if (last != null)
                 {
-                    var pragma = Regex.Match(removed, @"(?m)^[ \t]*#[ \t]*pragma[ \t]+once[^\r\n]*\r?\n?");
-                    if (pragma.Success) at = pragma.Index + pragma.Length;
+                    int e = last.Index + last.Length;
+                    if (inner != home || noInc.Substring(e, d.Index - e).Trim().Length > 0 || Regex.IsMatch(text.Substring(e, d.Index - e), @"\n[ \t]*#")) break;
+                    last = d;
+                    continue;
                 }
-                string block = sb.ToString();
-                bool needBlankBefore = at > 0;
-                bool nextIsBlank = at >= removed.Length || removed.Substring(at).StartsWith(eol) || removed.Substring(at).StartsWith("\n");
-                string ins = (needBlankBefore ? eol : "") + block + (nextIsBlank ? "" : eol);
-                removed = removed.Substring(0, at) + ins + removed.Substring(at);
+                // namespace の中にそのまま書いたものだけ。クラスの中・無名 namespace・「{」が開いたままの所・#if の中は使わない
+                bool ok = true;
+                for (var s = inner; s != null; s = s.Parent) if (s.IsClass || s.Name == null) ok = false;
+                if (!ok || !(inner == null ? new List<string>() : inner.Chain()).SequenceEqual(ns)) continue;
+                string head = noInc.Substring(0, d.Index);
+                if (head.Count(c => c == '{') - head.Count(c => c == '}') != scopes.Count(s => s.Open < d.Index && d.Index < s.Close)) continue;
+                // template <...> struct X; や friend class X; は、前方宣言の並びではない
+                string before = head.TrimEnd();
+                if (before.Length > 0 && before[before.Length - 1] != ';' && before[before.Length - 1] != '{' && before[before.Length - 1] != '}') continue;
+                if (InConditional(text, d.Index)) continue;
+                last = d;
+                home = inner;
             }
-            return new Result { NewText = removed, CppToken = inc.Token, Names = usedTypes.Select(t => t.Name).ToList() };
+            if (last == null) return null;
+            int at = last.Index + last.Length;
+            int ls = text.LastIndexOf('\n', last.Index) + 1;
+            string lead = text.Substring(ls, last.Index - ls);
+            // 「namespace a { class A; }」のように 1 行に書いてあれば、同じ行に続ける
+            string sep = lead.Trim().Length > 0 ? " " : null;
+            string add;
+            if (sep != null) add = string.Concat(need.Select(t => sep + t.Kind + " " + t.Name + ";"));
+            else
+            {
+                // 行の後ろのコメントは、前の宣言のもの。その行の終わりに足す
+                while (at < text.Length && text[at] != '\n' && text[at] != '\r') { if (noInc[at] == '}') return null; at++; }
+                add = string.Concat(need.Select(t => CppText.Eol(text) + lead + t.Kind + " " + t.Name + ";"));
+            }
+            return text.Substring(0, at) + add + text.Substring(at);
+        }
+
+        /// <summary>pos が #if ～ #endif の中か(インクルード ガードは除く)。</summary>
+        private static bool InConditional(string text, int pos)
+        {
+            int depth = 0;
+            string guard = null;
+            foreach (Match x in Regex.Matches(text.Substring(0, pos), @"(?m)^[ \t]*#[ \t]*(ifdef|ifndef|if|endif|define)\b[ \t]*(\w*)"))
+            {
+                string k = x.Groups[1].Value;
+                if (k == "define") { if (guard != null && guard == x.Groups[2].Value) { depth--; guard = null; } continue; }
+                guard = k == "ifndef" && depth == 0 ? x.Groups[2].Value : null;
+                depth += k == "endif" ? -1 : 1;
+            }
+            return depth > 0;
+        }
+
+        /// <summary>このファイルが namespace の中を字下げしていれば、その 1 段。していなければ空。</summary>
+        private static string NamespaceIndent(string text)
+        {
+            foreach (var s in Scopes.Parse(text).Where(x => !x.IsClass && x.Parent == null))
+            {
+                var line = Regex.Match(CppText.Mask(text).Substring(s.Open + 1, s.Close - s.Open - 1), @"\n([ \t]*)[^\s#]");
+                if (line.Success) return line.Groups[1].Value;
+            }
+            return "";
         }
 
         /// <summary>ヘッダーの文字から、前方宣言に使える型(class / struct の名前と、囲む namespace)を集める。</summary>
@@ -259,6 +359,16 @@ namespace KCppAssist
             string def = kind == "dtor"
                 ? q + "~" + cls + "()" + (noexcept ? " noexcept" : "") + (body == null ? " = default;" : (allman ? eol : " ") + "{" + eol + body + "}")
                 : string.Join("", ns.Skip(skip).Select(n => n + "::")) + cls + "& " + q + "operator=(" + cls + "&&)" + (noexcept ? " noexcept" : "") + " = default;";
+            // まわりの定義(なければ namespace の中)の字下げに合わせる
+            string ind = "";
+            if (anchor != null)
+            {
+                int al = cpp.LastIndexOf('\n', Math.Max(0, anchor.End - 1)) + 1, ae = al;
+                while (ae < cpp.Length && (cpp[ae] == ' ' || cpp[ae] == '\t')) ae++;
+                ind = cpp.Substring(al, ae - al);
+            }
+            else if (box != null) ind = NamespaceIndent(cpp);
+            if (ind.Length > 0) def = ind + def.Replace(eol, eol + ind);
             if (box != null && tail == eol + eol)
             {
                 // 空の枠: 中の空白を置き換えて、前後に空行を 1 行ずつ

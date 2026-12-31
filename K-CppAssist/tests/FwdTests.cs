@@ -27,11 +27,17 @@ static class FwdTests
         return r == null ? "!" + why : r.NewText + "|" + r.CppToken + "|" + string.Join(",", r.Names);
     }
 
+    static string AddOne(string header, bool comment = false)
+    {
+        string why;
+        return ForwardDecl.Add(header, ForwardDecl.Types(Scene).First(t => t.Name == "Scene"), CppText.Eol(header), comment, out why) ?? "refused";
+    }
+
     public static int Run()
     {
         Check("ポインターだけなら前方宣言にする",
             Make("#pragma once\n#include <vector>\n#include \"scene.h\"\n\nclass Game {\n public:\n  void Set(game::Scene* s);\n  game::Camera& cam();\n};\n", "scene.h", Scene),
-            "#pragma once\n#include <vector>\n\nnamespace game {\nclass Scene;\nstruct Camera;\n}  // namespace game\n\nclass Game {\n public:\n  void Set(game::Scene* s);\n  game::Camera& cam();\n};\n|\"scene.h\"|Scene,Camera");
+            "#pragma once\n#include <vector>\n\nnamespace game {\nclass Scene;\nstruct Camera;\n}\n\nclass Game {\n public:\n  void Set(game::Scene* s);\n  game::Camera& cam();\n};\n|\"scene.h\"|Scene,Camera");
 
         Check("値のメンバーは、前方宣言にできない",
             Make("#include \"scene.h\"\nclass G {\n  game::Scene s_;\n};\n", "scene.h", Scene).StartsWith("!") ? "refused" : "made", "refused");
@@ -44,7 +50,7 @@ static class FwdTests
 
         Check("shared_ptr の中は、前方宣言にできる",
             Make("#include <memory>\n#include \"scene.h\"\nclass G {\n  std::shared_ptr<game::Scene> s_;\n};\n", "scene.h", Scene),
-            "#include <memory>\n\nnamespace game {\nclass Scene;\n}  // namespace game\n\nclass G {\n  std::shared_ptr<game::Scene> s_;\n};\n|\"scene.h\"|Scene");
+            "#include <memory>\n\nnamespace game {\nclass Scene;\n}\n\nclass G {\n  std::shared_ptr<game::Scene> s_;\n};\n|\"scene.h\"|Scene");
 
         // unique_ptr も前方宣言にできる(コンストラクター・デストラクターは、呼び出し側が MoveSpecialsOut で cpp に移す)
         Check("unique_ptr の中は、前方宣言にできる",
@@ -75,6 +81,31 @@ static class FwdTests
 
         Check("template のクラスは対象にしない",
             ForwardDecl.Types("template <typename T>\nclass Box {};\nclass Plain {};\n").Count + "", "1");
+
+        Check("cpp のデストラクターは、まわりの字下げに合わせる",
+            ForwardDecl.AddOutOfClassDef("namespace P {\n\tclass E {\n\t\t~E();\n\t};\n}\n", "namespace P {\n\tvoid E::F()\n\t{\n\t}\n}\n", "E", "dtor", false, "\n"),
+            "namespace P {\n\tvoid E::F()\n\t{\n\t}\n\n\tE::~E() = default;\n}\n");
+
+        // ---- 既存の前方宣言にまとめる ----
+        string gm = "class G {\n  game::Scene* s_;\n};\n";
+        Check("既存の並びの最後に足す", Make("#pragma once\n#include \"scene.h\"\n\nnamespace game {\n\tclass A;\n\tstruct B;  // b\n}\n\n" + gm, "scene.h", Scene),
+            "#pragma once\n\nnamespace game {\n\tclass A;\n\tstruct B;  // b\n\tclass Scene;\n}\n\n" + gm + "|\"scene.h\"|Scene");
+        Check("本体の namespace の先頭にある並びに足す", AddOne("#pragma once\n\nnamespace game {\n\tstruct A;\n\n\tclass G {\n\t\tScene* s_;\n\t};\n}\n"),
+            "#pragma once\n\nnamespace game {\n\tstruct A;\n\tclass Scene;\n\n\tclass G {\n\t\tScene* s_;\n\t};\n}\n");
+        Check("1 行の namespace", AddOne("namespace game { class A; }\n" + gm), "namespace game { class A; class Scene; }\n" + gm);
+        Check("入れ子でない別の namespace には足さない", AddOne("#pragma once\nnamespace other { class A; }\n" + gm), "#pragma once\n\nnamespace game {\nclass Scene;\n}\n\nnamespace other { class A; }\n" + gm);
+        Check("使う場所より後ろの並びには足さない", AddOne("#pragma once\n" + gm + "namespace game { class A; }\n"), "#pragma once\n\nnamespace game {\nclass Scene;\n}\n\n" + gm + "namespace game { class A; }\n");
+        Check("#if の中の並びには足さない", AddOne("#pragma once\n#ifdef X\nnamespace game { class A; }\n#endif\n" + gm), "#pragma once\n\nnamespace game {\nclass Scene;\n}\n\n#ifdef X\nnamespace game { class A; }\n#endif\n" + gm);
+        Check("並びの途中の #if の中には入らない", AddOne("namespace game {\nclass A;\n#ifdef X\nclass B;\n#endif\n}\n" + gm), "namespace game {\nclass A;\nclass Scene;\n#ifdef X\nclass B;\n#endif\n}\n" + gm);
+        Check("インクルード ガードは #if と数えない", AddOne("#ifndef G_H\n#define G_H\nnamespace game { class A; }\n" + gm + "#endif\n"), "#ifndef G_H\n#define G_H\nnamespace game { class A; class Scene; }\n" + gm + "#endif\n");
+        Check("template の宣言・入れ子のクラスの宣言は並びではない", AddOne("#pragma once\nnamespace game {\ntemplate <class T>\nstruct L;\nclass P { struct Impl; };\n}\n" + gm), "#pragma once\n\nnamespace game {\nclass Scene;\n}\n\nnamespace game {\ntemplate <class T>\nstruct L;\nclass P { struct Impl; };\n}\n" + gm);
+        Check("字下げは、ファイルの namespace に合わせる", AddOne("#pragma once\n#include <memory>\n\nnamespace game {\n\tclass G {\n\t\tScene* s_;\n\t};\n}\n"),
+            "#pragma once\n#include <memory>\n\nnamespace game {\n\tclass Scene;\n}\n\nnamespace game {\n\tclass G {\n\t\tScene* s_;\n\t};\n}\n");
+        Check("CRLF", AddOne("namespace game {\r\n\tclass A;\r\n}\r\nclass G { game::Scene* s_; };\r\n"), "namespace game {\r\n\tclass A;\r\n\tclass Scene;\r\n}\r\nclass G { game::Scene* s_; };\r\n");
+        Check("もう前方宣言があれば変えない", AddOne("namespace game { class Scene; }\n" + gm), "namespace game { class Scene; }\n" + gm);
+        Check("値のメンバーには足せない", AddOne("class G {\n  game::Scene s_;\n};\n"), "refused");
+        Check("設定がオンなら、閉じる行にコメントを付ける", AddOne("#pragma once\n" + gm, true), "#pragma once\n\nnamespace game {\nclass Scene;\n}  // namespace game\n\n" + gm);
+        Check("グローバルの並び", ForwardDecl.Add("struct ma;\nclass G { W* w_; };\n", ForwardDecl.Types("class W {};\n")[0], "\n", false, out _), "struct ma;\nclass W;\nclass G { W* w_; };\n");
 
         Console.WriteLine("fwd: pass=" + pass + " fail=" + fail);
         return fail == 0 ? 0 : 1;

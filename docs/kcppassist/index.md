@@ -15,7 +15,7 @@ K-CppUltimateAssist はこの往復をキー 1 つにする Visual Studio 用の
 !!! note "名前を変えました"
     0.27.0 で、K-CppAssist から K-CppUltimateAssist に名前を変えました。メニュー・ステータスバー・ダイアログでは、短く「K-Cpp:」と出ます。上書きでインストールすれば、設定はそのまま引き継ぎます（ログは今までどおり `%LOCALAPPDATA%\K-CppAssist\vsix.log` です）。
 
-<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.45.0.vsix" download>K-CppUltimateAssist 0.45.0 をダウンロード（.vsix、約 797 KB）</a></p>
+<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.48.0.vsix" download>K-CppUltimateAssist 0.48.0 をダウンロード（.vsix、約 863 KB）</a></p>
 
 Visual Studio 2026（Community・Professional・Enterprise）で動きます。2022 にも入れられます。Windows の x64 が対象です。ダウンロードした `.vsix` をダブルクリックして、画面の指示に従ってインストールし、Visual Studio を再起動します。新しいバージョンに更新するときも同じ手順で上書きできます。アンインストールは Visual Studio の「拡張機能の管理」から行います。
 
@@ -160,9 +160,15 @@ Alt+W を押すと `Player` の宣言から、ヘッダーに次の 1 行が入�
 
 足す場所はファイルにある `#include` の並びに合わせます。空行でグループが分かれていればグループごとに（自分のヘッダー、C、C++ 標準、その他の `<>`、プロジェクトの `""` の順）、分かれていなければ 1 つの塊の中で並び順に。フォルダーは 2 つのファイルの共通の親からの相対（`"core/scene.h"`）で書きます。挿入は 1 回の Undo です。
 
-### 書き方（`""` か `<>` か）
+### 書き方（`""` か `<>` か） {#include-style}
 
-プロジェクトのヘッダーは `""`、標準・Windows・DirectX は `<>` です。`""` のパスはプロジェクトが実際に使っている基準に合わせます。ソリューションの既存の `#include "a/b.h"` が、どの親フォルダーから開けるかを数えて、いちばん多く使われている基準からの相対で書きます（`Engine/Source` が基準なら `"Prest/Core/GraphicsModule.h"`）。同じフォルダーかその下ならそこからの相対。基準が分からないときはこのファイルからの相対（`"../Core/x.h"`）にするので、必ず開けます。
+標準・Windows・DirectX のヘッダーは `<>` で書きます。プロジェクトのヘッダーは、設定の「プロジェクトのヘッダーの書き方」で 3 つから選べます。
+
+- `QuoteRelative`（初期値）は、いまのファイルからの相対で `"../Asset/Mesh.h"` と書きます。
+- `QuoteFromRoot` は、インクルードの基準のフォルダーから `"Asset/Mesh.h"` と書きます。
+- `AngleFromRoot` は、同じ基準から `<Asset/Mesh.h>` と書きます。
+
+基準は、プロジェクトの「追加のインクルード ディレクトリ」と、既存の `#include` がどの親フォルダーから開けるかで決めます。基準が分からないヘッダーは `""` の相対で書くので、必ず開けます。
 
 ### 入力中の自動挿入
 
@@ -359,10 +365,34 @@ Move(1, 2.5f);                      // → Move(2.5f, 1);
 - カーソルが `#include "scene.h"` の行にあれば、その 1 つだけを調べます。行になければ、ヘッダーの `"..."` の `#include` を全部調べます。
 - 変えるのはポインター（`Scene*`）・参照（`Scene&`）・`std::shared_ptr<Scene>`・`std::weak_ptr<Scene>`・`std::unique_ptr<Scene>` でしか使っていない型だけです。値のメンバー、継承、関数の本体の中での使用が 1 つでもあれば、変えません。理由はステータスバーに出ます。
 - 同じヘッダーの型以外の名前（定数・関数・`enum` など）を使っているときも変えません。
-- 前方宣言は `namespace` ごとにまとめて、残りの `#include` の最後のあとに置きます。`template` のクラスは対象にしません。
+- 同じ `namespace` の前方宣言がもう並んでいれば、その並びの最後に足します。`namespace Prest { … }` が 2 つに分かれることはありません。並びがなければ `namespace` ごとに 1 つのブロックを作り、残りの `#include` のあとに置きます。
+- 新しいブロックの字下げはファイルの `namespace` の中に合わせます。閉じる行の `// namespace 名前` は、設定の「namespace を閉じる行にコメントを付ける」がオンのときだけ書きます（初期値はオフ）。
+- `template` のクラスは対象にしません。
 - `#include` は同じ名前の cpp に足します（Alt+I と同じ並びのルール）。cpp がなければ、足さずに知らせます。
 
 電球にもヘッダーの `#include "..."` の行で「#include を前方宣言にして、cpp に #include を移す」が出ます。
+
+### #include していない型に前方宣言を足す {#forward-add}
+
+まだ `#include` していない型なら、先にヘッダーへ `#include` を足す必要はありません。ヘッダーに書いた型の名前の上で `Alt+Enter` を押すと、「#include "…" を追加」の横に「前方宣言を追加 (cpp に #include MeshAsset.h を追加)」が出ます。
+
+```cpp
+namespace Prest {
+	struct TextureAsset;
+	class Scene;
+	struct MeshAsset;   // 選ぶと、ここに 1 行足す
+}
+
+namespace Prest {
+	class Pool {
+		MeshAsset* mesh_ = nullptr;
+	};
+}
+```
+
+同時に、同じ名前の cpp へ `#include "../Asset/MeshAsset.h"` を足します。値のメンバーや継承のように前方宣言では足りない使い方がファイルに 1 つでもあれば、この項目は出ません。
+
+### メンバー変数の行から前方宣言にする
 
 メンバー変数の行（`std::unique_ptr<TCPServer> server_;` など）でも、型がポインター・参照・スマート ポインターの中身で、その名前のヘッダーを `#include` していれば、電球に「TCPServer を前方宣言にする (#include を cpp に移す)」が出ます。その型を定義している `#include` だけを前方宣言にします（`<Prest/Network/TCPServer.h>` のような `<>` の書き方も対象です）。
 
@@ -574,6 +604,10 @@ C3889  クラス型 'less<void>' のオブジェクトへの呼び出し: 一致
 同じ履歴が続くエラーでは、コンパイラが 2 つ目からの履歴を途中までしか書きません。K-Cpp は同じ関数を通った直前のエラーから続きを補うので、まれに実際と違う型の行が混ざることがあります。
 
 読めるのは MSVC（cl）の日本語と英語の出力です。日本語の出力で確かめていて、英語の出力は実物で確かめていません。リンク エラー（LNK2019 など）には履歴がないので出ません。
+
+## Git のコミットとプッシュ {#git-toolbar}
+
+ツールバー「K-Cpp Git」に「コミット」と「コミットしてプッシュ」のボタンがあります。押すと開いているファイルを保存し、メッセージとコミットする件数を確かめる画面を出します。ステージした変更があればそれだけを、なければすべての変更をコミットします。競合が残っているときは止まります。ツールバーは 表示 → ツールバー で出し入れできます。
 
 ## 片方だけの関数の印
 
@@ -960,6 +994,8 @@ vcpkg が見つからないと、窓に入れ方の案内が出ます。
 - <strong>JSON (nlohmann) の項目を出す / cereal の項目を出す / Natvis の項目を出す</strong>。どれも初期値は False。使うライブラリ次第の項目なので、True にしたときだけ電球に出します。
 - <strong>強制インクルードにある pch の #include を書かない</strong>。初期値は True。VS の「クラスの追加」で作った cpp を書き直すとき、`/FI` で読み込む `pch.h` の `#include` を消します。
 - <strong>引数の個数をビルド前にチェックする</strong>。初期値は True。`make_unique` / `make_shared` / `new` の引数の個数が合わない呼び出しに波線を引きます。「波線の色」（Error / Warning。初期値は Error）、「入力が止まってから調べるまでの待ち」（初期値 700 ミリ秒）、「`make_unique` / `make_shared` を調べる」「`new T(…)` を調べる」（どちらも True）、「調べないクラス」（カンマ区切り）があります。
+- <strong>Insert キーを無効にする</strong>。初期値は False。True にすると、Insert を押しても上書きモードになりません。C++ 以外のファイルでも効きます。Shift+Insert（貼り付け）と Ctrl+Insert（コピー）はそのまま使えます。
+- <strong>プロジェクトのヘッダーの書き方</strong>。[書き方](#include-style)の 3 つから選びます。初期値は `QuoteRelative` です。
 - <strong>キー。</strong> コマンドのキーをここで変えられます。「Alt+Q」「Ctrl+Alt+M」のように書き OK を押すと Visual Studio のキー割り当てに反映されます。空にするとキーを外します。開いたときは今の割り当てが表示されます。
 
 ## 制限
@@ -979,6 +1015,7 @@ vcpkg が見つからないと、窓に入れ方の案内が出ます。
 
 | バージョン | 内容 |
 | --- | --- |
+| 0.48.0 | `#include` していない型の上の `Alt+Enter` に「前方宣言を追加 (cpp に #include … を追加)」を足した（[説明](#forward-add)）。同じ namespace の前方宣言がもうあれば、その並びにまとめるようにした。閉じる行の `// namespace 名前` は、設定がオンのときだけ書く。Insert キーを無効にする設定を足した（初期値はオフ）。プロジェクトのヘッダーの書き方を 3 つから選べるようにし、初期値を相対パスにした（[説明](#include-style)）。Git のコミットとプッシュのボタンを足した（[説明](#git-toolbar)） |
 | 0.45.0 | コンパイル エラーが、どの呼び出しやテンプレートを通って起きたかを、デバッガーの呼び出し履歴の形で見せる「コンパイル呼び出し履歴」を足した。「エラー一覧」の横のタブに出る。標準ライブラリの中は 1 行にまとめ、自分のコードの行にはソースも出す。`constexpr` の評価と `concept` の失敗も並ぶ（[説明](#build-stack)） |
 | 0.44.0 | Visual Studio のホバーを横長にして、宣言の namespace を省くようにした。ホバーのいちばん下の「namespace を省略」をクリックすると、元の表示と切り替わる。`std::basic_string<char, …>` は `string` と出る |
 | 0.43.7 | 書き換えたあとに出る青い点線が消えるまでの時間を半分にした（名前の下の点線は約 2.8 秒から 1.4 秒、書き換えた場所を囲む枠は約 8 秒から 4 秒） |
