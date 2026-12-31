@@ -44,6 +44,13 @@ namespace KCppAssist
             return 3;
         }
 
+        private static int GroupOf(bool angle, string path, string ownStem, Func<string, bool> isProject)
+        {
+            if (angle && isProject != null && isProject(path)) angle = false;
+            if (!angle && ownStem != null && string.Equals(Stem(path), ownStem, StringComparison.OrdinalIgnoreCase)) return 0;
+            return Group(angle, path);
+        }
+
         private static string FileName(string path)
         {
             int k = path.LastIndexOfAny(new[] { '/', '\\' });
@@ -117,13 +124,14 @@ namespace KCppAssist
         /// <summary>
         /// token(「&lt;vector&gt;」「"core/scene.h"」)の #include を足す編集。すでにあれば null。
         /// ownStem は、cpp のファイル名(拡張子なし)。同じ名前のヘッダーを先頭のグループにする。ヘッダーのときは null。
+        /// isProject は、&lt;&gt; で書いたパスがプロジェクトのヘッダーかを返す。そうなら "" と同じグループにする。
         /// </summary>
-        public static Edit Plan(string text, string token, string ownStem, string eol)
+        public static Edit Plan(string text, string token, string ownStem, string eol, Func<string, bool> isProject = null)
         {
-            Edit e = PlanCore(text, token, ownStem, eol);
+            Edit e = PlanCore(text, token, ownStem, eol, isProject);
             if (e == null) return null;
             // プリコンパイル済みヘッダー(pch.h)より前に入れると、/Yu のビルドでは読み飛ばされる(C4627)。pch の行のすぐ後ろに入れる
-            var pch = Collect(text, ownStem).FirstOrDefault(x => IncludeTidy.IsPch(x.Path));
+            var pch = Collect(text, ownStem, isProject).FirstOrDefault(x => IncludeTidy.IsPch(x.Path));
             if (pch != null && e.Position <= pch.Start)
             {
                 string line = "#include " + token;
@@ -134,19 +142,18 @@ namespace KCppAssist
             return e;
         }
 
-        private static Edit PlanCore(string text, string token, string ownStem, string eol)
+        private static Edit PlanCore(string text, string token, string ownStem, string eol, Func<string, bool> isProject)
         {
             bool angle = token[0] == '<';
             string path = token.Substring(1, token.Length - 2);
             if (Has(text, path)) return null;
 
             string line = "#include " + token;
-            bool own = !angle && ownStem != null && string.Equals(Stem(path), ownStem, StringComparison.OrdinalIgnoreCase);
-            int g = own ? 0 : Group(angle, path);
+            int g = GroupOf(angle, path, ownStem, isProject);
             string key = path.ToLowerInvariant();
             bool endsWithNewline = text.Length == 0 || text[text.Length - 1] == '\n';
 
-            List<Inc> list = Collect(text, ownStem);
+            List<Inc> list = Collect(text, ownStem, isProject);
             if (list.Count == 0) return PlanFirst(text, line, eol, endsWithNewline);
 
             bool grouped = false;
@@ -241,7 +248,7 @@ namespace KCppAssist
         /// <summary>
         /// ファイルの先頭にある #include を集める。コードが始まったあとのものと、#if の中のもの(インクルードガードは除く)は数えない。
         /// </summary>
-        private static List<Inc> Collect(string text, string ownStem)
+        private static List<Inc> Collect(string text, string ownStem, Func<string, bool> isProject)
         {
             string masked = CppText.Mask(text);
             int codeStart = text.Length;
@@ -273,14 +280,13 @@ namespace KCppAssist
                     int nl = text.IndexOf('\n', d.Index + d.Length);
                     bool angle = a.Groups[1].Value == "<";
                     string path = a.Groups[2].Value;
-                    bool own = !angle && ownStem != null && string.Equals(Stem(path), ownStem, StringComparison.OrdinalIgnoreCase);
                     list.Add(new Inc
                     {
                         Start = d.Index,
                         End = nl < 0 ? text.Length : nl + 1,
                         Angle = angle,
                         Path = path,
-                        Group = own ? 0 : Group(angle, path),
+                        Group = GroupOf(angle, path, ownStem, isProject),
                         Key = path.ToLowerInvariant(),
                     });
                 }

@@ -172,6 +172,14 @@ namespace KCppAssist
                     return !forced.Contains(Path.GetFileName(im.Groups[1].Value));
                 }).ToList();
             }
+            // VS が書いた自分のヘッダーの #include は、設定の書き方にする
+            incs = incs.Select(l =>
+            {
+                var im = System.Text.RegularExpressions.Regex.Match(l, @"^\s*#\s*include\s*""([^""]+)""");
+                if (!im.Success || !string.Equals(Path.GetFileNameWithoutExtension(im.Groups[1].Value), stem, StringComparison.OrdinalIgnoreCase)) return l;
+                string own = Path.Combine(Path.GetDirectoryName(path), im.Groups[1].Value.Replace('/', '\\'));
+                return File.Exists(own) ? "#include " + IncludeService.Token(Path.GetFullPath(own), path, opt) : l;
+            }).ToList();
             o.Includes = incs; o.Bodies = bodies;
             string src = NewFileGen.Source(null, o);
             int k = src.IndexOf("namespace", StringComparison.Ordinal);
@@ -226,6 +234,7 @@ namespace KCppAssist
             if (ext != ".cpp" && ext != ".cc" && ext != ".cxx") return null;
             string dir = Path.GetDirectoryName(path);
             string header = new[] { ".h", ".hpp", ".hh", ".hxx" }.Select(e => stem + e).FirstOrDefault(h => File.Exists(Path.Combine(dir, h)));
+            if (header != null) o.HeaderToken = IncludeService.Token(Path.Combine(dir, header), path, opt);
             string src = NewFileGen.Source(header, o);
             // namespace の中の空行にカーソルを置く
             int k = src.IndexOf("namespace", StringComparison.Ordinal);
@@ -394,6 +403,7 @@ namespace KCppAssist
             var o = NewFileService.Build(opt, st);
             o.Namespace = ns;                         // cpp は、クラスを囲んでいる namespace に合わせる
             string cppPath = Path.Combine(dir, stem + ".cpp");
+            o.HeaderToken = IncludeService.Token(a.Path, cppPath, opt);
             string src = NewFileGen.Source(Path.GetFileName(a.Path), o);
             File.WriteAllText(cppPath, src, new UTF8Encoding(true));
             try

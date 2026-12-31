@@ -30,7 +30,7 @@ namespace KCppAssist
     /// Alt+Q はローカル変数(その場に型を足す)、Alt+W はクラスのメンバー変数(ヘッダーに足す)。
     /// </summary>
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
-    [InstalledProductRegistration("K-CppUltimateAssist", "C++ の宣言・include・引数の同期・ファイル名の同期・呼び出しのチェック・エラーログ・書き換えと生成", "0.45.0")]
+    [InstalledProductRegistration("K-CppUltimateAssist", "C++ の宣言・include・引数の同期・ファイル名の同期・呼び出しのチェック・エラーログ・書き換えと生成", "0.47.0")]
     [ProvideMenuResource("Menus.ctmenu", 1)]
     [ProvideOptionPage(typeof(OptionsPage), "K-CppUltimateAssist", "全般", 0, 0, true)]
     [ProvideToolWindow(typeof(KCppAssist.Vcpkg.VcpkgToolWindow), Style = VsDockStyle.Float, Transient = true, Width = 1500, Height = 950)]
@@ -84,6 +84,8 @@ namespace KCppAssist
             [0x0103] = L.T("K-Cpp: 設定..."),
             [0x0116] = "K-Cpp: vcpkg パッケージ...",
             [CmdBuildStack] = "K-Cpp: コンパイル呼び出し履歴",
+            [CmdGitCommit] = L.T("コミット"),
+            [CmdGitCommitPush] = L.T("コミットしてプッシュ"),
         };
 
         /// <summary>
@@ -171,6 +173,7 @@ namespace KCppAssist
                 RegisterVcpkgCommand(commands);
                 RegisterBuildStackCommand(commands);
                 RegisterEncodingCommand(commands);
+                RegisterGitCommands(commands);
                 AddCmd(commands, CmdSettings, () => ShowOptionPage(typeof(OptionsPage)));
                 ApplyMenuTexts(commands);
             }
@@ -539,7 +542,7 @@ namespace KCppAssist
 
             string eol = CppText.Eol(text);
             string stem = IncludeService.IsHeader(path) ? null : Path.GetFileNameWithoutExtension(path);
-            var edit = IncludeEditor.Plan(text, token, stem, eol);
+            var edit = IncludeEditor.Plan(text, token, stem, eol, IncludeService.ProjectHeaders(path, root, skip));
             if (edit == null) { await ReportAsync(L.F("{0} はすでに #include されています", token), true); return; }
 
             IncludeService.Apply(view.TextBuffer, edit.Position, edit.Text, undo, L.T("K-Cpp: #include を追加"));

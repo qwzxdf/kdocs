@@ -80,7 +80,8 @@ namespace KCppAssist
                     {
                         var cur = queue[qi];
                         if (cur.Item3 >= 2) continue;
-                        foreach (var inc in IncludeTidy.Parse(cur.Item2).Where(i => !i.Angle))
+                        var isProject = IncludeService.ProjectHeaders(cur.Item1, root, IncludeService.SkipDirs(IncludeService.Options));
+                        foreach (var inc in IncludeTidy.Parse(cur.Item2).Where(i => !i.Angle || isProject(i.Path)))
                         {
                             string file = ProvidedCache.Resolve(inc, cur.Item1, root);
                             if (file == null || !seen.Add(file)) continue;
@@ -124,7 +125,8 @@ namespace KCppAssist
                     {
                         var cur = queue[qi];
                         if (cur.Item3 >= 3) continue;
-                        foreach (var inc in IncludeTidy.Parse(cur.Item2).Where(i => !i.Angle))
+                        var isProject = IncludeService.ProjectHeaders(cur.Item1, root, IncludeService.SkipDirs(IncludeService.Options));
+                        foreach (var inc in IncludeTidy.Parse(cur.Item2).Where(i => !i.Angle || isProject(i.Path)))
                         {
                             string file = ProvidedCache.Resolve(inc, cur.Item1, root);
                             if (file == null || !seen.Add(file)) continue;

@@ -3,6 +3,7 @@
 
   <Extern href="stdidcmd.h" />
   <Extern href="vsshlids.h" />
+  <Include href="KnownImageIds.vsct" />
 
   <Commands package="guidKCppAssistPackage">
 
@@ -12,6 +13,15 @@
         <Parent guid="guidKCppAssistCmdSet" id="KCppAssistMenuGroup" />
         <Strings>
           <ButtonText>K-Cpp</ButtonText>
+        </Strings>
+      </Menu>
+      <!-- 上のアイコンの並びに出すツールバー(表示 → ツールバー で出し入れできる) -->
+      <Menu guid="guidKCppAssistCmdSet" id="KCppGitToolbar" priority="0x0000" type="Toolbar">
+        <Parent guid="guidKCppAssistCmdSet" id="KCppGitToolbar" />
+        <CommandFlag>DefaultDocked</CommandFlag>
+        <Strings>
+          <ButtonText>K-Cpp Git</ButtonText>
+          <CommandName>K-Cpp Git</CommandName>
         </Strings>
       </Menu>
     </Menus>
@@ -33,6 +43,9 @@
       <!-- エディターを右クリックしたときのメニュー -->
       <Group guid="guidKCppAssistCmdSet" id="KCppAssistEditGroup" priority="0x0600">
         <Parent guid="guidVsMainMenu" id="IDM_VS_CTXT_CODEWIN" />
+      </Group>
+      <Group guid="guidKCppAssistCmdSet" id="KCppGitToolbarGroup" priority="0x0100">
+        <Parent guid="guidKCppAssistCmdSet" id="KCppGitToolbar" />
       </Group>
     </Groups>
 
@@ -178,6 +191,24 @@
           <ButtonText>K-Cpp: 設定...</ButtonText>
         </Strings>
       </Button>
+      <Button guid="guidKCppAssistCmdSet" id="CmdGitCommit" priority="0x0100" type="Button">
+        <Parent guid="guidKCppAssistCmdSet" id="KCppGitToolbarGroup" />
+        <Icon guid="ImageCatalogGuid" id="CheckIn" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <CommandFlag>TextChanges</CommandFlag>
+        <Strings>
+          <ButtonText>コミット</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidKCppAssistCmdSet" id="CmdGitCommitPush" priority="0x0101" type="Button">
+        <Parent guid="guidKCppAssistCmdSet" id="KCppGitToolbarGroup" />
+        <Icon guid="ImageCatalogGuid" id="Upload" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <CommandFlag>TextChanges</CommandFlag>
+        <Strings>
+          <ButtonText>コミットしてプッシュ</ButtonText>
+        </Strings>
+      </Button>
     </Buttons>
   </Commands>
 
@@ -254,6 +285,10 @@
       <IDSymbol name="CmdRefactor" value="0x0115" />
       <IDSymbol name="CmdVcpkg" value="0x0116" />
       <IDSymbol name="CmdBuildStack" value="0x0118" />
+      <IDSymbol name="CmdGitCommit" value="0x0120" />
+      <IDSymbol name="CmdGitCommitPush" value="0x0121" />
+      <IDSymbol name="KCppGitToolbar" value="0x3000" />
+      <IDSymbol name="KCppGitToolbarGroup" value="0x1020" />
     </GuidSymbol>
   </Symbols>
 

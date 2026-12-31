@@ -523,10 +523,10 @@ namespace KCppAssist
         }
 
         /// <summary>#include がなければ足す編集を ch に加える。</summary>
-        public static void AddInclude(Change ch, string text, string token, string eol)
+        public static void AddInclude(Change ch, string text, string token, string eol, Func<string, bool> isProject = null)
         {
             if (IncludeEditor.Has(text, token.Substring(1, token.Length - 2))) return;
-            var e = IncludeEditor.Plan(text, token, null, eol);
+            var e = IncludeEditor.Plan(text, token, null, eol, isProject);
             if (e != null) ch.Add(e.Position, 0, e.Text);
         }
     }

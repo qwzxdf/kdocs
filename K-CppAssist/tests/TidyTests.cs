@@ -86,6 +86,42 @@ static class TidyTests
         var names = IncludeTidy.Provided("#pragma once\nclass Foo {};\nenum class Mode { kA, kB = 2 };\nusing Id = int;\ntypedef unsigned long Handle;\n#define MAX_N 8\nconstexpr int kMax = 4;\nvoid Helper(int);\n");
         Check("定義の名前", string.Join(",", names.OrderBy(n => n, StringComparer.Ordinal)), "Foo,Handle,Helper,Id,MAX_N,Mode,kA,kB,kMax");
 
+        // ---- プロジェクトのヘッダーの書き方(3 通り) ----
+        var roots = new List<string> { @"C:\p\src" };
+        Func<string, string, IncludeStyle, string> spell = (h, dir, style) => IncludeSpelling.Spell(h, dir, roots, style);
+        string mesh = @"C:\p\src\Asset\Mesh.h";
+        Check("相対: 上のフォルダー", spell(mesh, @"C:\p\src\Render\Pass", IncludeStyle.QuoteRelative), "\"../../Asset/Mesh.h\"");
+        Check("相対: 同じフォルダー", spell(mesh, @"C:\p\src\Asset", IncludeStyle.QuoteRelative), "\"Mesh.h\"");
+        Check("相対: 下のフォルダー", spell(mesh, @"C:\p\src", IncludeStyle.QuoteRelative), "\"Asset/Mesh.h\"");
+        Check("基準から \"\"", spell(mesh, @"C:\p\src\Render", IncludeStyle.QuoteFromRoot), "\"Asset/Mesh.h\"");
+        Check("基準から <>", spell(mesh, @"C:\p\src\Asset", IncludeStyle.AngleFromRoot), "<Asset/Mesh.h>");
+        Check("基準が分からなければ \"\" の相対", IncludeSpelling.Spell(mesh, @"C:\p\src\Render", new List<string>(), IncludeStyle.AngleFromRoot), "\"../Asset/Mesh.h\"");
+
+        // <> で書いたプロジェクトのヘッダーは、"" と同じ扱い
+        Func<string, bool> isProject = p => p.StartsWith("Asset/", StringComparison.Ordinal);
+        var own = IncludeEditor.Plan("#include <vector>\n", "<Asset/Mesh.h>", "Mesh", "\n", isProject);
+        Check("<> の自分のヘッダーは先頭", "#include <vector>\n".Insert(own.Position, own.Text), "#include <Asset/Mesh.h>\n#include <vector>\n");
+        var other = IncludeEditor.Plan("#include <windows.h>\n\n#include \"z.h\"\n", "<Asset/Mesh.h>", "a", "\n", isProject);
+        Check("<> のプロジェクトのヘッダーは \"\" のグループ", "#include <windows.h>\n\n#include \"z.h\"\n".Insert(other.Position, other.Text),
+            "#include <windows.h>\n\n#include <Asset/Mesh.h>\n#include \"z.h\"\n");
+        Check("整理: <> の自分のヘッダーは先頭",
+            IncludeTidy.Organize("#include <vector>\n#include <Asset/Mesh.h>\n", "Mesh", "\n", isProject), "#include <Asset/Mesh.h>\n\n#include <vector>\n");
+        Check("<> の自分のヘッダーは、使っていなくても残す",
+            string.Join(",", IncludeTidy.Unused("#include <Asset/Mesh.h>\n", "Mesh", it => new HashSet<string> { "Mesh" }, isProject).Select(i => i.Path)), "");
+
+        // ファイルを移したときの書き直し
+        var moves = new List<RenameSync.Move> { new RenameSync.Move { Old = mesh, New = @"C:\p\src\Geo\Mesh.h" } };
+        foreach (var pair in new[] { new { Style = IncludeStyle.QuoteRelative, Want = "\"../Geo/Mesh.h\"" }, new { Style = IncludeStyle.QuoteFromRoot, Want = "\"Geo/Mesh.h\"" }, new { Style = IncludeStyle.AngleFromRoot, Want = "<Geo/Mesh.h>" } })
+        {
+            string before = "#include \"Asset/Mesh.h\"\n";
+            var edits = RenameSync.RewriteIncludes(before, @"C:\p\src\Render", moves, roots, null, (dir, h, baseDir) => spell(h, dir, pair.Style));
+            Check("移動: " + pair.Style, RenameSync.Apply(before, edits), "#include " + pair.Want + "\n");
+        }
+
+        // 新しい cpp とクラスの移動
+        Check("新しい cpp", NewFileGen.Source("Mesh.h", new NewFileGen.Options { Eol = "\n", HeaderToken = "<Asset/Mesh.h>" }), "#include <Asset/Mesh.h>\n\n");
+        Check("クラスを移した cpp", FileGen.NewSource("", "Mesh", new List<Tuple<int, int>>(), "\n", "<Asset/Mesh.h>"), "#include <Asset/Mesh.h>\n\n\n");
+
         Console.WriteLine("tidy: pass=" + pass + " fail=" + fail);
         return fail == 0 ? 0 : 1;
     }

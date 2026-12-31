@@ -290,6 +290,14 @@ namespace KCppAssist
             if (!IncludeService.IsHeader(a.Path)) { await ReportAsync(L.T("ヘッダーのクラスの中で押してください"), true); return; }
             string why;
             var ex = FileGen.ExtractClass(a.Text, a.Caret, Path.GetFileName(a.Path), a.Eol, out why);
+            if (ex != null)
+            {
+                // 新しいヘッダーの名前が決まったので、設定の書き方にして作り直す
+                string root = IncludeService.RootFor(a.Path);
+                string token = IncludeService.Token(Path.Combine(Path.GetDirectoryName(a.Path), ex.ClassName + ".h"), a.Path, IncludeService.Options);
+                ex = FileGen.ExtractClass(a.Text, a.Caret, Path.GetFileName(a.Path), a.Eol, out why, token,
+                    IncludeService.ProjectHeaders(a.Path, root, IncludeService.SkipDirs(IncludeService.Options)));
+            }
             if (ex == null) { await ReportAsync(why, true); return; }
             string dir = Path.GetDirectoryName(a.Path);
             string newH = Path.Combine(dir, ex.ClassName + ".h");
@@ -317,7 +325,7 @@ namespace KCppAssist
             if (defs != null && defs.Count > 0)
             {
                 string cEol = CppText.Eol(cppText);
-                File.WriteAllText(newCpp, FileGen.NewSource(cppText, ex.ClassName, defs, cEol), enc);
+                File.WriteAllText(newCpp, FileGen.NewSource(cppText, ex.ClassName, defs, cEol, IncludeService.Token(newH, newCpp, IncludeService.Options)), enc);
                 SyncService.ApplyEdits(cppBuf, defs.Select(d => Tuple.Create(d.Item1, d.Item2 - d.Item1, "")).ToList(), a.Undo, L.T("K-Cpp: 定義を移す"));
                 cppMsg = L.F("。定義 {0} 個を {1} に移しました", defs.Count, Path.GetFileName(newCpp));
             }

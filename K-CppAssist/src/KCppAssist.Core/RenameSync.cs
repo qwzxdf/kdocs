@@ -201,8 +201,10 @@ namespace KCppAssist
         /// text(includerDir にあるファイル)の #include のうち、moves の古いファイルを指しているものを、新しい名前に直す編集を返す。
         /// 指しているかどうかは、そのファイルのフォルダー、または roots(プロジェクトが使う #include の基準)からたどって、同じファイルになるかで決める。
         /// 名前が同じだけの別のファイルには、触れない。
+        /// spell(includerDir, 新しいヘッダー, 見つけた基準) は、フォルダーが変わったヘッダーの書き方("" や &lt;&gt; つき)を決める。
         /// </summary>
-        public static List<TextEdit> RewriteIncludes(string text, string includerDir, IList<Move> moves, IList<string> roots, Func<string, bool> exists = null)
+        public static List<TextEdit> RewriteIncludes(string text, string includerDir, IList<Move> moves, IList<string> roots, Func<string, bool> exists = null,
+            Func<string, string, string, string> spell = null)
         {
             if (exists == null) exists = _ => false;
             var edits = new List<TextEdit>();
@@ -239,6 +241,13 @@ namespace KCppAssist
                     string newRel;
                     if (string.Equals(Path.GetDirectoryName(mv.Old), Path.GetDirectoryName(mv.New), StringComparison.OrdinalIgnoreCase))
                         newRel = rel.Substring(0, rel.Length - file.Length) + Path.GetFileName(mv.New);
+                    else if (spell != null && IsHeader(mv.New))
+                    {
+                        string token = spell(includerDir, mv.New, baseDir);
+                        if (rel.Contains("\\") && !rel.Contains("/")) token = token.Replace('/', '\\');
+                        edits.Add(new TextEdit { Start = m.Groups[2].Index, Length = m.Groups[4].Index + 1 - m.Groups[2].Index, Text = token });
+                        break;
+                    }
                     else
                     {
                         newRel = Rel(baseDir, mv.New);

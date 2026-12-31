@@ -172,7 +172,11 @@ namespace KCppAssist
             var openPaths = OpenDocumentPaths();
             bool buildFiles = opt.RenameBuildFiles;
             bool includes = opt.RenameUpdateIncludes;
-            var counts = await Task.Run(() => RewriteDiskFiles(root, skip, moves, roots, openPaths, includes, buildFiles));
+            // フォルダーが変わった #include は、設定の書き方にする。見つけたときの基準があれば、それを先に使う
+            IncludeStyle style = opt.IncludeStyle;
+            Func<string, string, string, string> spell = (dir, header, baseDir) => IncludeSpelling.Spell(header, dir,
+                (string.Equals(baseDir, dir, StringComparison.OrdinalIgnoreCase) ? roots : new[] { baseDir }.Concat(roots)).ToList(), style);
+            var counts = await Task.Run(() => RewriteDiskFiles(root, skip, moves, roots, openPaths, includes, buildFiles, spell));
             int sites = counts.IncludeSites, files = counts.IncludeFiles, build = counts.BuildSites;
 
             // 開いているファイルは、エディターの文字を書き換える
@@ -190,7 +194,7 @@ namespace KCppAssist
                         string disk = RenameSync.ReadKeepingEncoding(path, out enc);
                         var need = RenameSync.IsBuildFile(path)
                             ? RenameSync.RewriteBuildFile(disk, Path.GetDirectoryName(path), moves)
-                            : RenameSync.RewriteIncludes(disk, Path.GetDirectoryName(path), moves, roots, File.Exists);
+                            : RenameSync.RewriteIncludes(disk, Path.GetDirectoryName(path), moves, roots, File.Exists, spell);
                         if (need.Count > 0) notes.Add(L.F("{0} は開いているのに書き換えられませんでした (手で直してください)", Path.GetFileName(path)));
                     }
                     catch (Exception swallowed) { Safe.Ignore(swallowed); }
@@ -199,7 +203,7 @@ namespace KCppAssist
                 string text = buf.CurrentSnapshot.GetText();
                 var edits = RenameSync.IsBuildFile(path)
                     ? RenameSync.RewriteBuildFile(text, Path.GetDirectoryName(path), moves)
-                    : RenameSync.RewriteIncludes(text, Path.GetDirectoryName(path), moves, roots, File.Exists);
+                    : RenameSync.RewriteIncludes(text, Path.GetDirectoryName(path), moves, roots, File.Exists, spell);
                 if (edits.Count == 0) continue;
                 ApplyToBuffer(buf, edits, undo);
                 if (RenameSync.IsBuildFile(path)) build += edits.Count; else { sites += edits.Count; files++; }
@@ -218,14 +222,15 @@ namespace KCppAssist
         private sealed class Counts { public int IncludeSites, IncludeFiles, BuildSites; }
 
         /// <summary>エディターで開いていないファイルの #include とビルド ファイルを、直接書き換える(別のスレッドで呼ぶ)。</summary>
-        private static Counts RewriteDiskFiles(string root, ISet<string> skip, List<RenameSync.Move> moves, List<string> roots, HashSet<string> open, bool includes, bool buildFiles)
+        private static Counts RewriteDiskFiles(string root, ISet<string> skip, List<RenameSync.Move> moves, List<string> roots, HashSet<string> open, bool includes, bool buildFiles,
+            Func<string, string, string, string> spell)
         {
             var c = new Counts();
             var edited = RewriteClosedFiles(root, skip, open,
                 f => (includes && RenameSync.IsCode(f)) || (buildFiles && RenameSync.IsBuildFile(f)),
                 (f, text) => RenameSync.IsBuildFile(f)
                     ? RenameSync.RewriteBuildFile(text, Path.GetDirectoryName(f), moves)
-                    : RenameSync.RewriteIncludes(text, Path.GetDirectoryName(f), moves, roots, File.Exists),
+                    : RenameSync.RewriteIncludes(text, Path.GetDirectoryName(f), moves, roots, File.Exists, spell),
                 "rename");
             foreach (var kv in edited)
             {

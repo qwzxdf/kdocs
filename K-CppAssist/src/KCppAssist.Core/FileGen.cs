@@ -25,7 +25,7 @@ namespace KCppAssist
         /// caret のクラスを、新しいヘッダー(クラス名.h)へ移す計算。元のヘッダーの #include は、そのまま新しいヘッダーへ写す
         /// (使っていないものは、あとで「#include を整理」で消す)。template のクラスと、入れ子のクラスは移さない。
         /// </summary>
-        public static Extract ExtractClass(string text, int caret, string headerFileName, string eol, out string why)
+        public static Extract ExtractClass(string text, int caret, string headerFileName, string eol, out string why, string newToken = null, Func<string, bool> isProject = null)
         {
             why = null;
             var cls = MemberScan.At(text, caret);
@@ -73,7 +73,7 @@ namespace KCppAssist
             if (blankBefore && text.Substring(cut).StartsWith("\r\n")) cut += 2;
             else if (blankBefore && text.Substring(cut).StartsWith("\n")) cut += 1;
             x2.OldHeader.Add(start, cut - start, "");
-            Refactor.AddInclude(x2.OldHeader, text, "\"" + newName + "\"", eol);
+            Refactor.AddInclude(x2.OldHeader, text, newToken ?? "\"" + newName + "\"", eol, isProject);
             x2.OldHeader.Message = L.F("{0} を {1} に移しました", cls.Name, newName);
             return x2;
         }
@@ -106,14 +106,14 @@ namespace KCppAssist
         }
 
         /// <summary>新しい cpp の中身。元の cpp の #include を写し、新しいヘッダーを足す。定義が namespace の中なら同じ namespace で囲む。</summary>
-        public static string NewSource(string cppText, string className, List<Tuple<int, int>> defs, string eol)
+        public static string NewSource(string cppText, string className, List<Tuple<int, int>> defs, string eol, string headerToken = null)
         {
             var sb = new StringBuilder();
             var incs = IncludeLine.Matches(cppText).Cast<Match>().Select(x => x.Value.Trim()).Distinct().ToList();
             // プリコンパイル済みヘッダーは先頭のまま。その次に、自分のヘッダー
             var pch = incs.Where(i => Regex.IsMatch(i, @"[""<](?:pch|stdafx)\.h[>""]")).ToList();
             foreach (string p in pch) sb.Append(p).Append(eol);
-            sb.Append("#include \"").Append(className).Append(".h\"").Append(eol).Append(eol);
+            sb.Append("#include ").Append(headerToken ?? "\"" + className + ".h\"").Append(eol).Append(eol);
             var rest = incs.Where(i => !pch.Contains(i)).ToList();
             foreach (string i in rest) sb.Append(i).Append(eol);
             if (rest.Count > 0) sb.Append(eol);

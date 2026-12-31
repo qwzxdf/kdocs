@@ -28,6 +28,7 @@ namespace KCppAssist
             public Naming Naming = Naming.SameAsFile;
             public Guard Guard = Guard.PragmaOnce;
             public bool MakeClass = true;
+            public string HeaderToken;                  // cpp に書く自分のヘッダーの #include(null なら "ファイル名")
             public bool IsStruct;                       // class ではなく struct にする
             public string Namespace = "";               // 空なら namespace を書かない。「A::B」も可
             public string Indent = "\t";                // クラスの中の 1 段の字下げ
@@ -203,7 +204,7 @@ namespace KCppAssist
                 foreach (string inc in o.Includes) sb.Append(inc).Append(eol);
                 sb.Append(eol);
             }
-            else if (headerFile != null) sb.Append("#include \"").Append(headerFile).Append('"').Append(eol).Append(eol);
+            else if (headerFile != null) sb.Append("#include ").Append(o.HeaderToken ?? "\"" + headerFile + "\"").Append(eol).Append(eol);
             string body = o.Bodies != null && o.Bodies.Count > 0 ? string.Join(eol + eol, o.Bodies.Select(b => b.Replace("\r\n", "\n").Replace("\n", eol))) : null;
             if (o.Namespace.Length > 0)
             {

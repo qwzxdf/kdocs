@@ -56,6 +56,11 @@ namespace KCppAssist
         public IncludeMode IncludeMode { get; set; } = IncludeMode.Auto;
 
         [LocCategory("#include")]
+        [LocDisplayName("プロジェクトのヘッダーの書き方")]
+        [LocDescription("QuoteRelative(初期値): \"../../Asset/Mesh.h\" のように、いまのファイルからの相対で書く。QuoteFromRoot: \"Asset/Mesh.h\" のように、インクルードの基準のフォルダーから書く。AngleFromRoot: <Asset/Mesh.h> のように、基準から <> で書く。基準が分からないヘッダーは、\"\" の相対で書きます。標準ライブラリと、自分で決めた対応の書き方は変わりません。")]
+        public IncludeStyle IncludeStyle { get; set; } = IncludeStyle.QuoteRelative;
+
+        [LocCategory("#include")]
         [LocDisplayName("自動で足す前の待ち時間 (ミリ秒)")]
         [LocDescription("識別子を打ち終えてから、この時間だけ入力が止まったら調べます。")]
         public int IncludeDelayMs { get; set; } = 900;

@@ -184,14 +184,14 @@ namespace KCppAssist
                 if (unused)
                 {
                     if (header && !headersToo) continue;
-                    var list = IncludeTidy.Unused(text, stem, it => provider.For(it, path, root));
+                    var list = IncludeTidy.Unused(text, stem, it => provider.For(it, path, root), IncludeService.ProjectHeaders(path, root, IncludeService.SkipDirs(opt)));
                     if (list.Count == 0) continue;
                     text = IncludeTidy.Remove(text, list);
                     foreach (var it in list) details.Add(Path.GetFileName(path) + ": " + it.Token);
                 }
                 else
                 {
-                    string organized = IncludeTidy.Organize(text, stem, eol);
+                    string organized = IncludeTidy.Organize(text, stem, eol, IncludeService.ProjectHeaders(path, root, IncludeService.SkipDirs(opt)));
                     if (organized == null) continue;
                     text = organized;
                 }
@@ -326,15 +326,17 @@ namespace KCppAssist
             string text = view.TextSnapshot.GetText();
             string eol = CppText.Eol(text);
             int caret = view.Caret.Position.BufferPosition.Position;
-            // 型の名前から探すときは、<Prest/...> のような <> の書き方のプロジェクトのヘッダーも対象にする
-            var includes = IncludeTidy.Parse(text).Where(i => i.Depth == 0 && (!i.Angle || typeName != null)).ToList();
+            // <Prest/...> のような <> の書き方のプロジェクトのヘッダーも対象にする
+            string root = IncludeService.RootFor(path);
+            var skip = IncludeService.SkipDirs(opt);
+            var isProject = IncludeService.ProjectHeaders(path, root, skip);
+            var includes = IncludeTidy.Parse(text).Where(i => i.Depth == 0 && (!i.Angle || typeName != null || isProject(i.Path))).ToList();
             if (includes.Count == 0) { await ReportAsync(L.T("このヘッダーに、\"...\" の #include がありません"), true); return; }
             var onLine = typeName != null ? null : includes.FirstOrDefault(i => caret >= i.Start && caret < i.End);
             var targets = onLine != null ? new List<IncludeTidy.Item> { onLine } : includes;
 
-            string root = IncludeService.RootFor(path);
             var cache = new ProvidedCache(opt);
-            var cppTokens = new List<string>();
+            var cppTokens = new List<Tuple<string, string>>();      // (元の書き方, ヘッダーのファイル)
             var fwdNames = new List<string>();       // 前方宣言にした型の名前
             var done = new List<string>();
             var why = new List<string>();
@@ -342,7 +344,8 @@ namespace KCppAssist
             foreach (var inc0 in targets)
             {
                 // 前の置き換えで位置が動くので、毎回、文字から探し直す
-                var inc = IncludeTidy.Parse(current).FirstOrDefault(i => i.Depth == 0 && !i.Angle && i.Path == inc0.Path);
+                var inc = IncludeTidy.Parse(current).FirstOrDefault(i => i.Depth == 0 && i.Angle == inc0.Angle && i.Path == inc0.Path);
+                if (inc != null && inc.Angle && typeName == null && !isProject(inc.Path)) continue;
                 if (inc == null) continue;
                 string file = ProvidedCache.Resolve(inc, path, root);
                 if (file == null) { why.Add(L.F("{0}: ファイルを探せません", inc.Path)); continue; }
@@ -358,7 +361,7 @@ namespace KCppAssist
                 var r = ForwardDecl.Make(current, inc, types, transitive, eol, out reason);
                 if (r == null) { why.Add(inc.Path + ": " + reason); continue; }
                 current = r.NewText;
-                cppTokens.Add(r.CppToken);
+                cppTokens.Add(Tuple.Create(r.CppToken, file));
                 done.Add(inc.Path + " → " + string.Join(", ", r.Names));
                 fwdNames.AddRange(r.Names);
             }
@@ -395,9 +398,12 @@ namespace KCppAssist
                 string cppEol = CppText.Eol(cppText, eol);
                 var edits = new List<Tuple<int, int, string>>();
                 string work = cppText;
-                foreach (string token in cppTokens)
+                var cppProject = IncludeService.ProjectHeaders(cpp, root, skip);
+                foreach (var added in cppTokens)
                 {
-                    var e = IncludeEditor.Plan(work, token, Path.GetFileNameWithoutExtension(cpp), cppEol);
+                    // プロジェクトのヘッダーは、cpp から見た書き方にする。外部のヘッダーは、元の書き方のまま
+                    string token = IncludeService.IsProjectFile(added.Item2, root, skip) ? IncludeService.Token(added.Item2, cpp, IncludeService.Options) : added.Item1;
+                    var e = IncludeEditor.Plan(work, token, Path.GetFileNameWithoutExtension(cpp), cppEol, cppProject);
                     if (e == null) continue;
                     edits.Add(Tuple.Create(e.Position, 0, e.Text));
                     work = work.Substring(0, e.Position) + e.Text + work.Substring(e.Position);

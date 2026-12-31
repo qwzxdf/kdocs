@@ -105,7 +105,7 @@ namespace KCppAssist
             if (files.Count == 0) return null;
 
             var r = new Resolution { Source = IndexSource };
-            foreach (string f in files) r.Choices[Token(f, curPath, root)] = f;
+            foreach (string f in files) r.Choices[Token(f, curPath, opt)] = f;
             if (r.Choices.Count == 1)
             {
                 var only = r.Choices.First();
@@ -116,30 +116,57 @@ namespace KCppAssist
             return r;
         }
 
-        /// <summary>
-        /// ヘッダーを #include する書き方("core/scene.h")。同じフォルダーかその下なら、そこからの相対。
-        /// そうでなければ、2 つのフォルダーの共通の親(ただし root より上にはならない)からの相対。
-        /// </summary>
-        public static string Token(string header, string curPath, string root)
+        /// <summary>curPath のファイルから、プロジェクトのヘッダーを #include する書き方。設定の「プロジェクトのヘッダーの書き方」に従う。</summary>
+        public static string Token(string header, string curPath, OptionsPage opt)
         {
-            string hd = Path.GetDirectoryName(header);
-            string cd = curPath == null ? hd : Path.GetDirectoryName(curPath);
-            string baseDir = null;
-            if (IsUnder(hd, cd)) baseDir = cd;      // 同じフォルダーか、その下
-            else
+            IncludeStyle style = opt == null ? IncludeStyle.QuoteRelative : opt.IncludeStyle;
+            string cd = Path.GetDirectoryName(curPath ?? header);
+            var roots = style == IncludeStyle.QuoteRelative ? null : SpellingRoots(curPath ?? header);
+            if (roots != null && IncludeSpelling.FromRoot(header, roots) == null)
+                KCppAssistPackage.Log("include: no include root for " + header + " (written relative)");
+            return IncludeSpelling.Spell(header, cd, roots, style);
+        }
+
+        /// <summary>#include の基準。プロジェクト(.vcxproj)の「追加のインクルード ディレクトリ」が先で、そのあとに既存の #include から学んだもの。</summary>
+        public static List<string> SpellingRoots(string curPath)
+        {
+            var roots = RenameService.ProjectIncludeDirs(curPath);
+            roots.AddRange(Index.IncludeRoots());
+            return roots;
+        }
+
+        /// <summary>
+        /// &lt;&gt; で書いたパスが、root の下の(外部ライブラリでない)プロジェクトのヘッダーかを調べる関数。
+        /// 並べる順や前方宣言で、"" のヘッダーと同じに扱うために使う。
+        /// </summary>
+        public static Func<string, bool> ProjectHeaders(string curPath, string root, ISet<string> skip)
+        {
+            List<string> dirs = null;
+            return rel =>
             {
-                // プロジェクトが実際に使っている #include の基準(既存の #include から学んだもの)のうち、ヘッダーを含むもの
-                foreach (string r in Index.IncludeRoots())
-                    if (IsUnder(hd, r)) { baseDir = r; break; }
-            }
-            if (baseDir != null)
-            {
-                string rel = header.Substring(baseDir.Length).TrimStart('\\', '/').Replace('\\', '/');
-                return "\"" + rel + "\"";
-            }
-            // 基準が分からないときは、このファイルのフォルダーからの相対(必ず開ける)
-            string up = Uri.UnescapeDataString(new Uri(cd.TrimEnd('\\', '/') + "\\").MakeRelativeUri(new Uri(header)).ToString());
-            return "\"" + up + "\"";
+                if (string.IsNullOrEmpty(root) || Path.GetExtension(rel).Length == 0) return false;
+                if (dirs == null)
+                {
+                    dirs = SpellingRoots(curPath);
+                    dirs.Add(root);
+                }
+                foreach (string d in dirs)
+                {
+                    try
+                    {
+                        string full = Path.GetFullPath(Path.Combine(d, rel));
+                        if (File.Exists(full)) return IsProjectFile(full, root, skip);
+                    }
+                    catch (Exception swallowed) { Safe.Ignore(swallowed); }
+                }
+                return false;
+            };
+        }
+
+        public static bool IsProjectFile(string file, string root, ISet<string> skip)
+        {
+            if (!IsUnder(Path.GetDirectoryName(file), root)) return false;
+            return !file.Substring(root.TrimEnd('\\', '/').Length).Split('\\', '/').Any(skip.Contains);
         }
 
         private static bool IsUnder(string dir, string parent)

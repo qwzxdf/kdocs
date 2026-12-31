@@ -235,7 +235,7 @@ namespace KCppAssist
                     if (res == null || res.Token == null) continue;                         // 知らない名前、または複数あって決まらない
                     if (inHeader && res.Source == IncludeService.IndexSource && !opt.IncludeAutoInHeaders) continue;   // ヘッダーでは、ソリューションの型は自動で足さない(設定で変えられる)
                     if (IncludeService.WouldCycle(res.File, path)) continue;
-                    var edit = IncludeEditor.Plan(text, res.Token, stem, eol);
+                    var edit = IncludeEditor.Plan(text, res.Token, stem, eol, IncludeService.ProjectHeaders(path, root, skip));
                     if (edit == null) continue;                                             // すでにある
 
                     var tracker = snap.CreateTrackingSpan(start, end - start, SpanTrackingMode.EdgeExclusive);

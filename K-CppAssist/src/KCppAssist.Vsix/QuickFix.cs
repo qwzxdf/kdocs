@@ -247,10 +247,12 @@ namespace KCppAssist
             }
         }
 
-        /// <summary>ヘッダーの #include "..." の行: 前方宣言にする。</summary>
+        /// <summary>ヘッダーの #include の行("..." か、&lt;&gt; で書いたプロジェクトのヘッダー): 前方宣言にする。</summary>
         private void OfferForwardFromInclude(OfferContext c)
         {
-            if (c.Header && IncludeQuoteLine.IsMatch(c.LineText)) c.List.Add(Action("#include を前方宣言にして、cpp に #include を移す", () => Invoke(p => p.RunForward())));
+            if (!c.Header) return;
+            var isProject = IncludeService.ProjectHeaders(c.Path, root, IncludeService.SkipDirs(c.Options));
+            if (IncludeQuoteLine.IsMatch(c.LineText) || IncludeTidy.Parse(c.LineText).Any(i => i.Angle && isProject(i.Path))) c.List.Add(Action("#include を前方宣言にして、cpp に #include を移す", () => Invoke(p => p.RunForward())));
         }
 
         /// <summary>本体のある関数: ヘッダーなら cpp へ、cpp の Class::Func ならヘッダーへ、本体を移す。</summary>

@@ -62,10 +62,10 @@ namespace KCppAssist
         }
 
         /// <summary>並べる順のグループ: -1 プリコンパイル済みヘッダー、0 自分のヘッダー、1 C の標準、2 C++ の標準、3 そのほかの &lt;&gt;、4 "..."。</summary>
-        private static int Group(Item it, string ownStem)
+        private static int Group(Item it, string ownStem, Func<string, bool> isProject)
         {
             if (IsPch(it.Path)) return -1;
-            if (!it.Angle)
+            if (!it.Angle || (isProject != null && isProject(it.Path)))
             {
                 if (ownStem != null && string.Equals(Stem(it.Path), ownStem, StringComparison.OrdinalIgnoreCase)) return 0;
                 return 4;
@@ -109,7 +109,7 @@ namespace KCppAssist
         /// #if の中の #include と、#include 以外の行をはさむものは、そのまま。変わらなければ null。
         /// ownStem は cpp のファイル名(拡張子なし)。ヘッダーのときは null。
         /// </summary>
-        public static string Organize(string text, string ownStem, string eol)
+        public static string Organize(string text, string ownStem, string eol, Func<string, bool> isProject = null)
         {
             var lines = SplitLines(text);
             // 行ごとの、#if の深さと、#include かどうか
@@ -162,7 +162,7 @@ namespace KCppAssist
                 foreach (var kv in items)
                     if (seen.Add(kv.Value.Token)) kept.Add(kv);
                 var ordered = kept
-                    .Select((kv, n) => new { kv, g = Group(kv.Value, firstCluster ? ownStem : null), n })
+                    .Select((kv, n) => new { kv, g = Group(kv.Value, firstCluster ? ownStem : null, isProject), n })
                     .OrderBy(x => x.g)
                     // そのほかの <>(Windows SDK・外部ライブラリ)は、並べ替えない。windows.h のあとに読む mmsystem.h のように、順番に意味があるため
                     .ThenBy(x => x.g == 3 ? "" : x.kv.Value.Path.ToLowerInvariant(), StringComparer.Ordinal).ThenBy(x => x.n)
@@ -255,14 +255,14 @@ namespace KCppAssist
         /// 読めないヘッダー・名前を 1 つも拾えないヘッダーは、null を返してもらって、残す。
         /// 自分のヘッダー・「keep」の注釈のある行・#if の中の行は、いつも残す。
         /// </summary>
-        public static List<Item> Unused(string text, string ownStem, Func<Item, ISet<string>> provided)
+        public static List<Item> Unused(string text, string ownStem, Func<Item, ISet<string>> provided, Func<string, bool> isProject = null)
         {
             var used = Used(text);
             var list = new List<Item>();
             foreach (var it in Parse(text))
             {
                 if (it.Depth != 0 || it.Keep || IsPch(it.Path)) continue;
-                if (!it.Angle && ownStem != null && string.Equals(Stem(it.Path), ownStem, StringComparison.OrdinalIgnoreCase)) continue;
+                if ((!it.Angle || (isProject != null && isProject(it.Path))) && ownStem != null && string.Equals(Stem(it.Path), ownStem, StringComparison.OrdinalIgnoreCase)) continue;
                 var names = provided(it);
                 if (names == null || names.Count == 0) continue;
                 bool any = false;
