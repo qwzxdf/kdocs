@@ -764,6 +764,9 @@ impl KGit {
                 .child(div().flex().items_center().gap_2().child(icon(icon_s, 15., if t == cur { accent() } else { dim() })).child(label))
                 .child(div().w(px(22.)).h(px(3.)).rounded_full().bg(if t == cur { accent() } else { panel() }))
                 .on_click(cx.listener(move |this, _, _, cx| {
+                    if !this.flush_inline(cx) {
+                        return;
+                    }
                     this.tab = t;
                     this.set_diff(Vec::new());
                     if matches!(this.right, Right::Diff) {
@@ -1065,6 +1068,10 @@ impl KGit {
                     .into_any_element()
             };
         }
+        // 作業中の変更は、そのままクリックして書き換えられる
+        if let (Tab::Changes, Some(il)) = (self.tab, &self.inline) {
+            return div().flex_1().min_w_0().min_h_0().child(il.editor.clone()).into_any_element();
+        }
         if self.side_by_side {
             let rows = {
                 let mut c = self.sbs_cache.borrow_mut();
@@ -1108,10 +1115,12 @@ impl KGit {
             .as_ref()
             .and_then(|(p, _)| self.data.as_ref().and_then(|d| d.stats.get(p).copied()))
             .unwrap_or((0, 0));
+        let dirty = self.tab == Tab::Changes && self.inline.as_ref().is_some_and(|il| il.editor.read(cx).dirty);
         let mut head = div().h(px(52.)).flex_none().px_4().flex().items_center().gap_3();
         if let Some((p, _)) = selected.clone() {
             let name = p.rsplit('/').next().unwrap_or(&p).to_string();
             head = head
+                .children(dirty.then(|| div().flex_none().text_size(px(12.)).text_color(warn()).child("●")))
                 .child(div().min_w_0().overflow_hidden().whitespace_nowrap().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).child(name))
                 .children((add > 0).then(|| div().text_size(px(12.)).text_color(add_fg()).child(format!("+{add}"))))
                 .children((del > 0).then(|| div().text_size(px(12.)).text_color(del_fg()).child(format!("−{del}"))));
@@ -1119,7 +1128,17 @@ impl KGit {
         head = head.child(div().flex_1());
         if self.tab == Tab::Changes {
             if let Some((p, _)) = selected {
-                head = head.child(button("a-edit", "✎ 編集", true).on_click(cx.listener(move |this, _, _, cx| this.start_edit(p.clone(), cx))));
+                if dirty {
+                    head = head
+                        .child(primary("il-save", "保存（Ctrl+S）", true).on_click(cx.listener(|this, _, _, cx| {
+                            this.flush_inline(cx);
+                        })))
+                        .child(button("il-cancel", "取り消す", true).on_click(cx.listener(|this, _, _, cx| this.cancel_inline(cx))));
+                }
+                if !dirty {
+                    // 書きかけのときは、保存と取り消しを出すぶん、場所を空ける
+                    head = head.child(button("a-edit", "✎ ファイル全体", true).on_click(cx.listener(move |this, _, _, cx| this.start_edit(p.clone(), cx))));
+                }
             }
         }
         let ws = self.ignore_ws;
@@ -1131,6 +1150,10 @@ impl KGit {
             .flex_col()
             .child(head.child(button("sbs", "⇄ 左右に並べる", true).bg(if self.side_by_side { select() } else { panel_hi() }).on_click(cx.listener(|this, _, _, cx| {
                 this.side_by_side = !this.side_by_side;
+                let split = this.side_by_side;
+                if let Some(il) = &this.inline {
+                    il.editor.update(cx, |e, cx| e.set_split(split, cx));
+                }
                 cx.notify();
             }))).child(button("ws", "☼ 空白を無視", true).bg(if ws { select() } else { panel_hi() }).on_click(cx.listener(|this, _, _, cx| this.toggle_ws(cx)))))
             .child(self.diff_body(cx))
@@ -2053,17 +2076,23 @@ impl KGit {
     }
 }
 
-fn ext_of(path: &str) -> String {
+pub fn ext_of(path: &str) -> String {
     path.rsplit_once('.').map(|x| x.1.to_ascii_lowercase()).unwrap_or_default()
 }
 
 /// コードの 1 行を、構文の色で分けて並べる。
 fn code_line(ext: &str, text: &str, base: Rgba) -> Div {
-    let mut d = div().flex().flex_none().whitespace_nowrap();
+    // 1 つの文字列のまま色だけを変える（断片ごとに並べると幅が丸められて、カーソルの位置とずれる）
+    let mut at = 0;
+    let mut marks = Vec::new();
     for (s, t) in crate::syntax::highlight(ext, text) {
-        d = d.child(div().text_color(if t == crate::syntax::Tok::Plain { base } else { tok_color(t) }).child(s));
+        let end = at + s.len();
+        if t != crate::syntax::Tok::Plain {
+            marks.push((at..end, gpui::HighlightStyle { color: Some(tok_color(t).into()), ..Default::default() }));
+        }
+        at = end;
     }
-    d
+    div().flex_none().whitespace_nowrap().text_color(base).child(gpui::StyledText::new(text.to_string()).with_highlights(marks))
 }
 
 fn diff_colors(k: DiffKind) -> (Rgba, Rgba) {
@@ -2076,7 +2105,7 @@ fn diff_colors(k: DiffKind) -> (Rgba, Rgba) {
     }
 }
 
-fn diff_row(l: &DiffLine, i: usize, ext: &str) -> Stateful<Div> {
+pub fn diff_row(l: &DiffLine, i: usize, ext: &str) -> Stateful<Div> {
     let (b, f) = diff_colors(l.kind);
     let no = |n: u32| if n == 0 { String::new() } else { n.to_string() };
     let body = if matches!(l.kind, DiffKind::Hunk | DiffKind::Note) { div().text_color(f).whitespace_nowrap().child(l.text.clone()) } else { code_line(ext, &l.text, fg()) };
@@ -2144,10 +2173,9 @@ fn pair_lines(d: &[DiffLine]) -> Vec<SbsRow> {
     rows
 }
 
-fn sbs_half(d: &[DiffLine], idx: Option<usize>, left: bool, ext: &str) -> Div {
+fn sbs_half(l: Option<&DiffLine>, left: bool, ext: &str) -> Div {
     let half = div().flex_1().min_w_0().h_full().flex().overflow_hidden();
-    let Some(i) = idx else { return half.bg(panel_hi()).opacity(0.6) };
-    let l = &d[i];
+    let Some(l) = l else { return half.bg(panel_hi()).opacity(0.6) };
     let (b, _) = diff_colors(l.kind);
     let n = if left { l.old_no } else { l.new_no };
     half.bg(b)
@@ -2161,12 +2189,27 @@ fn sbs_half(d: &[DiffLine], idx: Option<usize>, left: bool, ext: &str) -> Div {
 }
 
 fn sbs_row(d: &[DiffLine], r: SbsRow, i: usize, ext: &str) -> Stateful<Div> {
-    let row = div().id(("sbs", i)).h(px(20.)).w_full().flex().font_family(MONO).text_size(px(13.));
-    if let Some(f) = r.full {
-        let (b, c) = diff_colors(d[f].kind);
-        return row.bg(b).text_color(c).whitespace_nowrap().pl_4().child(d[f].text.clone());
+    match r.full {
+        Some(f) => {
+            let (b, c) = diff_colors(d[f].kind);
+            div().id(("sbs", i)).h(px(20.)).w_full().flex().font_family(MONO).text_size(px(13.)).bg(b).text_color(c).whitespace_nowrap().pl_4().child(d[f].text.clone())
+        }
+        None => sbs_pair(r.left.map(|i| &d[i]), r.right.map(|i| &d[i]), i, ext),
     }
-    row.child(sbs_half(d, r.left, true, ext)).child(div().w_px().flex_none().bg(border())).child(sbs_half(d, r.right, false, ext))
+}
+
+/// 左右に並べる 1 行。
+pub fn sbs_pair(l: Option<&DiffLine>, r: Option<&DiffLine>, i: usize, ext: &str) -> Stateful<Div> {
+    div()
+        .id(("sbs", i))
+        .h(px(20.))
+        .w_full()
+        .flex()
+        .font_family(MONO)
+        .text_size(px(13.))
+        .child(sbs_half(l, true, ext))
+        .child(div().w_px().flex_none().bg(border()))
+        .child(sbs_half(r, false, ext))
 }
 
 fn commit_row(c: &Commit, i: usize, lanes: usize, sel: bool, stats: (u32, u32)) -> Stateful<Div> {

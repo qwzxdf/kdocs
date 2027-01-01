@@ -3,6 +3,7 @@ pub mod conflict;
 pub mod encoding;
 pub mod github;
 pub mod graph;
+pub mod inline;
 pub mod parse;
 pub mod publish;
 pub mod run;

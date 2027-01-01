@@ -84,6 +84,9 @@ fn main() {
                 let v = cx.new(KGit::new);
                 let h = v.read(cx).msg.read(cx).focus_handle.clone();
                 window.focus(&h, cx);
+                // 差分の画面で書きかけのものは、閉じる前に保存する（保存できなければ閉じない）
+                let w = v.downgrade();
+                window.on_window_should_close(cx, move |_, cx| w.update(cx, |v, cx| v.flush_inline(cx)).unwrap_or(true));
                 v
             },
         )

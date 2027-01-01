@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use gpui::{AppContext, AsyncApp, Context, Entity, PathPromptOptions, Subscription, UniformListScrollHandle, WeakEntity};
 use kgit_core::conflict::{self, Choice, Segment};
 use kgit_core::encoding::{self, EncOptions, EncReport, Kind};
+use kgit_core::inline;
 use kgit_core::parse::{self, parse_diff};
 use kgit_core::publish::{self, FolderState};
 use kgit_core::settings::{self, Settings};
@@ -144,6 +145,70 @@ pub struct EditState {
     pub bom: bool,
 }
 
+/// 読み込んだ作業中のファイル（UTF-8 のものだけ）。
+pub struct Loaded {
+    /// ディスクにあったままの中身。保存のときに、外で変わっていないかを確かめる
+    raw: Vec<u8>,
+    text: String,
+    crlf: bool,
+    bom: bool,
+}
+
+/// 差分の画面での直接編集。
+pub struct InlineState {
+    pub path: String,
+    pub editor: Entity<Editor>,
+    abs: PathBuf,
+    raw: Vec<u8>,
+    crlf: bool,
+    bom: bool,
+    _sub: Subscription,
+}
+
+/// 直接編集のためにファイルを読む。大きすぎるもの・UTF-8 でないものは None（差分を見るだけになる）。
+fn load_text(abs: &Path) -> Option<Loaded> {
+    if std::fs::metadata(abs).ok()?.len() > 2 * 1024 * 1024 {
+        return None;
+    }
+    let raw = std::fs::read(abs).ok()?;
+    let (kind, text) = encoding::decode(&raw).ok()?;
+    if !matches!(kind, Kind::Utf8 | Kind::Utf8Bom) {
+        return None;
+    }
+    // 改行が混ざったファイルは、触っていない行の改行を変えないように、\r を残したまま扱う
+    let n = text.matches("\r\n").count();
+    let crlf = n > 0 && n == text.matches('\n').count();
+    let text = if crlf { text.replace("\r\n", "\n") } else { text };
+    Some(Loaded { raw, text, crlf, bom: kind == Kind::Utf8Bom })
+}
+
+/// 画面の文字列を、元の改行と BOM に戻す。
+fn to_bytes(text: &str, crlf: bool, bom: bool) -> Vec<u8> {
+    let mut b = if bom { vec![0xEF, 0xBB, 0xBF] } else { Vec::new() };
+    b.extend(if crlf { text.replace('\n', "\r\n").into_bytes() } else { text.as_bytes().to_vec() });
+    b
+}
+
+/// 作業中のファイルの差分（ステージ済みと未ステージをまとめて、HEAD との差）。
+fn load_file_diff(repo: &Path, p: &str, untracked: bool, no_commits: bool, ws: bool) -> Vec<DiffLine> {
+    let r = if untracked {
+        if p.ends_with('/') {
+            return vec![note("フォルダーです。追加すると、中のファイルが一覧に出ます")];
+        }
+        run_git(repo, &["diff", "--no-index", "--no-ext-diff", "--", "NUL", p])
+    } else {
+        let mut a = vec!["diff", "--no-ext-diff"];
+        if ws {
+            a.push("-w");
+        }
+        a.push(if no_commits { "--cached" } else { "HEAD" });
+        a.push("--");
+        a.push(p);
+        run_git(repo, &a)
+    };
+    parse_diff(&r.out, 5000)
+}
+
 /// 右クリックのメニューの項目。
 #[derive(Clone)]
 pub enum CtxAct {
@@ -206,6 +271,11 @@ pub struct KGit {
     pub diff: Vec<DiffLine>,
     pub diff_title: String,
     pub right: Right,
+    /// 差分の画面での直接編集（作業中の、UTF-8 のファイルを見ているとき）
+    pub inline: Option<InlineState>,
+    inline_gen: u64,
+    /// 直接編集で保存して、まだコミットしていないファイル（リポジトリ, パス）
+    saved: std::collections::HashSet<(String, String)>,
     pub sel_commit: Option<String>,
     pub detail: Option<CommitDetail>,
     /// 読んだコミットの情報と最初のファイルの差分（切り替え直しや隣のコミットが すぐ出る）。空白を無視しない状態のものだけ
@@ -287,6 +357,9 @@ impl KGit {
             diff: Vec::new(),
             diff_title: String::new(),
             right: Right::Diff,
+            inline: None,
+            inline_gen: 0,
+            saved: Default::default(),
             sel_commit: None,
             detail: None,
             commit_cache: std::collections::HashMap::new(),
@@ -429,6 +502,9 @@ impl KGit {
     }
 
     pub fn select_repo(&mut self, i: usize, cx: &mut Context<Self>) {
+        if !self.flush_inline(cx) {
+            return;
+        }
         self.cur = Some(i);
         self.settings.active = i;
         self.save_settings();
@@ -444,6 +520,9 @@ impl KGit {
     }
 
     pub fn remove_repo(&mut self, i: usize, cx: &mut Context<Self>) {
+        if !self.flush_inline(cx) {
+            return;
+        }
         self.settings.repos.remove(i);
         self.settings.active = 0;
         self.save_settings();
@@ -560,6 +639,9 @@ impl KGit {
 
     /// 新しい版を落として入れる。入れ替わるときは、インストーラーが K-Git を閉じて、起動し直す。
     pub fn do_update(&mut self, cx: &mut Context<Self>) {
+        if !self.flush_inline(cx) {
+            return;
+        }
         let Some(u) = self.update.clone() else { return };
         if self.updating {
             return;
@@ -641,6 +723,8 @@ impl KGit {
                                         retarget = Some((p, now_staged));
                                     }
                                 }
+                                // 直接編集で書きかけなら、残す
+                                None if this.inline_dirty(cx) => {}
                                 None if matches!(this.right, Right::Diff) => {
                                     this.sel_file = None;
                                     this.set_diff(Vec::new());
@@ -675,6 +759,11 @@ impl KGit {
                             && this.prev_light.as_ref().is_some_and(|(s, st)| *s == d.status && *st == d.stats);
                         this.prev_light = Some((d.status.clone(), d.stats.clone()));
                         this.data = Some(d);
+                        // 見ているファイルが外で変わっていたら、差分も新しくする
+                        let stale = this.inline.as_ref().is_some_and(|il| std::fs::read(&il.abs).ok().as_ref() != Some(&il.raw));
+                        if stale && retarget.is_none() {
+                            this.refresh_inline(cx);
+                        }
                         if unchanged {
                             return;
                         }
@@ -757,9 +846,18 @@ impl KGit {
 
     pub fn show_file_diff(&mut self, path: String, staged: bool, cx: &mut Context<Self>) {
         let Some(repo) = self.repo() else { return };
+        if self.inline.as_ref().is_some_and(|il| il.path == path && il.abs == repo.join(&path)) {
+            // 今見ているファイル（ステージで状態が変わったときなど）。カーソルとスクロールを残して、差分だけ新しくする
+            self.sel_file = Some((path, staged));
+            self.refresh_inline(cx);
+            cx.notify();
+            return;
+        }
+        if !self.flush_inline(cx) {
+            return;
+        }
         let ws = self.ignore_ws;
-        let no_commits = self.data.as_ref().is_some_and(|d| d.status.no_commits);
-        let untracked = self.data.as_ref().is_some_and(|d| d.status.files.iter().any(|f| f.path == path && f.untracked()));
+        let (untracked, no_commits) = self.diff_mode(&path);
         self.right = Right::Diff;
         self.sel_file = Some((path.clone(), staged));
         self.diff_title = path.clone();
@@ -767,6 +865,8 @@ impl KGit {
             // 読み込み済みなら、git を呼ばずにすぐ出す
             self.set_diff(lines);
             self.diff_loading = false;
+            let loaded = load_text(&repo.join(&path));
+            self.make_inline(&repo, &path, loaded, cx);
             self.diff_scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
             cx.notify();
             return;
@@ -776,39 +876,128 @@ impl KGit {
         self.diff_loading = true;
         cx.notify();
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            let p = path.clone();
-            let lines = cx
-                .background_spawn(async move {
-                    let r = if untracked {
-                        if p.ends_with('/') {
-                            return vec![note("フォルダーです。追加すると、中のファイルが一覧に出ます")];
-                        }
-                        run_git(&repo, &["diff", "--no-index", "--no-ext-diff", "--", "NUL", &p])
-                    } else {
-                        // ステージ済みと未ステージをまとめて、HEAD との差を見せる
-                        let mut a = vec!["diff", "--no-ext-diff"];
-                        if ws {
-                            a.push("-w");
-                        }
-                        if no_commits {
-                            a.push("--cached");
-                        } else {
-                            a.push("HEAD");
-                        }
-                        a.push("--");
-                        a.push(&p);
-                        run_git(&repo, &a)
-                    };
-                    parse_diff(&r.out, 5000)
-                })
+            let (p, r) = (path.clone(), repo.clone());
+            let (lines, loaded) = cx
+                .background_spawn(async move { (load_file_diff(&r, &p, untracked, no_commits, ws), load_text(&r.join(&p))) })
                 .await;
             this.update(cx, |this, cx| {
                 if this.sel_file.as_ref().is_some_and(|(p, s)| *p == path && *s == staged) {
                     this.diff_cache.insert((path.clone(), ws), lines.clone());
                     this.set_diff(lines);
+                    this.make_inline(&repo, &path, loaded, cx);
                     this.diff_scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
                     cx.notify();
                 }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    // ------------------------------------------------------------ 差分の画面での直接編集
+
+    /// 差分の取り方（追跡していないファイルか, まだコミットがないか）。
+    fn diff_mode(&self, path: &str) -> (bool, bool) {
+        self.data.as_ref().map_or((false, false), |d| (d.status.files.iter().any(|f| f.path == path && f.untracked()), d.status.no_commits))
+    }
+
+    fn inline_dirty(&self, cx: &gpui::App) -> bool {
+        self.inline.as_ref().is_some_and(|il| il.editor.read(cx).dirty)
+    }
+
+    /// 出ている差分を、そのまま書き換えられるようにする。できないファイル（削除・バイナリ・UTF-8 以外）では何もしない。
+    fn make_inline(&mut self, repo: &Path, path: &str, loaded: Option<Loaded>, cx: &mut Context<Self>) {
+        let Some(l) = loaded else { return };
+        let Some(rows) = inline::build(&self.diff, &l.text.split('\n').collect::<Vec<_>>()) else { return };
+        let ext = crate::views::ext_of(path);
+        let split = self.side_by_side;
+        let editor = cx.new(|cx| Editor::inline(cx, &l.text, rows, split, &ext));
+        let sub = cx.subscribe(&editor, |this, _, ev: &EditorEvent, cx| match ev {
+            EditorEvent::Save => {
+                this.flush_inline(cx);
+            }
+            EditorEvent::Blocked => {
+                this.log = Some((false, "差分に出ていない行にかかるので書き換えませんでした。「ファイル全体」で編集できます".into()));
+                cx.notify();
+            }
+        });
+        self.inline = Some(InlineState { path: path.to_string(), editor, abs: repo.join(path), raw: l.raw, crlf: l.crlf, bom: l.bom, _sub: sub });
+    }
+
+    /// 直接編集で書きかけの中身を保存する。別の画面へ移る前にも呼ぶ。保存できなかったら false（移るのをやめる）。
+    pub fn flush_inline(&mut self, cx: &mut Context<Self>) -> bool {
+        let rk = self.repo_key();
+        let Some(il) = &mut self.inline else { return true };
+        if !il.editor.read(cx).dirty {
+            return true;
+        }
+        let bytes = to_bytes(il.editor.read(cx).text(), il.crlf, il.bom);
+        // 外（エディターや git）で変わっていたら、上書きしない
+        let err = if std::fs::read(&il.abs).ok().as_ref() != Some(&il.raw) {
+            Some("がほかのアプリで変わっているので、保存しませんでした。「取り消す」を押すと、今の中身を読み直します".to_string())
+        } else {
+            std::fs::write(&il.abs, &bytes).err().map(|e| format!("を保存できませんでした: {e}"))
+        };
+        let path = il.path.clone();
+        if let Some(e) = err {
+            self.log = Some((false, format!("{path} {e}")));
+            cx.notify();
+            return false;
+        }
+        il.raw = bytes;
+        il.editor.update(cx, |e, _| e.dirty = false);
+        self.log = Some((true, format!("{path} を保存しました")));
+        self.saved.insert((rk, path));
+        self.diff_cache.clear();
+        self.refresh_inline(cx);
+        self.reload(cx, false);
+        cx.notify();
+        true
+    }
+
+    /// 書きかけの直接編集を捨てて、ディスクの中身に戻す。
+    pub fn cancel_inline(&mut self, cx: &mut Context<Self>) {
+        let Some(il) = self.inline.take() else { return };
+        self.diff_cache.clear();
+        let staged = self.sel_file.as_ref().is_some_and(|(_, s)| *s);
+        self.show_file_diff(il.path, staged, cx);
+    }
+
+    /// 差分を読み直す。中身が同じなら、カーソル・スクロール・取り消しの履歴を残す。
+    fn refresh_inline(&mut self, cx: &mut Context<Self>) {
+        let (Some(repo), Some(il)) = (self.repo(), &self.inline) else { return };
+        let path = il.path.clone();
+        let (untracked, no_commits) = self.diff_mode(&path);
+        let ws = self.ignore_ws;
+        self.inline_gen += 1;
+        let generation = self.inline_gen;
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let (p, r) = (path.clone(), repo.clone());
+            let (lines, loaded) = cx
+                .background_spawn(async move { (load_file_diff(&r, &p, untracked, no_commits, ws), load_text(&r.join(&p))) })
+                .await;
+            this.update(cx, |this, cx| {
+                // 読んでいる間に続きを打ったら、次の保存のときに新しくする
+                if this.inline_gen != generation || this.inline_dirty(cx) {
+                    return;
+                }
+                let Some(il) = this.inline.as_mut().filter(|il| il.abs == repo.join(&path)) else { return };
+                let old = il.editor.clone();
+                let same = loaded.as_ref().filter(|l| l.text == old.read(cx).text());
+                let rows = same.and_then(|l| inline::build(&lines, &l.text.split('\n').collect::<Vec<_>>()));
+                if let (Some(rows), Some(l)) = (rows, loaded.as_ref()) {
+                    il.raw = l.raw.clone();
+                    old.update(cx, |e, cx| e.set_rows(rows, cx));
+                    this.diff = lines;
+                    this.diff_rev += 1;
+                } else {
+                    this.set_diff(lines);
+                    this.make_inline(&repo, &path, loaded, cx);
+                    if let Some(il) = &this.inline {
+                        il.editor.update(cx, |e, cx| e.keep_scroll(old.read(cx)));
+                    }
+                }
+                cx.notify();
             })
             .ok();
         })
@@ -824,6 +1013,7 @@ impl KGit {
 
     pub fn set_diff(&mut self, lines: Vec<DiffLine>) {
         self.diff = lines;
+        self.inline = None;
         self.diff_loading = false;
         self.diff_rev += 1;
     }
@@ -877,6 +1067,9 @@ impl KGit {
     }
 
     pub fn show_commit(&mut self, hash: String, cx: &mut Context<Self>) {
+        if !self.flush_inline(cx) {
+            return;
+        }
         let Some(repo) = self.repo() else { return };
         self.sel_commit = Some(hash.clone());
         self.sel_cfile = None;
@@ -1003,6 +1196,9 @@ impl KGit {
     }
 
     pub fn show_commit_file(&mut self, path: String, cx: &mut Context<Self>) {
+        if !self.flush_inline(cx) {
+            return;
+        }
         let (Some(repo), Some(d)) = (self.repo(), self.detail.clone()) else { return };
         self.sel_cfile = Some(path.clone());
         let ws = self.ignore_ws;
@@ -1020,6 +1216,9 @@ impl KGit {
     }
 
     pub fn toggle_ws(&mut self, cx: &mut Context<Self>) {
+        if !self.flush_inline(cx) {
+            return;
+        }
         self.ignore_ws = !self.ignore_ws;
         if matches!(self.right, Right::Diff) {
             if let Some((p, s)) = self.sel_file.clone() {
@@ -1114,6 +1313,9 @@ impl KGit {
     }
 
     pub fn show_stash(&mut self, reference: String, cx: &mut Context<Self>) {
+        if !self.flush_inline(cx) {
+            return;
+        }
         let Some(repo) = self.repo() else { return };
         self.diff_title = reference.clone();
         self.right = Right::Diff;
@@ -1148,7 +1350,7 @@ impl KGit {
         then: impl FnOnce(&mut KGit, &Result<String, String>, &mut Context<KGit>) + 'static,
     ) {
         let Some(repo) = self.repo() else { return };
-        if self.busy.is_some() {
+        if self.busy.is_some() || !self.flush_inline(cx) {
             return;
         }
         self.busy = Some(label.to_string());
@@ -1234,6 +1436,9 @@ impl KGit {
     }
 
     pub fn discard(&mut self, path: &str, cx: &mut Context<Self>) {
+        if !self.flush_inline(cx) {
+            return;
+        }
         let untracked = self.data.as_ref().is_some_and(|d| d.status.files.iter().any(|f| f.path == path && f.untracked()));
         let cmd = if untracked { g(&["clean", "-f", "-d", "--", path]) } else { g(&["restore", "--source=HEAD", "--staged", "--worktree", "--", path]) };
         let mut a = act("破棄", vec![cmd]);
@@ -1271,6 +1476,9 @@ impl KGit {
     }
 
     pub fn commit(&mut self, push: bool, cx: &mut Context<Self>) {
+        if !self.flush_inline(cx) {
+            return;
+        }
         let title = self.msg.read(cx).text().trim().to_string();
         let body = self.desc.read(cx).text().trim().to_string();
         // タイトルが空のままなら、「Commit」というタイトルで コミットする（amend のときは、前のメッセージをそのまま使う）
@@ -1282,6 +1490,24 @@ impl KGit {
         if !has_staged && self.settings.stage_all_if_empty && !self.amend {
             // ステージが空なら、すべての変更を入れる
             cmds.push(g(&["add", "-A"]));
+        }
+        // 直接編集で保存したばかりのファイルは、自動のステージを待たずに、今の中身を入れる（自分で外したファイルは入れない）
+        if self.busy.is_none() {
+            let rk = self.repo_key();
+            let files = st.as_ref().map(|s| s.files.as_slice()).unwrap_or_default();
+            let mut add: Vec<String> = Vec::new();
+            for (r, p) in &self.saved {
+                let known = files.iter().any(|f| f.path == *p && !f.conflicted);
+                if *r == rk && known && !self.seen.contains(&(r.clone(), p.clone())) && self.repo().is_some_and(|d| d.join(p).exists()) {
+                    add.push(p.clone());
+                }
+            }
+            if !add.is_empty() {
+                let mut a = g(&["add", "--"]);
+                a.extend(add);
+                cmds.push(a);
+            }
+            self.saved.retain(|(r, _)| *r != rk);
         }
         let mut c = g(&["commit"]);
         if self.amend {
@@ -1913,25 +2139,20 @@ impl KGit {
     // ------------------------------------------------------------ 直接編集
 
     pub fn start_edit(&mut self, path: String, cx: &mut Context<Self>) {
+        if !self.flush_inline(cx) {
+            return;
+        }
         let Some(repo) = self.repo() else { return };
-        let bytes = match std::fs::read(repo.join(&path)) {
-            Ok(b) => b,
-            Err(e) => {
-                self.log = Some((false, format!("ファイルを読めませんでした: {e}")));
-                cx.notify();
-                return;
-            }
-        };
-        match encoding::decode(&bytes) {
-            Ok((kind, text)) if matches!(kind, Kind::Utf8 | Kind::Utf8Bom) => {
-                let crlf = text.contains("\r\n");
-                let ed = cx.new(|cx| Editor::new(cx, &text.replace("\r\n", "\n")));
+        match load_text(&repo.join(&path)) {
+            Some(l) => {
+                let ed = cx.new(|cx| Editor::new(cx, &l.text));
                 self.subscribe_editor(&ed, cx);
-                self.right = Right::Edit(EditState { path, editor: ed, crlf, bom: kind == Kind::Utf8Bom });
+                self.inline = None;
+                self.right = Right::Edit(EditState { path, editor: ed, crlf: l.crlf, bom: l.bom });
                 self.pending_focus = true;
             }
-            _ => {
-                self.log = Some((false, "UTF-8 のテキストファイルだけ編集できます".into()));
+            None => {
+                self.log = Some((false, "UTF-8 のテキストファイル（2 MB まで）だけ編集できます".into()));
             }
         }
         cx.notify();
@@ -1940,6 +2161,7 @@ impl KGit {
     fn subscribe_editor(&mut self, ed: &Entity<Editor>, cx: &mut Context<Self>) {
         let s = cx.subscribe(ed, |this, _, ev: &EditorEvent, cx| match ev {
             EditorEvent::Save => this.save_editor(cx),
+            EditorEvent::Blocked => {}
         });
         self.subs.push(s);
     }
@@ -1948,15 +2170,7 @@ impl KGit {
         let Some(repo) = self.repo() else { return };
         match &self.right {
             Right::Edit(st) => {
-                let mut t = st.editor.read(cx).text().to_string();
-                if st.crlf {
-                    t = t.replace('\n', "\r\n");
-                }
-                let mut bytes = Vec::new();
-                if st.bom {
-                    bytes.extend([0xEF, 0xBB, 0xBF]);
-                }
-                bytes.extend(t.into_bytes());
+                let bytes = to_bytes(st.editor.read(cx).text(), st.crlf, st.bom);
                 let path = st.path.clone();
                 let ok = std::fs::write(repo.join(&path), bytes).is_ok();
                 self.log = Some((ok, if ok { format!("{path} を保存しました") } else { "保存できませんでした".into() }));
@@ -1983,6 +2197,9 @@ impl KGit {
     // ------------------------------------------------------------ 競合の解決
 
     pub fn open_conflict(&mut self, path: String, cx: &mut Context<Self>) {
+        if !self.flush_inline(cx) {
+            return;
+        }
         let Some(repo) = self.repo() else { return };
         let rebasing = self.data.as_ref().is_some_and(|d| d.status.rebasing);
         let text = match std::fs::read(repo.join(&path)) {
@@ -2014,6 +2231,7 @@ impl KGit {
             })
             .collect();
         self.sel_file = Some((path.clone(), false));
+        self.inline = None;
         self.right = Right::Conflict(ConflictState { path, segs, results, crlf, swapped: rebasing });
         cx.notify();
     }
@@ -2120,6 +2338,9 @@ impl KGit {
     }
 
     pub fn run_encoding(&mut self, apply: bool, cx: &mut Context<Self>) {
+        if !self.flush_inline(cx) {
+            return;
+        }
         let (Some(repo), Some(Dialog::Encoding { opts, .. })) = (self.repo(), &self.dialog) else { return };
         let opts = opts.clone();
         self.busy = Some("文字コードの確認".into());
