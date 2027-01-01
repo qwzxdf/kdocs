@@ -15,7 +15,7 @@ K-CppUltimateAssist はこの往復をキー 1 つにする Visual Studio 用の
 !!! note "名前を変えました"
     0.27.0 で、K-CppAssist から K-CppUltimateAssist に名前を変えました。メニュー・ステータスバー・ダイアログでは、短く「K-Cpp:」と出ます。上書きでインストールすれば、設定はそのまま引き継ぎます（ログは今までどおり `%LOCALAPPDATA%\K-CppAssist\vsix.log` です）。
 
-<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.49.1.vsix" download>K-CppUltimateAssist 0.49.1 をダウンロード（.vsix、約 876 KB）</a></p>
+<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.50.0.vsix" download>K-CppUltimateAssist 0.50.0 をダウンロード（.vsix、約 883 KB）</a></p>
 
 Visual Studio 2026（Community・Professional・Enterprise）で動きます。2022 にも入れられます。Windows の x64 が対象です。ダウンロードした `.vsix` をダブルクリックして、画面の指示に従ってインストールし、Visual Studio を再起動します。新しいバージョンに更新するときも同じ手順で上書きできます。アンインストールは Visual Studio の「拡張機能の管理」から行います。
 
@@ -554,6 +554,23 @@ render_ = std::make_u                   // → std::make_unique<              IR
 
 左辺はメンバー変数（`this->` 付きと基底クラスのものも）、同じ関数の変数と引数、`std::unique_ptr<T> p = std::make_u` の宣言に対応します。`obj.name` や配列の要素、関数の引数に直接渡す形は対象外です。書いた分は Ctrl+Z 1 回で消えます。オプションの「make_unique」で切れます。
 
+## for (入れ物 まで打つと、範囲 for を書く {#range-for}
+
+`std::vector` などを順に見るときは、毎回 `const auto& … : …` と波括弧を打つことになります。K-Cpp は、`for (` のあとに入れ物の名前まで打つと、残りの下書きを次の行に薄く出します。`Tab` を押すと、そのとおりに書いてカーソルを波括弧の中に置きます。
+
+```cpp
+for (enemies_            // → for (const auto& enemy : enemies_) { }
+for (in_model.images     // → for (const auto& image : in_model.images) { }
+for (images              // → for (const auto& image : in_model.images) { }    引数 in_model のメンバー
+for (table_              // → for (const auto& [key, value] : table_) { }      std::map の類
+```
+
+- 要素の名前は、入れ物の名前を単数にして作ります（`meshes` → `mesh`、`entries_` → `entry`）。作れないときは `item` です。
+- 回せる型かどうかは、変数・引数・メンバー変数の宣言から調べます。標準の入れ物、`span`、`string`、C の配列と、名前が `vector` `array` で終わる自作の型に下書きを出します。
+- 下書きを使わずにほかの行へ移っても、行の右端（`)` の右でもよい）に戻って `Tab` を押せば何度でも書きます。このときは `auto` で受けた変数のように型が分からない物でも書きます。`int` などの数だと分かる物には書きません。
+- 補完の一覧で別の名前を選んでいる間は、`Tab` は一覧の確定に使います。下書きは `Esc` で消えます。書いた分は `Ctrl+Z` 1 回で戻ります。
+- オプションの「for」で切れます。
+
 ## Alt+Enter の電球（ほとんどの機能） {#lightbulb}
 
 キーを覚えなくても、カーソルを置いて `Alt+Enter`（`Ctrl+.` でも同じです）を押せば、その位置で使える機能が並びます。エディターの右クリックにも「K-Cpp: この位置の書き換え・生成の一覧...」が出ます。キーは今までどおりです。
@@ -1047,6 +1064,7 @@ vcpkg が見つからないと、窓に入れ方の案内が出ます。
 
 | バージョン | 内容 |
 | --- | --- |
+| 0.50.0 | `for (` のあとに入れ物の名前まで打つと、範囲 for の下書きを次の行に出し、`Tab` で `const auto& 要素 : 入れ物) { }` まで書く。引数や変数のメンバーの名前だけでも `in_model.images` の形にする。下書きが消えていても、行の右端で `Tab` を押せば何度でも書く（[説明](#range-for)） |
 | 0.49.1 | コンパイル呼び出し履歴で、1 つのエラーが `with` `[` `_Ty=…` `]` の行ごとに別々のエラーとして並ぶのを直した。文の中の `_Ty` は実際の型に置き換えて出す。自分のヘッダーのテンプレートの中で起きたエラーも、どの呼び出しから来たかを最後までつなぐ |
 | 0.49.0 | クラス名の上の `Alt+Enter` に、足りない型をまとめて足す 2 項目「足りない #include をすべて追加」「前方宣言をすべて追加」を足した（[説明](#missing-all)）。`friend class X;` があると、`X` が前方宣言済みとみなされて前方宣言が足されないのを直した |
 | 0.48.0 | `#include` していない型の上の `Alt+Enter` に「前方宣言を追加 (cpp に #include … を追加)」を足した（[説明](#forward-add)）。同じ namespace の前方宣言がもうあれば、その並びにまとめるようにした。閉じる行の `// namespace 名前` は、設定がオンのときだけ書く。Insert キーを無効にする設定を足した（初期値はオフ）。プロジェクトのヘッダーの書き方を 3 つから選べるようにし、初期値を相対パスにした（[説明](#include-style)）。Git のコミットとプッシュのボタンを足した（[説明](#git-toolbar)） |

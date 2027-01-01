@@ -55,4 +55,11 @@ if ($LASTEXITCODE -ne 0) { throw 'makeunique compile failed' }
 & $outUniq
 if ($LASTEXITCODE -ne 0) { $code = 1 }
 
+# 8. Range-based for completion (RangeForGen; no VS dependency)
+$outFor = Join-Path ([System.IO.Path]::GetTempPath()) 'kcppassist-rangefor-tests.exe'
+& $csc -nologo "-out:$outFor" -langversion:latest (Join-Path $PSScriptRoot 'RangeForTests.cs') @uniqFiles
+if ($LASTEXITCODE -ne 0) { throw 'rangefor compile failed' }
+& $outFor
+if ($LASTEXITCODE -ne 0) { $code = 1 }
+
 exit $code

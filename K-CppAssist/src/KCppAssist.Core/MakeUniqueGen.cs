@@ -184,7 +184,7 @@ namespace KCppAssist
             return ptr.Success ? ptr.Value : null;
         }
 
-        private static FunctionScan.Sig Enclosing(string text, int pos)
+        internal static FunctionScan.Sig Enclosing(string text, int pos)
         {
             return FunctionScan.Scan(text).Where(s => s.HasBody && s.BodyOpen >= 0 && s.BodyOpen < pos && pos <= s.End)
                 .OrderByDescending(s => s.BodyOpen).FirstOrDefault();
@@ -192,7 +192,7 @@ namespace KCppAssist
 
         // ---- 左辺の型 ----
 
-        private static string TypeOf(string text, string m, int lineStart, string name, bool self, Func<string, string> classText)
+        internal static string TypeOf(string text, string m, int lineStart, string name, bool self, Func<string, string> classText)
         {
             var sig = Enclosing(text, lineStart);
             if (!self)

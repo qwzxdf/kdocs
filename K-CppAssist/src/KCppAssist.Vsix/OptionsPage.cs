@@ -525,6 +525,11 @@ namespace KCppAssist
         [LocDescription("True のとき、スマート ポインターに入れる所で std::make_u・std::make_s まで打つと make_unique<型>(・make_shared<型>( まで、生ポインターへの = new では 型( まで書きます。型のコンストラクターがどれも引数を受け取らないなら ); まで書きます。Ctrl+Z 1 回で消えます。")]
         public bool AutoMakeUnique { get; set; } = true;
 
+        [LocCategory("for")]
+        [LocDisplayName("範囲 for で、入れ物の名前まで打ったら続きを出す")]
+        [LocDescription("True のとき、for (入れ物 まで打つと「const auto& 要素 : 入れ物) { }」の下書きが次の行に出て、Tab で書きます。引数や変数のメンバーの名前だけでも「変数.名前」まで書きます。下書きが消えていても、行の右端で Tab を押せば書きます。Ctrl+Z 1 回で消えます。")]
+        public bool AutoRangeFor { get; set; } = true;
+
         [LocCategory("新規ファイル")]
         [LocDisplayName("新しい空のファイルに、ひな形を書く")]
         [LocDescription("True のとき、プロジェクトに新しく足した空のヘッダーに #pragma once・namespace・class を、空の cpp に #include と namespace を書きます(作ってから 2 分以内の、空のファイルだけ)。")]

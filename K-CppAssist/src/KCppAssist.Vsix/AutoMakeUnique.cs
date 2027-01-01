@@ -129,7 +129,7 @@ namespace KCppAssist
         }
 
         /// <summary>name を定義しているヘッダーが、索引で 1 つに決まるときの、その文字(開いていれば、保存前のもの)。</summary>
-        private static string ClassText(string curPath, string name)
+        internal static string ClassText(string curPath, string name)
         {
             var files = IncludeService.Index.Lookup(name).Where(f => !string.Equals(f, curPath, StringComparison.OrdinalIgnoreCase)).ToList();
             if (files.Count != 1) return null;
