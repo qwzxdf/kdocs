@@ -28,6 +28,7 @@ namespace KCppAssist
         public sealed class Error
         {
             public string Code = "", Message = "", File = "", Project = "", Detail = "";
+            public string Source = "";      // コンパイルしていた cpp の名前(ヘッダーの中のエラーのとき)
             public int Line, Column;
             public bool Warning;
             public List<Frame> Frames = new List<Frame>();      // 上がエラーの場所
@@ -38,18 +39,19 @@ namespace KCppAssist
             public int Indent, Line, Column;
             public bool Flat;               // 「パス(行,列): note: 文」の形(字下げがない)
             public string File, Text = "";
-            public Dictionary<string, string> With = new Dictionary<string, string>(StringComparer.Ordinal);
+            public List<Dictionary<string, string>> With = new List<Dictionary<string, string>>();     // with [ … ] and [ … ] の 1 組ずつ
         }
 
         private sealed class State
         {
             public Error Error;
             public List<Node> Nodes = new List<Node>();
+            public List<Dictionary<string, string>> With = new List<Dictionary<string, string>>();     // エラーの文そのものに付く with
             public bool InWith;
         }
 
         private static readonly Regex Prefix = new Regex(@"^(\d+)>", RegexOptions.Compiled);
-        private static readonly Regex Head = new Regex(@"^\s*(?<f>[^\s(].*?)\((?<l>\d+)(?:,(?<c>\d+))?(?:,\d+(?:,\d+)?)?\)\s*:\s*(?:fatal\s+)?(?<k>error|warning)\s+(?<n>[A-Z]+\d+)\s*:\s*(?<m>.*)$", RegexOptions.Compiled);
+        private static readonly Regex Head = new Regex(@"^\s*(?<f>[^\s(].*?)\((?<l>\d+)(?:,(?<c>\d+))?(?:,\d+(?:,\d+)?)?\)\s*:\s*(?:fatal\s+)?(?<k>error|warning)\s+(?<n>[A-Z]+\d+)\s*:(?<gap>\s*)(?<m>.*)$", RegexOptions.Compiled);
         private static readonly Regex Place = new Regex(@"^(?<i>\s*)(?<f>[^\s(].*?)\((?<l>\d+)(?:,(?<c>\d+))?\)\s*:\s*(?:(?<note>note)\s*:)?\s*(?<m>.*)$", RegexOptions.Compiled);
         private static readonly Regex Proj = new Regex(@"\s*\[(?<p>[^\[\]]*\.(?:vcxproj|csproj|proj|metaproj)(?:::[^\]]*)?)\]\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex TemplateHeader = new Regex(@"インスタンス化\s*コンテキスト|template instantiation context", RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -58,6 +60,7 @@ namespace KCppAssist
         private static readonly Regex EvalFrame = new Regex(@"の評価中|while evaluating", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         // 「… の可能性があります」は、候補の関数の案内。原因ではないので、エラーの説明には使わない
         private static readonly Regex Candidate = new Regex(@"の可能性があります|^\s*または\s|\bcould be\b|^\s*or\s", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex SeeAlso = new Regex(@"(?:宣言|定義)を(?:確認|参照)してください|see (?:declaration|definition) of", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex Concept = new Regex(@"^\s*(?:概念|the concept|concept)\b?.*'", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         /// <summary>ビルドの出力の全文を読む。同じエラーが複数の cpp から出たときは、最初の 1 つだけ残す。</summary>
@@ -80,6 +83,7 @@ namespace KCppAssist
                 Match h = Head.Match(line);
                 if (h.Success)
                 {
+                    if (ContinuesMessage(s, h)) continue;
                     Finish(s, result, seen);
                     s.Error = StartError(h);
                     continue;
@@ -91,11 +95,47 @@ namespace KCppAssist
             return result;
         }
 
-        private static Error StartError(Match h)
+        /// <summary>
+        /// エラーの文が複数行のとき、MSBuild は 2 行目からにも「パス(行,列): error C2440:」を付ける。その行なら、前のエラーに足して true。
+        /// 「with」「[」「_Ty=Foo」「]」が 1 行ずつ来る形と、改行の入った static_assert の文がある。
+        /// </summary>
+        private static bool ContinuesMessage(State s, Match h)
         {
-            string message = h.Groups["m"].Value.Trim(), project = "";
+            Error e = s.Error;
+            if (e == null || s.Nodes.Count > 0 || h.Groups["n"].Value != e.Code || Int(h.Groups["l"]) != e.Line || Int(h.Groups["c"]) != e.Column) return false;
+            string project, t = Message(h, out project);
+            if (!string.Equals(Absolute(h.Groups["f"].Value.Trim(), project), e.File, StringComparison.OrdinalIgnoreCase)) return false;
+            if (WithLine(s, s.With, t)) return true;
+            bool open = e.Message.Split('\'').Length % 2 == 0;       // '…' が閉じていない
+            if (!open && h.Groups["gap"].Length < 2) return false;
+            e.Message += " " + t;
+            return true;
+        }
+
+        /// <summary>with [ _Ty=Foo ] and [ _Ty=Bar ] を 1 行ずつ読む。その一部でなければ false。</summary>
+        private static bool WithLine(State s, List<Dictionary<string, string>> with, string t)
+        {
+            if (t == "with" || (t == "and" && with.Count > 0)) { with.Add(new Dictionary<string, string>(StringComparer.Ordinal)); s.InWith = true; return true; }
+            if (!s.InWith) return false;
+            if (t == "[") return true;
+            if (t == "]" || t == "],") { s.InWith = false; return true; }
+            int eq = t.IndexOf('=');
+            if (eq > 0) with[with.Count - 1][t.Substring(0, eq).Trim()] = t.Substring(eq + 1).Trim().TrimEnd(',');
+            return true;
+        }
+
+        private static string Message(Match h, out string project)
+        {
+            string message = h.Groups["m"].Value.Trim();
+            project = "";
             Match pj = Proj.Match(message);
             if (pj.Success) { project = pj.Groups["p"].Value; message = message.Substring(0, pj.Index); }
+            return message;
+        }
+
+        private static Error StartError(Match h)
+        {
+            string project, message = Message(h, out project);
             var e = new Error
             {
                 Code = h.Groups["n"].Value,
@@ -129,18 +169,15 @@ namespace KCppAssist
                 return true;
             }
             if (!indented) return false;
-            if (s.Nodes.Count == 0) return true;        // 「(ソース ファイル 'a.cpp' をコンパイルしています)」など
-            Node last = s.Nodes[s.Nodes.Count - 1];
             string t = line.Trim();
-            if (t == "with") { s.InWith = true; return true; }
-            if (s.InWith)
+            if (s.Nodes.Count == 0)
             {
-                if (t == "[") return true;
-                if (t == "]" || t == "],") { s.InWith = false; return true; }
-                int eq = t.IndexOf('=');
-                if (eq > 0) last.With[t.Substring(0, eq).Trim()] = t.Substring(eq + 1).Trim().TrimEnd(',');
+                if (WithLine(s, s.With, t)) return true;
+                if (t[0] == '(' && Quoted(t).Length > 0) s.Error.Source = Quoted(t);       // 「(ソース ファイル 'a.cpp' をコンパイルしています)」
                 return true;
             }
+            Node last = s.Nodes[s.Nodes.Count - 1];
+            if (WithLine(s, last.With, t)) return true;
             last.Text = last.Text.Length == 0 ? t : last.Text + " " + t;
             return true;
         }
@@ -149,8 +186,10 @@ namespace KCppAssist
         {
             Error e = s.Error;
             var nodes = s.Nodes;
-            s.Error = null; s.Nodes = new List<Node>(); s.InWith = false;
+            var with = s.With;
+            s.Error = null; s.Nodes = new List<Node>(); s.With = new List<Dictionary<string, string>>(); s.InWith = false;
             if (e == null) return;
+            e.Message = Expand(e.Message, with);
             BuildFrames(e, nodes);
             if (e.Warning && e.Frames.Count < 2) return;        // 警告は、履歴があるものだけ
             if (seen.Add(e.Code + "|" + e.File + "|" + e.Line + "|" + e.Column + "|" + e.Message + "|" + Signature(e))) result.Add(e);
@@ -178,7 +217,7 @@ namespace KCppAssist
                 topFile = at.File; topLine = at.Line; topColumn = at.Column;
                 e.Detail = at.Text;
             }
-            else if (nodes.Count > 0 && header != 0 && !Candidate.IsMatch(nodes[0].Text)) e.Detail = Expand(nodes[0].Text, nodes[0].With);
+            else e.Detail = Cause(nodes, header < 0 ? nodes.Count : header);
 
             if (chain.Count == 0) AddConceptPath(e, nodes, ref topFile, ref topLine, ref topColumn);
 
@@ -186,11 +225,26 @@ namespace KCppAssist
             for (int i = chain.Count - 1; i >= 0; i--)
             {
                 Node n = chain[i];
-                string full = Expand(Quoted(n.Text), n.With);
+                string full = Quoted(Expand(n.Text, n.With));
                 e.Frames.Add(Make(full.EndsWith(")", StringComparison.Ordinal) || full.IndexOf('(') >= 0 ? FrameKind.Function : FrameKind.Type, ShortName(full), full, topFile, topLine, topColumn));
                 topFile = n.File; topLine = n.Line; topColumn = n.Column;
             }
             e.Frames.Add(Make(FrameKind.Code, "", "", topFile, topLine, topColumn));
+        }
+
+        /// <summary>エラーの下の行から、原因を書いた文を選ぶ。「… の宣言を確認してください」は案内なので飛ばす。</summary>
+        private static string Cause(List<Node> nodes, int end)
+        {
+            for (int i = 0; i < end; i++)
+            {
+                Node n = nodes[i];
+                if (Candidate.IsMatch(n.Text)) break;       // 候補の関数の案内。その下の行は、候補 1 つずつの話
+                if (SeeAlso.IsMatch(n.Text)) continue;
+                string t = Expand(n.Text, n.With);
+                // 「次のメンバーが原因です:」は、次の行と合わせて 1 つの文
+                return t.EndsWith(":", StringComparison.Ordinal) && i + 1 < end ? t + " " + Expand(nodes[i + 1].Text, nodes[i + 1].With) : t;
+            }
+            return "";
         }
 
         /// <summary>見出しの下に並ぶ行。字下げの形では 1 段深い行、note の形では続いている間の行。</summary>
@@ -230,7 +284,7 @@ namespace KCppAssist
             for (int i = path.Count - 1; i >= 0; i--)
             {
                 Node n = path[i];
-                string q = Expand(Quoted(n.Text), n.With);
+                string q = Quoted(Expand(n.Text, n.With));
                 if (n == leaf || Concept.IsMatch(n.Text)) e.Frames.Add(Make(FrameKind.Reason, ShortType(Expand(n.Text, n.With)), Expand(n.Text, n.With), n.File, n.Line, n.Column));
                 else if (i == 0 && q.EndsWith(")", StringComparison.Ordinal)) e.Frames.Add(Make(FrameKind.Function, ShortName(q), q, n.File, n.Line, n.Column));
             }
@@ -269,6 +323,20 @@ namespace KCppAssist
         {
             int a = t.IndexOf('\''), b = t.LastIndexOf('\'');
             return b > a + 1 ? t.Substring(a + 1, b - a - 1) : "";
+        }
+
+        /// <summary>with が 2 組以上なら、'…' の 1 つ目に 1 組目、2 つ目に 2 組目を当てる(「'vector&lt;_Ty&gt;' から 'vector&lt;_Ty&gt;' に」は、左右で _Ty が違う)。</summary>
+        private static string Expand(string t, List<Dictionary<string, string>> with)
+        {
+            if (with.Count == 0) return t;
+            if (with.Count == 1) return Expand(t, with[0]);
+            int next = 0;
+            return Regex.Replace(t, "'[^']*'", m =>
+            {
+                bool uses = false;
+                foreach (var w in with) uses |= Expand(m.Value, w) != m.Value;
+                return uses ? Expand(m.Value, with[Math.Min(next++, with.Count - 1)]) : m.Value;
+            });
         }
 
         /// <summary>with [ _Ty=Foo ] の対応で、_Ty を Foo に置き換える。</summary>
@@ -415,19 +483,43 @@ namespace KCppAssist
                 Source src;
                 if (!files.TryGetValue(last.File, out src)) files[last.File] = src = new Source(read(last.File));
                 last.Name = src.Enclosing(last.Line);
-                if (!last.External || last.Name.Length == 0) continue;
+                if (last.Name.Length == 0)
+                {
+                    // 関数の名前を読み取れない標準ライブラリの行でも、直前のエラーが同じ行なら、同じ関数の中
+                    List<Frame> same = k > 0 && last.External && e.Frames.Count == 1 && SameSource(errors[k - 1], e) ? errors[k - 1].Frames : null;
+                    if (same != null && same.Count > 1 && same[0].Line == last.Line && string.Equals(same[0].File, last.File, StringComparison.OrdinalIgnoreCase))
+                    {
+                        last.Kind = same[0].Kind; last.Name = same[0].Name; last.Full = same[0].Full;
+                        e.Frames.AddRange(same.GetRange(1, same.Count - 1));
+                    }
+                    continue;
+                }
                 // cl は、直前のエラーと同じ履歴を 2 度書かない。途中で切れているので、同じ関数を通った前のエラーから続きをもらう
                 string plain = Plain(last.Name);
                 for (int q = k - 1; q >= 0 && q >= k - 60; q--)
                 {
                     List<Frame> prev = errors[q].Frames;
-                    int at = prev.FindIndex(f => f.Kind == FrameKind.Function && Plain(f.Name) == plain && string.Equals(f.File, last.File, StringComparison.OrdinalIgnoreCase));
-                    if (at < 0) continue;
+                    // 自分のコードの関数は、テンプレートとして通った直前のエラーだけを見る(離れたエラーは、別の呼び出しから来ていることがある)
+                    bool mine = !last.External;
+                    if (mine && !SameSource(errors[q], e)) continue;
+                    int at = prev.FindIndex(f => f.Kind == FrameKind.Function && (!mine || f.Name.IndexOf('<') >= 0) && Plain(f.Name) == plain && string.Equals(f.File, last.File, StringComparison.OrdinalIgnoreCase));
+                    if (at < 0) { if (mine) break; continue; }
                     last.Kind = FrameKind.Function; last.Name = prev[at].Name; last.Full = prev[at].Full;
                     e.Frames.AddRange(prev.GetRange(at + 1, prev.Count - at - 1));
                     break;
                 }
             }
+        }
+
+        private static bool SameSource(Error a, Error b)
+        {
+            return string.Equals(SourceOf(a), SourceOf(b), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string SourceOf(Error e)
+        {
+            string s = e.Source.Length > 0 ? e.Source : e.File;
+            return s.Substring(s.LastIndexOfAny(new[] { '\\', '/' }) + 1);
         }
 
         /// <summary>テンプレートの引数とクラスを除いた、関数の名前。</summary>

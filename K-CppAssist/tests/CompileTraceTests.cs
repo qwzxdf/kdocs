@@ -127,6 +127,31 @@ a.cpp(9,3): note: see reference to function template instantiation 'void Run<int
             "C3889 _Low<SharedTexture*>@algorithm:6 < sort<vector<SharedTexture>::iterator>@algorithm:2 < Game::Use@a.cpp:8");
         Check("関数の外", CompileTrace.Enclosing("int a;\nvoid F() {\n}\nint b;\n", 4), "");
 
+        // エラーの文が複数行のとき、MSBuild は 2 行目からにも場所と番号を付ける
+        const string At = @"C:\g\rg.h(6,10): error C2440: ", Pj = @" [C:\g\one.vcxproj]" + "\n", From = "  (ソース ファイル 'a.cpp' をコンパイルしています)\n";
+        string cast = At + "'static_cast': '_Ty' から 'P::Mesh' に変換できません。" + Pj + At + "        with" + Pj + At + "        [" + Pj + At + "            _Ty=P::IPass" + Pj + At + "        ]" + Pj + From
+            + "      C:\\g\\rg.h(6,10):\n      テンプレートインスタンス化コンテキスト (最初に最も古いもの) は\n          C:\\g\\a.cpp(8,4):\n          関数 テンプレート のインスタンス化または特殊化 'PassT &P::RenderGraph::AddPass<P::Mesh,int>(int &&)' がコンパイルされている際の参照を確認してください\n          with\n          [\n              PassT=P::Mesh\n          ]\n";
+        Check("続きの行は 1 つのエラー", One(cast), "C2440 P::RenderGraph::AddPass<P::Mesh, int>@rg.h:6 < ?@a.cpp:8");
+        Check("文の _Ty を置き換える", CompileTrace.Parse(cast)[0].Message, "'static_cast': 'P::IPass' から 'P::Mesh' に変換できません。");
+        Check("番号付きでも同じ", One("1>" + cast.TrimEnd('\n').Replace(" [C:\\g\\one.vcxproj]", "").Replace("\n", "\n1>")), One(cast));
+        Check("with が 2 組", CompileTrace.Parse(At + "'初期化中': 'vector<_Ty>' から 'vector<_Ty>' に変換できません。" + Pj + At + "        with" + Pj + At + "        [" + Pj + At + "            _Ty=float" + Pj + At + "        ]" + Pj
+            + At + "        and" + Pj + At + "        [" + Pj + At + "            _Ty=int" + Pj + At + "        ]" + Pj)[0].Message, "'初期化中': 'vector<float>' から 'vector<int>' に変換できません。");
+        Check("改行のある static_assert", string.Join("|", CompileTrace.Parse(At + "static assertion failed: 'line1" + Pj + At + "line2'" + Pj).Select(e => e.Message)), "static assertion failed: 'line1 line2'");
+        Check("同じ場所の別のエラー", CompileTrace.Parse(At + "'a' は変換できません" + Pj + At + "'b' は変換できません" + Pj).Count.ToString(), "2");
+        Check("原因の文は案内を飛ばす", CompileTrace.Parse(At + "抽象クラスをインスタンス化できません。" + Pj + From + "      C:\\g\\a.cpp(4,22):\n      'P::Mesh' の宣言を確認してください\n      C:\\g\\rg.h(6,1):\n      次のメンバーが原因です:\n      C:\\g\\rg.h(6,1):\n      'void P::IPass::Run(void)': は抽象型です\n")[0].Detail,
+            "次のメンバーが原因です: 'void P::IPass::Run(void)': は抽象型です");
+
+        // 自分のヘッダーのテンプレートでも、cl が省いた続きをもらう
+        files[@"C:\g\rg.h"] = "struct RenderGraph {\n template <class PassT>\n PassT& AddPass() {\n  int a;\n  a();\n  return 1;\n }\n};\n";
+        files[@"C:\g\a.cpp"] = "\n\n\n\n\n\nvoid Use(RenderGraph& g) {\n g.AddPass<Mesh>();\n}\n";
+        string bare = @"C:\g\rg.h(5,3): error C2064: 呼び出せません" + Pj;
+        Func<string, string> resolved = x => { var l = CompileTrace.Parse(x); CompileTrace.Resolve(l, p => { string t; return files.TryGetValue(p, out t) ? t : null; }); return Show(l[l.Count - 1]); };
+        Check("自分のテンプレートの続き", resolved(cast + bare + From), "C2064 P::RenderGraph::AddPass<P::Mesh, int>@rg.h:5 < Use@a.cpp:8");
+        Check("別の cpp からはもらわない", resolved(cast + bare + From.Replace("a.cpp", "b.cpp")), "C2064 RenderGraph::AddPass@rg.h:5");
+
+        string lib = cast.Replace(@"C:\g\rg.h(6,10)", Inc + "memory(36,1)");
+        Check("名前を読めない標準ライブラリの同じ行", resolved(lib + Inc + "memory(36,9): error C2259: 抽象クラス" + Pj + From), "C2259 P::RenderGraph::AddPass<P::Mesh, int>@memory:36 < Use@a.cpp:8");
+
         Console.WriteLine("trace pass=" + pass + " fail=" + fail);
         return fail == 0 ? 0 : 1;
     }
