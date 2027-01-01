@@ -15,7 +15,7 @@ K-CppUltimateAssist はこの往復をキー 1 つにする Visual Studio 用の
 !!! note "名前を変えました"
     0.27.0 で、K-CppAssist から K-CppUltimateAssist に名前を変えました。メニュー・ステータスバー・ダイアログでは、短く「K-Cpp:」と出ます。上書きでインストールすれば、設定はそのまま引き継ぎます（ログは今までどおり `%LOCALAPPDATA%\K-CppAssist\vsix.log` です）。
 
-<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.48.0.vsix" download>K-CppUltimateAssist 0.48.0 をダウンロード（.vsix、約 863 KB）</a></p>
+<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.49.0.vsix" download>K-CppUltimateAssist 0.49.0 をダウンロード（.vsix、約 875 KB）</a></p>
 
 Visual Studio 2026（Community・Professional・Enterprise）で動きます。2022 にも入れられます。Windows の x64 が対象です。ダウンロードした `.vsix` をダブルクリックして、画面の指示に従ってインストールし、Visual Studio を再起動します。新しいバージョンに更新するときも同じ手順で上書きできます。アンインストールは Visual Studio の「拡張機能の管理」から行います。
 
@@ -391,6 +391,37 @@ namespace Prest {
 ```
 
 同時に、同じ名前の cpp へ `#include "../Asset/MeshAsset.h"` を足します。値のメンバーや継承のように前方宣言では足りない使い方がファイルに 1 つでもあれば、この項目は出ません。
+
+### 足りない型をまとめて足す {#missing-all}
+
+クラスを書き終えてから、使った型を 1 つずつ足していくのは手間です。クラスの定義の行（`class Pool {` など）で `Alt+Enter` を押すと、ファイルの中で足りない型を全部まとめて足す項目が 2 つ出ます。足りない型が 2 つ以上あれば、その型の名前の上でも出ます。
+
+- 「足りない #include をすべて追加 (Scene.h、MeshAsset.h、&lt;vector&gt;)」は、全部をこのファイルに `#include` します。
+- 「前方宣言をすべて追加 (Scene、MeshAsset。cpp に #include を追加)」は、前方宣言で足りる型をヘッダーで宣言して、同じ名前の cpp に `#include` を足します。
+
+値のメンバーや継承で使っている型は、前方宣言では足りません。2 つ目の項目を選んだときも、そういう型だけはヘッダーに `#include` します。どの型がそうなるかは、項目の文字に「Mat.h はここに #include」のように出ます。
+
+```cpp
+#include <vector>               // ヘッダーに要るもの
+#include "../Asset/Mat.h"
+
+namespace Prest {
+	class Scene;                // 前方宣言で足りるもの。Scene.h は cpp に入る
+}
+
+namespace Prest {
+	class Renderer {
+		std::vector<Scene*> scenes_;
+		Mat view_;
+	};
+}
+```
+
+すでに見えている型は数えません。ほかのヘッダーを通して `#include` されているもの、前方宣言してあるもの、プロジェクトのプリコンパイル済みヘッダー（`pch.h`）や強制インクルードで読んでいるものが、これにあたります。プリコンパイル済みヘッダーを使うプロジェクトでは、標準ライブラリのヘッダーも足しません。
+
+同じ名前の型が複数のヘッダーにあって、namespace を見ても 1 つに決まらないときは、その型を飛ばします。その型の名前の上で `Alt+Enter` を押して、ヘッダーを選んでください。
+
+cpp では、`Pool::Draw` のような定義の `Pool` の上で、1 つ目の項目だけが出ます。
 
 ### メンバー変数の行から前方宣言にする
 
@@ -1015,6 +1046,7 @@ vcpkg が見つからないと、窓に入れ方の案内が出ます。
 
 | バージョン | 内容 |
 | --- | --- |
+| 0.49.0 | クラス名の上の `Alt+Enter` に、足りない型をまとめて足す 2 項目「足りない #include をすべて追加」「前方宣言をすべて追加」を足した（[説明](#missing-all)）。`friend class X;` があると、`X` が前方宣言済みとみなされて前方宣言が足されないのを直した |
 | 0.48.0 | `#include` していない型の上の `Alt+Enter` に「前方宣言を追加 (cpp に #include … を追加)」を足した（[説明](#forward-add)）。同じ namespace の前方宣言がもうあれば、その並びにまとめるようにした。閉じる行の `// namespace 名前` は、設定がオンのときだけ書く。Insert キーを無効にする設定を足した（初期値はオフ）。プロジェクトのヘッダーの書き方を 3 つから選べるようにし、初期値を相対パスにした（[説明](#include-style)）。Git のコミットとプッシュのボタンを足した（[説明](#git-toolbar)） |
 | 0.45.0 | コンパイル エラーが、どの呼び出しやテンプレートを通って起きたかを、デバッガーの呼び出し履歴の形で見せる「コンパイル呼び出し履歴」を足した。「エラー一覧」の横のタブに出る。標準ライブラリの中は 1 行にまとめ、自分のコードの行にはソースも出す。`constexpr` の評価と `concept` の失敗も並ぶ（[説明](#build-stack)） |
 | 0.44.0 | Visual Studio のホバーを横長にして、宣言の namespace を省くようにした。ホバーのいちばん下の「namespace を省略」をクリックすると、元の表示と切り替わる。`std::basic_string<char, …>` は `string` と出る |

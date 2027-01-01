@@ -206,6 +206,7 @@ namespace KCppAssist
 
                 // 並べる順は、ここに書いた順。項目を足すときは、提供元の関数を作って、ここに足す
                 OfferMissingInclude(c);
+                OfferMissingAll(c, range.Snapshot);
                 OfferDeclarationDefinition(c);
                 OfferForwardFromInclude(c);
                 OfferMoveBody(c);
@@ -355,6 +356,63 @@ namespace KCppAssist
                 }
                 return;
             }
+        }
+
+        private ITextSnapshot missingSnapshot;
+        private List<MissingIncludes.Item> missingItems;
+        private List<string> missingUnsure;
+
+        /// <summary>
+        /// 足りない型をまとめて足す 2 項目(#include と、前方宣言)。クラス名の上では、1 つでも足りなければ出す。
+        /// 足りない型の上では、ほかにも足りない型があるときだけ出す(1 つだけなら、上の 1 つずつの項目と同じになる)。
+        /// </summary>
+        private void OfferMissingAll(OfferContext c, ITextSnapshot snapshot)
+        {
+            if (c.Options.IncludeMode == IncludeMode.Off) return;
+            string word = IncludeWordsAt(c.Text, c.Caret).FirstOrDefault();
+            string last = word == null ? "" : word.Substring(word.LastIndexOf(':') + 1);
+            // クラスの定義の行か、cpp の「Pool::Func」の Pool
+            bool onClass = ClassLine.IsMatch(c.LineText) && Scopes.Parse(c.Text).Any(s => s.IsClass && System.Text.RegularExpressions.Regex.IsMatch(c.LineText, @"^\s*(?:class|struct)\s[^:{]*\b" + s.Name + @"\b"))
+                || !c.Header && c.Sigs.Any(s => s.Class == last && s.HasBody && s.NameStart >= c.LineStart && s.NameStart <= c.LineEnd);
+            if (!onClass && (word == null || !char.IsUpper(last[0]))) return;
+
+            List<MissingIncludes.Item> items;
+            List<string> unsure;
+            lock (cacheGate) { items = missingSnapshot == snapshot ? missingItems : null; unsure = missingUnsure; }
+            if (items == null)
+            {
+                if (!onClass && IncludeService.Resolve(word, c.Path, root, c.Options, true) == null) return;      // 型の名前ではない
+                if (root != null && !ThreadHelper.CheckAccess()) IncludeService.Index.Refresh(root, IncludeService.SkipDirs(c.Options), false);
+                unsure = new List<string>();
+                items = MissingIncludes.Find(c.Text, c.Path, root, c.Options, unsure);
+                lock (cacheGate) { missingSnapshot = snapshot; missingItems = items; missingUnsure = unsure; }
+            }
+            if (!onClass && (items.Count < 2 || items.All(i => i.Name != last))) return;
+            if (items.Count == 0) return;
+            if (unsure.Count > 0) KCppAssistPackage.Log("missing: more than one header for " + string.Join(", ", unsure));
+
+            if (items.Any(i => !i.Cycle))
+                c.List.Add(new QuickFixAction(L.F("足りない #include をすべて追加 ({0})", Headers(items)), () => Invoke(p => p.RunIncludeAll(items))));
+            var forward = items.Where(i => MissingIncludes.ByForward(i, items)).ToList();
+            if (forward.Count == 0) return;
+            var rest = items.Where(i => !MissingIncludes.ByForward(i, items) && !i.Cycle).ToList();
+            string title = rest.Count == 0
+                ? L.F("前方宣言をすべて追加 ({0}。cpp に #include を追加)", Names(forward.Select(i => i.Name)))
+                : L.F("前方宣言をすべて追加 ({0}。cpp に #include を追加。{1} はここに #include)", Names(forward.Select(i => i.Name)), Headers(rest));
+            c.List.Add(new QuickFixAction(title, () => Invoke(p => p.RunForward(null, null, items))));
+        }
+
+        /// <summary>items のヘッダーの名前の並び(「Scene.h、&lt;vector&gt;」)。</summary>
+        private static string Headers(List<MissingIncludes.Item> items)
+        {
+            return Names(items.Where(i => !i.Cycle).Select(i => i.Token).Distinct().Select(t => t[0] == '<' && t.IndexOf('/') < 0 ? t : Path.GetFileName(t.Trim('<', '>', '"'))));
+        }
+
+        /// <summary>項目に出す名前の並び。3 つまで書いて、残りは数にする。</summary>
+        private static string Names(IEnumerable<string> names)
+        {
+            var all = names.ToList();
+            return string.Join("、", all.Take(3)) + (all.Count > 3 ? L.F(" ほか {0} 個", all.Count - 3) : "");
         }
 
         /// <summary>#include の行: このファイルの #include を整理する・使っていないものを消す。</summary>

@@ -145,7 +145,7 @@ namespace KCppAssist
             if (string.IsNullOrEmpty(masked) || string.IsNullOrEmpty(name)) return false;
             int k = name.LastIndexOf("::", StringComparison.Ordinal);
             string last = k < 0 ? name : name.Substring(k + 2);
-            return System.Text.RegularExpressions.Regex.IsMatch(masked, @"\b(?:class|struct)\s+(?:[A-Z][A-Z0-9_]*_API\s+)?" + System.Text.RegularExpressions.Regex.Escape(last) + @"\s*;");
+            return System.Text.RegularExpressions.Regex.IsMatch(masked, @"(?<!\bfriend\s+)\b(?:class|struct)\s+(?:[A-Z][A-Z0-9_]*_API\s+)?" + System.Text.RegularExpressions.Regex.Escape(last) + @"\s*;");
         }
 
         /// <summary>IndentUnit と同じ。ただし、text に字下げのある行がなければ(新しい cpp など)、fallback(相手のヘッダーなど)から決める。</summary>

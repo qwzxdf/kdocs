@@ -299,12 +299,51 @@ namespace KCppAssist
         /// <summary>
         /// typeName を渡すと、その型を定義している #include だけを前方宣言にする(メンバー変数の行の電球から)。
         /// addFrom も渡すと、まだ #include していない型 typeName(addFrom のヘッダーにある)の前方宣言を足して、cpp に #include を足す。
+        /// addAll を渡すと、その型をまとめて前方宣言にする。前方宣言では足りない型は、このヘッダーに #include を足す。
         /// </summary>
-        internal void RunForward(string typeName = null, string addFrom = null)
+        internal void RunForward(string typeName = null, string addFrom = null, List<MissingIncludes.Item> addAll = null)
         {
             _ = JoinableTaskFactory.RunAsync(async () =>
             {
-                try { await RunForwardAsync(typeName, addFrom); }
+                try { await RunForwardAsync(typeName, addFrom, addAll); }
+                catch (Exception ex) { await ReportAsync(L.F("例外: {0}", ex.Message), true); Log(ex.ToString()); }
+            });
+        }
+
+        /// <summary>足りない #include をまとめて足す(1 回の Ctrl+Z で戻る)。</summary>
+        internal void RunIncludeAll(List<MissingIncludes.Item> items)
+        {
+            _ = JoinableTaskFactory.RunAsync(async () =>
+            {
+                try
+                {
+                    await JoinableTaskFactory.SwitchToMainThreadAsync();
+                    var model = (IComponentModel)await GetServiceAsync(typeof(SComponentModel));
+                    var adapters = model.GetService<IVsEditorAdaptersFactoryService>();
+                    var manager = (IVsTextManager)await GetServiceAsync(typeof(SVsTextManager));
+                    var dte = (DTE)await GetServiceAsync(typeof(DTE));
+                    IVsTextView vsView;
+                    manager.GetActiveView(1, null, out vsView);
+                    IWpfTextView view = vsView == null ? null : adapters.GetWpfTextView(vsView);
+                    string path = dte.ActiveDocument != null ? dte.ActiveDocument.FullName : null;
+                    if (view == null || path == null) { await ReportAsync(L.T("アクティブなエディターがありません"), true); return; }
+
+                    string text = view.TextSnapshot.GetText(), current = text, eol = CppText.Eol(text);
+                    string root = IncludeService.RootFor(path);
+                    var isProject = IncludeService.ProjectHeaders(path, root, IncludeService.SkipDirs(SyncService.Options));
+                    string stem = IncludeService.IsHeader(path) ? null : Path.GetFileNameWithoutExtension(path);
+                    var added = new List<string>();
+                    foreach (var it in items)
+                    {
+                        var e = it.Cycle ? null : IncludeEditor.Plan(current, it.Token, stem, eol, isProject);
+                        if (e == null) continue;
+                        current = current.Substring(0, e.Position) + e.Text + current.Substring(e.Position);
+                        added.Add(it.Token);
+                    }
+                    if (added.Count == 0) { await ReportAsync(L.T("足りない #include はありません"), false); return; }
+                    SyncService.ApplyEdits(view.TextBuffer, SyncService.Diff(text, current), model.GetService<ITextUndoHistoryRegistry>(), L.T("K-Cpp: #include を追加"));
+                    await ReportAsync(L.F("{0} を追加しました", string.Join("、", added)), false);
+                }
                 catch (Exception ex) { await ReportAsync(L.F("例外: {0}", ex.Message), true); Log(ex.ToString()); }
             });
         }
@@ -316,7 +355,7 @@ namespace KCppAssist
             return string.IsNullOrEmpty(text) ? null : ForwardDecl.Types(text).FirstOrDefault(t => t.Name == name);
         }
 
-        private async Task RunForwardAsync(string typeName, string addFrom)
+        private async Task RunForwardAsync(string typeName, string addFrom, List<MissingIncludes.Item> addAll)
         {
             await JoinableTaskFactory.SwitchToMainThreadAsync();
             var model = (IComponentModel)await GetServiceAsync(typeof(SComponentModel));
@@ -341,7 +380,7 @@ namespace KCppAssist
             var skip = IncludeService.SkipDirs(opt);
             var isProject = IncludeService.ProjectHeaders(path, root, skip);
             var includes = IncludeTidy.Parse(text).Where(i => i.Depth == 0 && (!i.Angle || typeName != null || isProject(i.Path))).ToList();
-            if (addFrom != null) includes.Clear();      // いまの #include は変えない
+            if (addFrom != null || addAll != null) includes.Clear();      // いまの #include は変えない
             else if (includes.Count == 0) { await ReportAsync(L.T("このヘッダーに、\"...\" の #include がありません"), true); return; }
             var onLine = typeName != null ? null : includes.FirstOrDefault(i => caret >= i.Start && caret < i.End);
             var targets = onLine != null ? new List<IncludeTidy.Item> { onLine } : includes;
@@ -362,6 +401,27 @@ namespace KCppAssist
                 cppTokens.Add(Tuple.Create(IncludeService.Token(addFrom, path, opt), addFrom));
                 done.Add(typeName);
                 fwdNames.Add(typeName);
+            }
+            var here = new List<string>();      // 前方宣言では足りず、このヘッダーに足した #include
+            if (addAll != null)
+            {
+                foreach (var it in addAll.Where(i => !MissingIncludes.ByForward(i, addAll) && !i.Cycle))
+                {
+                    var e = IncludeEditor.Plan(current, it.Token, null, eol, isProject);
+                    if (e == null) continue;
+                    current = current.Substring(0, e.Position) + e.Text + current.Substring(e.Position);
+                    here.Add(it.Token);
+                }
+                foreach (var it in addAll.Where(i => MissingIncludes.ByForward(i, addAll)))
+                {
+                    string reason;
+                    string added = ForwardDecl.Add(current, it.Forward, eol, opt.NewFileNamespaceComment, out reason);
+                    if (added == null) { why.Add(it.Name + ": " + reason); continue; }
+                    current = added;
+                    if (!cppTokens.Any(t => t.Item2 == it.File)) cppTokens.Add(Tuple.Create(it.Token, it.File));
+                    done.Add(it.Name);
+                    fwdNames.Add(it.Name);
+                }
             }
             foreach (var inc0 in targets)
             {
@@ -465,7 +525,7 @@ namespace KCppAssist
             }
             SyncService.ApplyEdits(view.TextBuffer, SyncService.Diff(text, current), undo, L.T("K-Cpp: #include を前方宣言にする"));
             Log("forward: " + string.Join(" / ", done));
-            await ReportAsync(L.F("{0} を前方宣言にしました{1}{2}", string.Join("、", done), (addedTo.Count > 0 ? L.T("。#include は ") + string.Join(L.T("・"), addedTo) + L.T(" に足しました") : cpps.Count > 0 ? L.T("。#include は cpp にもうあります") : L.T("。cpp が見つからないので、#include は移していません")), (movedSpecials.Count > 0 ? L.T("。unique_ptr のため、") + string.Join(L.T("・"), movedSpecials.Select(x => x.Substring(x.IndexOf("::") + 2))) + L.T(" を cpp に = default で定義しました") : "")), false);
+            await ReportAsync(L.F("{0} を前方宣言にしました{1}{2}", string.Join("、", done), (addedTo.Count > 0 ? L.T("。#include は ") + string.Join(L.T("・"), addedTo) + L.T(" に足しました") : cpps.Count > 0 ? L.T("。#include は cpp にもうあります") : L.T("。cpp が見つからないので、#include は移していません")), (movedSpecials.Count > 0 ? L.T("。unique_ptr のため、") + string.Join(L.T("・"), movedSpecials.Select(x => x.Substring(x.IndexOf("::") + 2))) + L.T(" を cpp に = default で定義しました") : "")) + (here.Count > 0 ? L.F("。このヘッダーには {0} を足しました", string.Join("、", here)) : ""), false);
         }
     }
 }

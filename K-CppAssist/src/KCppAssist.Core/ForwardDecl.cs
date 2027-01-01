@@ -117,7 +117,7 @@ namespace KCppAssist
             return null;
         }
 
-        private static readonly Regex Decl = new Regex(@"\b(?:class|struct)\s+([A-Za-z_]\w*)\s*;", RegexOptions.Compiled);
+        private static readonly Regex Decl = new Regex(@"(?<!\bfriend\s+)\b(?:class|struct)\s+([A-Za-z_]\w*)\s*;", RegexOptions.Compiled);
 
         /// <summary>
         /// types の前方宣言を足す(すでにあるものは除く)。同じ namespace の前方宣言がもう並んでいれば、その並びの最後に足す。

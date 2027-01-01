@@ -35,6 +35,33 @@ static class FwdTests
 
     public static int Run()
     {
+        // ---- まとめて足すときの、足りない型 ----
+        Func<string, string> uses = h => string.Join(",", MissingTypes.Uses(h).Select(u => u.Written));
+        string fw;
+        Check("friend class は、前方宣言の代わりにならない",
+            ForwardDecl.Add("#pragma once\nnamespace game {\nclass A {\n  friend class Scene;\n  Scene* s_;\n};\n}\n", ForwardDecl.Types(Scene).First(t => t.Name == "Scene"), "\n", false, out fw),
+            "#pragma once\n\nnamespace game {\nclass Scene;\n}\n\nnamespace game {\nclass A {\n  friend class Scene;\n  Scene* s_;\n};\n}\n");
+        Check("型として使っている名前だけを集める",
+            uses("#pragma once\nnamespace P {\nclass Scene;\nenum class E : u8 { Mesh, Tex };\nclass A : public Base {\n public:\n  explicit A(Gpu& gpu);\n  ~A();\n  Mat GetMat() const;\n  Cam* Camera();\n  Scene* scene_;\n  friend class Render;\n  // Comment x;\n  std::unique_ptr<Q::Pool> Pool_;\n  E e_ = E::Mesh;\n};\n}\n").Replace("u8,", ""),
+            "Base,Gpu,Mat,Cam,std,std::unique_ptr,Q,Q::Pool");
+        Check("API マクロの後ろ・テンプレートの引数・メンバーの参照",
+            uses("template <typename T, class U>\nstruct H { T t; U u; };\nMY_API Foo* Make();\ninline void F(Bar b) { b.Baz(); p->Qux(); return Zed::Go(); }\n").Replace("void,", "").Replace(",p", ""),
+            "MY_API,Foo,Bar,b,Zed,Zed::Go");
+        Check("std の関数は数えない", uses("std::string s = std::move(t);").Contains("std::move") ? "counted" : "no", "no");
+        Check("型の namespace", string.Join("::", MissingTypes.NamespaceOf("namespace a::b {\nclass X;\nenum class K : int { Q };\nclass API X final : public Y {};\nusing Z = int;\n}\n", "X")), "a::b");
+        Check("型の namespace(enum)", string.Join("::", MissingTypes.NamespaceOf("namespace a {\nenum class K : int { Q };\n}\n", "K")), "a");
+        Func<string, string, string, string> vis = (t, w, ns) => MissingTypes.Visible(t, new MissingTypes.Use { Name = w.Split(':').Last(), Written = w }, ns.Split('.').Where(x => x.Length > 0).ToList()) ? "yes" : "no";
+        Check("同じ namespace", vis("namespace P { class A { X* x; }; }", "X", "P"), "yes");
+        Check("内側から外側", vis("namespace P::Q { class A { X* x; }; }", "X", "P"), "yes");
+        Check("別の namespace は見えない", vis("namespace P { class A { X* x; }; }", "X", "boost"), "no");
+        Check("修飾つき", vis("class A { boost::X* x; };", "boost::X", "boost"), "yes");
+        Check("入れ子の名前は、型の namespace ではない", vis("namespace P { }", "AssetType::Mesh", "P"), "no");
+        Check("using namespace", vis("using namespace P;\nX* x;", "X", "P"), "yes");
+        Check("#include をたどる", string.Join(",", MissingTypes.Reach(new[] { "a" }, f => IncludeTidy.Parse(f == "a" ? "#include \"b\"\n#include <zz>\n" : f == "b" ? "#include \"a\"\n#include \"c\"\n" : ""), (it, f) => it.Path == "zz" ? null : it.Path)), "a,b,c");
+        Check("#include だけを集める", string.Join(",", MissingTypes.IncludesIn("#pragma once\n#include <a>\n  # include \"b/c.h\"\n// #include <no>\nx #include <no>\n").Select(i => i.Token)), "<a>,\"b/c.h\"");
+        Check("強制インクルード", string.Join(",", MissingTypes.ForcedHeaders("<ForcedIncludeFiles>\"pch.h\";%(ForcedIncludeFiles)</ForcedIncludeFiles><PrecompiledHeader>Use</PrecompiledHeader><PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>")), "pch.h");
+        Check("強制インクルードなし", string.Join(",", MissingTypes.ForcedHeaders("<PrecompiledHeader>NotUsing</PrecompiledHeader><ForcedIncludeFiles>%(ForcedIncludeFiles)</ForcedIncludeFiles>")), "");
+
         Check("ポインターだけなら前方宣言にする",
             Make("#pragma once\n#include <vector>\n#include \"scene.h\"\n\nclass Game {\n public:\n  void Set(game::Scene* s);\n  game::Camera& cam();\n};\n", "scene.h", Scene),
             "#pragma once\n#include <vector>\n\nnamespace game {\nclass Scene;\nstruct Camera;\n}\n\nclass Game {\n public:\n  void Set(game::Scene* s);\n  game::Camera& cam();\n};\n|\"scene.h\"|Scene,Camera");
