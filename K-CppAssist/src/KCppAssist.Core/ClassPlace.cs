@@ -129,11 +129,7 @@ namespace KCppAssist
 
         public static string ClassIndent(string text, Scopes.Scope cls)
         {
-            int ls = MemberScan.LineStart(text, cls.Open);
-            string ci = LeadingSpace(text, cls.Open);
-            if (text.Substring(ls, cls.Open - ls).Trim().Length == 0 && ls > 1)
-                ci = LeadingSpace(text, ls - 2);   // 「{」だけの行(Allman): クラス名の行の字下げ
-            return ci;
+            return LeadingSpace(text, cls.Start);      // 「{」や基底クラスが次の行にあっても、「class」の行に合わせる
         }
 
         public static int NextLineStart(string text, int pos)

@@ -42,7 +42,7 @@ static class GenTests
         string why;
         var p = OverrideGen.Make(text, caret, new List<string> { other }, "\n", out why);
         if (p == null) return "!" + why;
-        return text.Insert(p.Position, p.Text);
+        return text.Remove(p.Position, p.Length).Insert(p.Position, p.Text);
     }
 
     static string Us(string text, string marker)
@@ -319,6 +319,23 @@ static class GenTests
         string d4 = "class Leaf : public Mid {\n  int x;\n};\n";
         string r4o = Ov(d4, "int x", baseH + mid);
         Check("override: through two levels", r4o.Contains("void Draw(Renderer& r, int layer) const override;") ? "ok" : r4o, "ok");
+
+        // 電球はクラスの行に出るので、「{」より前のカーソルでも動く
+        string rg = "#pragma once\n\nnamespace Prest {\n\tclass RenderGraph;\n\n\tclass IRGPass {\n\tpublic:\n\t\tvirtual ~IRGPass() = default;\n\t\tvirtual void OnCompile(RenderGraph& rg) = 0;\n\t\tvirtual void OnExecute(RenderGraph& rg, RGRenderContext& context) = 0;\n\n\t\tbool is_enabled = true;\n\t};\n\n}\n";
+        string dp = "#pragma once\n\nnamespace Prest {\n\n\tclass DepthPrepass : IRGPass {\n\tpublic:\n\t\t\n\t};\n\n}\n";
+        string both = "\t\tvoid OnCompile(RenderGraph& rg) override;\n\t\tvoid OnExecute(RenderGraph& rg, RGRenderContext& context) override;\n";
+        string want = Ov(dp, "\n\t};", rg);
+        Check("override: body", want, dp.Replace("\t\t\n", both));
+        Check("override: empty class without public", Ov("class A : public IRGPass {\n};\n", "class A", rg), "class A : public IRGPass {\npublic:\n" + both.Replace("\t\t", "\t") + "};\n");
+        foreach (string at in new[] { "\tclass Dep", "class Dep", "DepthPrepass", "IRGPass", "{\n\tpublic" }) Check("override: class line at " + at.Trim(), Ov(dp, at, rg), want);
+        Check("override: full-width space", Ov(dp.Replace("s : I", "s\u3000: I"), "IRGPass", rg), want.Replace("s : I", "s\u3000: I"));
+        string split = dp.Replace(" : IRGPass {", "\n\t\t: public IRGPass\n\t{");
+        Check("override: head on three lines", Ov(split, "class Dep", rg).Contains(both) && Ov(split, "IRGPass", rg).Contains(both) ? "ok" : Ov(split, "class Dep", rg), "ok");
+        string nest = "class Outer : public Zzz {\n\tclass In : public IRGPass {\n\tpublic:\n\t\tint n;\n\t};\n\tint q;\n};\n";
+        Check("override: nested class line", Ov(nest, "In :", rg).Contains(both) ? "ok" : Ov(nest, "In :", rg), "ok");
+        Check("override: outer member line", Ov(nest, "int q", rg), "!基底クラスの定義が見つかりません (Zzz)");
+        Check("override: outside", Ov(dp, "#pragma", rg), "!カーソルが、class / struct の中にありません");
+        Check("ctor: class line", Ctor("class A {\n public:\n\n private:\n  int x_;\n};\n", "class A"), Ctor("class A {\n public:\n\n private:\n  int x_;\n};\n", "int x_"));
 
         Check("override: no base", Ov("class A {\n  int x;\n};\n", "int x", baseH), "!基底クラスがありません。class A : public Base の形にしてください");
         Check("override: base not found", Ov("class A : public Zzz {\n  int x;\n};\n", "int x", baseH), "!基底クラスの定義が見つかりません (Zzz)");

@@ -15,7 +15,7 @@ K-CppUltimateAssist はこの往復をキー 1 つにする Visual Studio 用の
 !!! note "名前を変えました"
     0.27.0 で、K-CppAssist から K-CppUltimateAssist に名前を変えました。メニュー・ステータスバー・ダイアログでは、短く「K-Cpp:」と出ます。上書きでインストールすれば、設定はそのまま引き継ぎます（ログは今までどおり `%LOCALAPPDATA%\K-CppAssist\vsix.log` です）。
 
-<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.50.0.vsix" download>K-CppUltimateAssist 0.50.0 をダウンロード（.vsix、約 883 KB）</a></p>
+<p><a class="md-button md-button--primary" href="K-CppUltimateAssist-0.50.1.vsix" download>K-CppUltimateAssist 0.50.1 をダウンロード（.vsix、約 883 KB）</a></p>
 
 Visual Studio 2026（Community・Professional・Enterprise）で動きます。2022 にも入れられます。Windows の x64 が対象です。ダウンロードした `.vsix` をダブルクリックして、画面の指示に従ってインストールし、Visual Studio を再起動します。新しいバージョンに更新するときも同じ手順で上書きできます。アンインストールは Visual Studio の「拡張機能の管理」から行います。
 
@@ -1064,6 +1064,7 @@ vcpkg が見つからないと、窓に入れ方の案内が出ます。
 
 | バージョン | 内容 |
 | --- | --- |
+| 0.50.1 | クラス名や基底クラス名の上（`class X : Base {` の行）で「基底クラスの仮想関数を override する」（Alt+O）と「メンバーからコンストラクターを作る」を選ぶと、必ず「class / struct の中にありません」で失敗していたのを直した。空のクラスに足したときに、余分な空行が残らないようにした |
 | 0.50.0 | `for (` のあとに入れ物の名前まで打つと、範囲 for の下書きを次の行に出し、`Tab` で `const auto& 要素 : 入れ物) { }` まで書く。引数や変数のメンバーの名前だけでも `in_model.images` の形にする。下書きが消えていても、行の右端で `Tab` を押せば何度でも書く（[説明](#range-for)） |
 | 0.49.1 | コンパイル呼び出し履歴で、1 つのエラーが `with` `[` `_Ty=…` `]` の行ごとに別々のエラーとして並ぶのを直した。文の中の `_Ty` は実際の型に置き換えて出す。自分のヘッダーのテンプレートの中で起きたエラーも、どの呼び出しから来たかを最後までつなぐ |
 | 0.49.0 | クラス名の上の `Alt+Enter` に、足りない型をまとめて足す 2 項目「足りない #include をすべて追加」「前方宣言をすべて追加」を足した（[説明](#missing-all)）。`friend class X;` があると、`X` が前方宣言済みとみなされて前方宣言が足されないのを直した |

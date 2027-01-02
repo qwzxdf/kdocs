@@ -24,6 +24,7 @@ namespace KCppAssist
             public bool IsClass;
             public string Name;          // 無名 namespace は null、「a::b」の namespace は 2 つに分けずそのまま
             public int Open, Close;
+            public int Start;            // 「class」「struct」「namespace」の位置
             public bool IsStruct;
             public Scope Parent;
 
@@ -63,7 +64,7 @@ namespace KCppAssist
                 int open = x.Index + x.Length - 1;
                 int close = Close(m, open);
                 if (close < 0) continue;
-                list.Add(new Scope { IsClass = false, Name = x.Groups[1].Success ? Regex.Replace(x.Groups[1].Value, @"\s+", "") : null, Open = open, Close = close });
+                list.Add(new Scope { IsClass = false, Name = x.Groups[1].Success ? Regex.Replace(x.Groups[1].Value, @"\s+", "") : null, Start = x.Index, Open = open, Close = close });
             }
             foreach (Match x in Cls.Matches(m))
             {
@@ -72,7 +73,7 @@ namespace KCppAssist
                 int open = x.Index + x.Length - 1;
                 int close = Close(m, open);
                 if (close < 0) continue;
-                list.Add(new Scope { IsClass = true, Name = x.Groups[2].Value, Open = open, Close = close, IsStruct = x.Groups[1].Value == "struct" });
+                list.Add(new Scope { IsClass = true, Name = x.Groups[2].Value, Start = x.Index, Open = open, Close = close, IsStruct = x.Groups[1].Value == "struct" });
             }
             list.Sort((a, b) => a.Open.CompareTo(b.Open));
             foreach (var s in list)

@@ -43,22 +43,23 @@ namespace KCppAssist
         public static ClassInfo At(string text, int caret)
         {
             var scopes = Scopes.Parse(text);
-            var cls = scopes.Where(s => s.IsClass && s.Open < caret && caret <= s.Close).OrderByDescending(s => s.Open).FirstOrDefault();
-            if (cls == null)
-            {
-                // 「struct Vertex {」の行や、「{」の前の行にカーソルがあるとき
-                int ls = LineStart(text, caret);
-                int le = text.IndexOf('\n', caret);
-                if (le < 0) le = text.Length;
-                cls = scopes.Where(s => s.IsClass && s.Open >= ls && LineStart(text, s.Open) <= le + 1 && HeadOn(text, ls, le, s.Name)).OrderBy(s => s.Open).FirstOrDefault();
-            }
+            var cls = ScopeAt(text, caret, scopes);
             return cls == null ? null : Of(text, cls, scopes);
         }
 
-        private static bool HeadOn(string text, int ls, int le, string name)
+        /// <summary>
+        /// caret の位置のクラス。本体の中のほか、「class X : public Base {」の行(「{」より前)でも、そのクラスを返す。
+        /// 電球はクラスの行に項目を出すので、クラスを探す処理は「{ より後ろか」を自分で調べず、これを使う。
+        /// </summary>
+        public static Scopes.Scope ScopeAt(string text, int caret, List<Scopes.Scope> scopes = null)
         {
-            string line = text.Substring(ls, le - ls);
-            return Regex.IsMatch(line, @"\b(?:class|struct)\b[^;]*\b" + Regex.Escape(name) + @"\b");
+            var classes = (scopes ?? Scopes.Parse(text)).Where(s => s.IsClass).ToList();
+            int ls = LineStart(text, caret), le = text.IndexOf('\n', caret);
+            if (le < 0) le = text.Length;
+            // 入れ子のクラスの行では、外側のクラスの中でもあるので、行のクラスを先に見る
+            return classes.Where(s => s.Start <= caret && caret <= s.Open).OrderByDescending(s => s.Open).FirstOrDefault()
+                ?? classes.Where(s => s.Start <= le && s.Open >= ls).OrderBy(s => s.Open).FirstOrDefault()
+                ?? classes.Where(s => s.Open < caret && caret <= s.Close).OrderByDescending(s => s.Open).FirstOrDefault();
         }
 
         public static ClassInfo Of(string text, Scopes.Scope cls, List<Scopes.Scope> scopes = null)

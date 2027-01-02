@@ -14,7 +14,7 @@ namespace KCppAssist
     {
         public sealed class Plan
         {
-            public int Position;
+            public int Position, Length;    // Length は、消す文字の数(空のクラスに残っている空行)
             public string Text;
             public string ClassName;
             public List<string> Added = new List<string>();
@@ -39,7 +39,7 @@ namespace KCppAssist
 
         private static Scopes.Scope Innermost(string text, int caret)
         {
-            return Scopes.Parse(text).Where(s => s.IsClass && s.Open < caret && caret <= s.Close).OrderByDescending(s => s.Open).FirstOrDefault();
+            return MemberScan.ScopeAt(text, caret);
         }
 
         private static List<string> BaseNames(string m, Scopes.Scope cls)
@@ -240,6 +240,13 @@ namespace KCppAssist
             var ranked = DefinitionGen.TryPlanRanked(text, cls.Open, cls.IsStruct, new[] { new DefinitionGen.Item { Rank = 4, Text = sb.ToString(), Raw = true } }, eol);
             if (ranked != null && ranked.Count == 1) { plan.Position = ranked[0].Position; plan.Text = ranked[0].Text; }
             else ClassPlace.Insert(text, m, cls, sb.ToString(), eol, out plan.Position, out plan.Text);
+            // 後ろに何もない空のクラスなら、空行と、中身のない private: を残さない
+            int end = MemberScan.LineStart(text, cls.Close);
+            if (plan.Position <= end && text.Substring(plan.Position, cls.Close - plan.Position).Trim().Length == 0)
+            {
+                plan.Length = end - plan.Position;
+                plan.Text = Regex.Replace(plan.Text, @"\s*(?:\bprivate:\s*)?$", "") + eol;
+            }
             return plan;
         }
     }

@@ -63,7 +63,7 @@ namespace KCppAssist
             string eol = CppText.Eol(text);
             int caret = view.Caret.Position.BufferPosition.Position;
             string why;
-            int pos;
+            int pos, cut = 0;
             string ins, done;
 
             if (kind == 0)
@@ -117,7 +117,7 @@ namespace KCppAssist
                         {
                             if (!seen.Add(f)) continue;
                             string t;
-                            try { t = File.ReadAllText(f); } catch (Exception) { continue; }
+                            try { t = CallCheckHub.OpenText(f) ?? File.ReadAllText(f); } catch (Exception) { continue; }
                             result.Add(t);
                             queue.Add(Tuple.Create(f, t, 1));
                         }
@@ -131,7 +131,7 @@ namespace KCppAssist
                             string file = ProvidedCache.Resolve(inc, cur.Item1, root);
                             if (file == null || !seen.Add(file)) continue;
                             string t;
-                            try { t = File.ReadAllText(file); } catch (Exception) { continue; }
+                            try { t = CallCheckHub.OpenText(file) ?? File.ReadAllText(file); } catch (Exception) { continue; }
                             result.Add(t);
                             queue.Add(Tuple.Create(file, t, cur.Item3 + 1));
                         }
@@ -142,6 +142,7 @@ namespace KCppAssist
                 var plan = OverrideGen.Make(text, caret, texts, eol, out why);
                 if (plan == null) { await ReportAsync(why, true); return; }
                 pos = plan.Position;
+                cut = plan.Length;
                 ins = plan.Text;
                 done = L.F("{0} に override を {1} 件足しました ({2}){3}", plan.ClassName, plan.Added.Count, string.Join(", ", plan.Added), (plan.PureOnly ? L.T("。純粋仮想関数だけです。残りの仮想関数は、もう一度押すと足します") : ""));
             }
@@ -154,7 +155,7 @@ namespace KCppAssist
                 done = L.F("{0} のコンストラクターを作りました (メンバー {1} 個)", plan.ClassName, plan.Count);
             }
 
-            SyncService.ApplyEdits(view.TextBuffer, new List<Tuple<int, int, string>> { Tuple.Create(pos, 0, ins) }, undo,
+            SyncService.ApplyEdits(view.TextBuffer, new List<Tuple<int, int, string>> { Tuple.Create(pos, cut, ins) }, undo,
                 kind == 0 ? L.T("K-Cpp: switch の case を足す") : kind == 2 ? L.T("K-Cpp: override を足す") : L.T("K-Cpp: コンストラクターを作る"));
             await ReportAsync(done, false);
         }

@@ -41,7 +41,7 @@ namespace KCppAssist
             why = null;
             string m = CppText.Mask(text);
             var scopes = Scopes.Parse(text);
-            var cls = scopes.Where(s => s.IsClass && s.Open < caret && caret <= s.Close).OrderByDescending(s => s.Open).FirstOrDefault();
+            var cls = MemberScan.ScopeAt(text, caret, scopes);
             if (cls == null) { why = L.T("カーソルが、class / struct の中にありません"); return null; }
             if (MemberScan.LineStart(text, cls.Open) == MemberScan.LineStart(text, cls.Close)) { why = L.T("クラスが 1 行に書かれています。複数行に広げてください"); return null; }
 
