@@ -123,6 +123,8 @@ Visual Studio の「Visual Studio extension development」ワークロードと 
 
 `tests/lsp_smoke.py` は、ビルドした言語サーバーを起動して、ホバー・補完・シグネチャ ヘルプ・アウトライン・診断を一通り呼びます（先に `build.ps1` を実行してください）。
 
+`tests/lsp_complete.py` は、補完の候補だけを調べるテストです。キャレットの位置ごとに、出るべき候補と、候補を出さない場所を確かめます。
+
 実験用インスタンスで試すには、次のとおり展開します。
 
 ```powershell

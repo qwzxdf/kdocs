@@ -125,6 +125,8 @@ namespace KHlsl.Server
             string before = m.Substring(ls, off - ls);
             var syms = Collect(c.Uri, c.Text);
             var items = new List<JObject>();
+            // 候補を出しても邪魔になるだけの場所
+            if (NothingToSuggest(before, syms)) return Items(items);
 
             // #directive
             var dm = Regex.Match(before, @"^\s*#\s*(\w*)$");
@@ -134,14 +136,29 @@ namespace KHlsl.Server
                     items.Add(Item(d.n, KKeyword, d.syntax, DocText(d.syntax, d.d, null)));
                 return Items(items);
             }
-            // メンバー補完(. の後)
+            // メンバー補完(. の後)。「.」で改行して、次の行にメソッドの名前を書くこともある
+            int back = BackSpace(m, ls - 1);
+            if (back > 0 && m[back] == '.' && !char.IsDigit(m[back - 1]) && Regex.IsMatch(before, @"^\s*\w*$"))
+            {
+                ls = back;
+                before = m.Substring(ls, off - ls);
+            }
             var mm = Regex.Match(before, @"(?<expr>[\w\]\[\.\s]*?)\.\s*(?<w>\w*)$");
             if (mm.Success && !Regex.IsMatch(before, @"\d\.\w*$") || mm.Success && Regex.IsMatch(before, @"[A-Za-z_]\w*\s*\.\s*\w*$"))
             {
                 int dot = ls + before.LastIndexOf('.');
                 string type = ExprType(m, dot, off, syms);
                 var list = MemberItems(type, syms);
-                return Items(list);
+                var sh = ShapeOf(Normalize(type, syms));
+                if (sh == null) return Items(list);
+                // スウィズルは組み合わせが多いので、よく使う形だけを並べて、打った形(xz など)はその場で足す。
+                // 足さないと、xz に対して xyz が選ばれて、Enter で書き換わる
+                string w = mm.Groups["w"].Value;
+                string shape = sh.C > 0 ? "^(?:(?:_[1-4]{2}){1,4}|(?:_m[0-3]{2}){1,4})$" : "^(?:[" + "xyzw".Substring(0, Math.Max(1, sh.R)) + "]{1,4}|[" + "rgba".Substring(0, Math.Max(1, sh.R)) + "]{1,4})$";
+                if (Regex.IsMatch(w, shape) && !list.Any(x => (string)x["label"] == w)) list.Insert(0, Item(w, KField, null, null));
+                var res = (JObject)Items(list);
+                res["isIncomplete"] = true;   // 1 文字打つごとに、問い合わせ直してもらう
+                return res;
             }
 
             // 名前空間 (dx:: など)
@@ -168,7 +185,7 @@ namespace KHlsl.Server
             }
 
             // セマンティクス( : の後 )
-            if (Regex.IsMatch(before, @"(?<![:?])\:\s*[A-Za-z_]*\d*$") && !Regex.IsMatch(before, @"\?[^:]*:\s*\w*$") && !Regex.IsMatch(before, @"\b(case|default)\b"))
+            if (IsSemanticPlace(m, off))
             {
                 foreach (var s in _db.semantics)
                     items.Add(Item(s.n, KEnumMember, null, DocText(null, s.d, null)));
@@ -204,10 +221,43 @@ namespace KHlsl.Server
             foreach (var s in syms)
             {
                 if (s.Local && !(s.ScopeStart <= off && off <= s.ScopeEnd && s.File == PathOf(c.Uri))) continue;
+                // まだ宣言していない、キャレットより後ろのローカル変数
+                if (s.Local && !s.IsParam && s.Offset >= off - Regex.Match(before, @"\w*$").Length) continue;
                 if (s.Kind == SymKind.Variable && s.Container != null && s.Local == false && !IsGlobalMember(s, syms)) continue;
                 items.Add(SymItem(s));
             }
             return Items(Dedup(items));
+        }
+
+        /// <summary>数値、変数や型の名前、全角の文字を打っている所か。ここで候補を出すと、Enter などで打った文字が別の語に変わる。</summary>
+        private bool NothingToSuggest(string before, List<Sym> syms)
+        {
+            // 1  1.0f  0x1F  .5
+            if (Regex.IsMatch(before, @"(?<![\w\])])(?:\d[\w.]*|\.\d\w*)$")) return true;
+            // IME で変換している途中の文字(識別子に使えるのは ASCII だけ)
+            string word = Regex.Match(before, @"\w*$").Value;
+            if (word.Any(ch => ch > 127) || before.Length > 0 && before[before.Length - 1] > 127) return true;
+            // struct Name
+            if (Regex.IsMatch(before, @"\b(?:struct|class|interface|cbuffer|tbuffer|namespace|enum)\s+\w*$") || Regex.IsMatch(before, @"^\s*#\s*define\s+\w*$")) return true;
+            // float alpha  Texture2D<float4> tex  float a, b
+            var d = Regex.Match(before, @"(?<![\w.])(?<t>[A-Za-z_]\w*)(?:\s*<[^;(){}]*>)?\s+(?:\w+\s*,\s*)*\w*$");
+            if (!d.Success || !IsTypeName(d.Groups["t"].Value, syms)) return false;
+            // 引数リストの「float a, 」の次は、型の名前が来る
+            string head = before.Substring(0, d.Index);
+            return d.Value.IndexOf(',') < 0 || head.Count(ch => ch == '(') <= head.Count(ch => ch == ')') && Regex.IsMatch(head, @"^\s*(?:(?:const|static|precise|uniform|groupshared|extern)\s+)*$") && d.Value.IndexOf('<') < 0;
+        }
+
+        /// <summary>キャレットが、セマンティクスを書く「:」の後か。三項演算子・case・継承の「:」とは、文の先頭まで戻って見分ける。</summary>
+        private static bool IsSemanticPlace(string m, int off)
+        {
+            int i = off;
+            while (i > 0 && IsIdent(m[i - 1])) i--;
+            i = BackSpace(m, i - 1);
+            if (i < 0 || m[i] != ':' || i > 0 && m[i - 1] == ':') return false;
+            int s = i;
+            while (s > 0 && m[s - 1] != ';' && m[s - 1] != '{' && m[s - 1] != '}') s--;
+            string stmt = m.Substring(s, i - s);
+            return stmt.IndexOf('?') < 0 && !Regex.IsMatch(stmt, @"\b(?:case|default)\b") && !Regex.IsMatch(stmt, @"\b(?:struct|class|interface|enum)\s+\w+\s*$");
         }
 
         private static bool IsGlobalMember(Sym s, List<Sym> all)
@@ -267,6 +317,7 @@ namespace KHlsl.Server
             var items = new List<JObject>();
             if (type != null)
             {
+                type = Normalize(type, syms);
                 string bare = BaseType(type);
                 var ms = _db.MethodsOf(bare);
                 foreach (var f in ms)
@@ -302,7 +353,13 @@ namespace KHlsl.Server
                     for (int i = 1; i <= r; i++) for (int j = 1; j <= cc; j++) items.Add(Item("_m" + (i - 1) + (j - 1), KField, null, "行 " + (i - 1) + "、列 " + (j - 1) + "(0 始まり)"));
                     for (int i = 1; i <= r; i++) for (int j = 1; j <= cc; j++) items.Add(Item("_" + i + j, KField, null, "行 " + i + "、列 " + j + "(1 始まり)"));
                 }
-                if (items.Count > 0) return Dedup(items);
+                string[] builtin;
+                if (BuiltinMembers.TryGetValue(bare, out builtin))
+                    foreach (var x in builtin) items.Add(Item(x.Split(' ')[1], KField, x, null));
+                var one = ShapeOf(bare);
+                if (one != null && one.R == 0) { items.Add(Item("x", KField, null, null)); items.Add(Item("r", KField, null, null)); }
+                // 型が分かっているなら、メンバーがなくても(SamplerState など)、関係のない候補は出さない
+                if (items.Count > 0 || IsTypeName(bare, syms)) return Dedup(items);
             }
             // 型が分からないときは、全部出す
             foreach (var f in _db.AllMethods())
@@ -342,16 +399,9 @@ namespace KHlsl.Server
 
         private static bool IsInCommentOrString(string text, int offset)
         {
-            string masked = Analyzer.Mask(text.Substring(0, Math.Min(offset, text.Length)));
-            // 末尾付近で、元は文字だったのに空白になっている = コメントか文字列の中
-            int i = masked.Length - 1;
-            if (i < 0) return false;
-            if (masked[i] == ' ' && text[i] != ' ' && text[i] != '\t') return true;
-            // 行コメントの途中(// の直後)
-            int ls = text.LastIndexOf('\n', Math.Max(0, i)) + 1;
-            for (int k = ls; k < i; k++)
-                if (masked[k] == ' ' && text[k] == '/') return true;
-            return false;
+            // 仮の 1 文字を足して、それが消されるなら、コメントか文字列の中
+            string masked = Analyzer.Mask(text.Substring(0, Math.Min(offset, text.Length)) + "x");
+            return masked[masked.Length - 1] == ' ';
         }
 
         // ---- 式の型 ----
@@ -383,108 +433,21 @@ namespace KHlsl.Server
             for (int i = 0; i < 6 && type != null; i++)
             {
                 string b = BaseType(type);
-                var a = syms.FirstOrDefault(s => s.Kind == SymKind.TypeAlias && s.Name == b);
-                if (a == null) break;
-                type = a.Type;
-            }
-            return type;
-        }
-
-        private static string VarType(string name, int offset, string file, List<Sym> syms)
-        {
-            Sym best = null;
-            foreach (var s in syms)
-            {
-                if (s.Kind != SymKind.Variable || s.Name != name || s.Container != null && !s.IsParam && s.Local == false && !syms.Any(x => x.Kind == SymKind.CBuffer && x.Name == s.Container)) continue;
-                if (s.Local && !(s.ScopeStart <= offset && offset <= s.ScopeEnd && s.File == file)) continue;
-                if (best == null || (s.Local && !best.Local) || (s.Local == best.Local && s.File == file && s.Offset <= offset && s.Offset >= best.Offset)) best = s;
-            }
-            return best == null ? null : ResolveAlias(best.Type, syms);
-        }
-
-        /// <summary>m[..dot) の末尾の式(a.b[3].c)の型を求める。分からなければ null。</summary>
-        private string ExprType(string m, int dot, int caret, List<Sym> syms)
-        {
-            int i = dot - 1;
-            while (i >= 0 && m[i] == ' ') i--;
-            int end = i + 1;
-            while (i >= 0)
-            {
-                if (IsIdent(m[i]) || m[i] == '.') { i--; continue; }
-                if (m[i] == ']')
-                {
-                    int d = 0;
-                    while (i >= 0) { if (m[i] == ']') d++; else if (m[i] == '[') { d--; if (d == 0) break; } i--; }
-                    i--;
-                    continue;
-                }
-                break;
-            }
-            string expr = m.Substring(i + 1, end - (i + 1));
-            // 区切って先頭から辿る
-            var parts = new List<string>();
-            var sb = new StringBuilder();
-            int depth = 0;
-            foreach (char ch in expr)
-            {
-                if (ch == '[') depth++;
-                if (ch == ']') depth--;
-                if (ch == '.' && depth == 0) { parts.Add(sb.ToString()); sb.Clear(); }
-                else sb.Append(ch);
-            }
-            parts.Add(sb.ToString());
-            string type = null;
-            for (int k = 0; k < parts.Count; k++)
-            {
-                var pm = Regex.Match(parts[k].Trim(), @"^(?<n>[A-Za-z_]\w*)(?<idx>(?:\s*\[.*\])*)$", RegexOptions.Singleline);
-                if (!pm.Success) return null;
-                string name = pm.Groups["n"].Value;
-                bool indexed = pm.Groups["idx"].Value.Length > 0;
-                if (k == 0)
-                {
-                    if (name == "ResourceDescriptorHeap" || name == "SamplerDescriptorHeap") return null;
-                    string t = VarType(name, caret, null, syms) ?? VarTypeAnyFile(name, caret, syms);
-                    if (t == null) return null;
-                    type = t;
-                }
-                else
-                {
-                    string tn = BaseType(type);
-                    var mem = syms.FirstOrDefault(s => s.Kind == SymKind.Variable && s.Container == tn && s.Name == name);
-                    if (mem == null) return null;
-                    type = ResolveAlias(mem.Type, syms);
-                }
-                if (indexed)
-                {
-                    string bt = BaseType(type);
-                    string inner = InnerType(type);
-                    if (inner != null && (bt.Contains("Buffer") || bt.StartsWith("Texture") || bt.StartsWith("RWTexture") || bt.StartsWith("RasterizerOrdered") || bt == "ConstantBuffer" || bt == "TextureBuffer"))
-                        type = ResolveAlias(inner, syms);
-                    else if (bt.Contains("Buffer") || bt.Contains("Texture")) type = null;
-                    if (type == null) return null;
-                }
-                // ConstantBuffer<T> は添字なしで T のメンバーに触る
-                if (BaseType(type) == "ConstantBuffer" || BaseType(type) == "TextureBuffer")
-                {
-                    string inner = InnerType(type);
-                    if (inner != null && k < parts.Count - 1) type = ResolveAlias(inner, syms);
-                    else if (inner != null) type = ResolveAlias(inner, syms);
-                }
+                var a = syms.FirstOrDefault(s => (s.Kind == SymKind.TypeAlias || s.Kind == SymKind.Macro && s.Params == null) && s.Name == b);
+                // #define packed_t float4 のような、型の別名のマクロも辿る
+                // #if で中身が分かれていて、どれが有効か決まらないときは、辿らない
+                if (a != null && a.Kind == SymKind.Macro && syms.Any(s => s.Kind == SymKind.Macro && s.Name == b && s.Value != a.Value)) break;
+                string to = a == null ? null : a.Kind == SymKind.Macro ? a.Value : a.Type;
+                if (string.IsNullOrWhiteSpace(to)) break;
+                type = to;
             }
             return type;
         }
 
         private static string VarTypeAnyFile(string name, int offset, List<Sym> syms)
         {
-            // 位置に依存せず、最も近い宣言を使う
-            Sym best = null;
-            foreach (var s in syms)
-            {
-                if (s.Kind != SymKind.Variable || s.Name != name) continue;
-                if (s.Local && !(s.ScopeStart <= offset && offset <= s.ScopeEnd)) continue;
-                if (best == null || (s.Local && !best.Local)) best = s;
-            }
-            return best == null ? null : ResolveAlias(best.Type, syms);
+            var v = FindVar(name, offset, syms);
+            return v == null ? null : ResolveAlias(v.Type, syms);
         }
 
         // ---- ホバー ----

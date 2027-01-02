@@ -23,6 +23,7 @@ namespace KHlsl.Server
         public int Offset;
         public bool IsParam;
         public bool Local;        // 関数の本体の中で宣言された
+        public int Dims;          // 配列の次元([ ] の数)
         public int ScopeStart = -1;
         public int ScopeEnd = -1;
 
@@ -188,7 +189,7 @@ namespace KHlsl.Server
             {
                 Block best = null;
                 foreach (var b in blocks)
-                    if (!b.IsType && b.Start < pos && pos < b.End && (best == null || b.Start < best.Start)) best = b;
+                    if (!b.IsType && b.Start < pos && pos < b.End && (best == null || b.Start > best.Start)) best = b;
                 return best;
             };
 
@@ -268,7 +269,7 @@ namespace KHlsl.Server
                 {
                     var pm = Regex.Match(p.Item1, @"(?<type>[A-Za-z_][\w:]*(?:\s*<[^<>]*(?:<[^<>]*>[^<>]*)*>)?)\s+(?<name>[A-Za-z_]\w*)\s*(?:\[[^\]]*\]\s*)*(?::\s*\w+\s*)?(?:=.*)?$", RegexOptions.Singleline);
                     if (!pm.Success) continue;
-                    var ps = new Sym { Kind = SymKind.Variable, Name = pm.Groups["name"].Value, Type = Regex.Replace(pm.Groups["type"].Value, @"\s+", ""), File = path, IsParam = true, Local = true };
+                    var ps = new Sym { Kind = SymKind.Variable, Name = pm.Groups["name"].Value, Type = Regex.Replace(pm.Groups["type"].Value, @"\s+", ""), File = path, IsParam = true, Local = true, Dims = DimsOf(pm.Value, pm.Groups["name"].Index - pm.Index + pm.Groups["name"].Length) };
                     Place(ps, lineStarts, p.Item2 + pm.Groups["name"].Index);
                     ps.ScopeStart = open;
                     ps.ScopeEnd = m[j] == '{' ? (MatchBrace(m, j) < 0 ? m.Length : MatchBrace(m, j)) : close;
@@ -286,7 +287,7 @@ namespace KHlsl.Server
                 if (NotType.Contains(name)) continue;
                 // 関数の引数リストの中は、関数のほうで登録済み
                 if (paramSpans.Any(p => x.Index > p[0] && x.Index < p[1])) continue;
-                var s = new Sym { Kind = SymKind.Variable, Name = name, Type = Regex.Replace(type, @"\s+", ""), File = path };
+                var s = new Sym { Kind = SymKind.Variable, Name = name, Type = Regex.Replace(type, @"\s+", ""), File = path, Dims = DimsOf(x.Value, x.Groups["name"].Index - x.Index + name.Length) };
                 Place(s, lineStarts, x.Groups["name"].Index);
                 var fb = funcBlock(x.Index);
                 if (fb != null) { s.Local = true; s.ScopeStart = fb.Start; s.ScopeEnd = fb.End; }
@@ -314,7 +315,7 @@ namespace KHlsl.Server
                     {
                         var dm2 = Regex.Match(piece.Item1, @"^\s*\*?\s*(?<name>[A-Za-z_]\w*)\s*(?:\[[^\]]*\]\s*)*(?::\s*\w+(?:\([^)]*\))?\s*)?(?:=.*)?$", RegexOptions.Singleline);
                         if (!dm2.Success || NotType.Contains(dm2.Groups["name"].Value)) continue;
-                        var s2 = new Sym { Kind = SymKind.Variable, Name = dm2.Groups["name"].Value, Type = s.Type, File = path, Container = s.Container, Local = s.Local, ScopeStart = s.ScopeStart, ScopeEnd = s.ScopeEnd };
+                        var s2 = new Sym { Kind = SymKind.Variable, Name = dm2.Groups["name"].Value, Type = s.Type, File = path, Dims = DimsOf(dm2.Value, dm2.Groups["name"].Index + dm2.Groups["name"].Length), Container = s.Container, Local = s.Local, ScopeStart = s.ScopeStart, ScopeEnd = s.ScopeEnd };
                         Place(s2, lineStarts, piece.Item2 + dm2.Groups["name"].Index);
                         scan.Syms.Add(s2);
                     }
@@ -342,6 +343,20 @@ namespace KHlsl.Server
                 scan.Syms.Add(s);
             }
             return scan;
+        }
+
+        /// <summary>名前の直後に続く [ ] の数。</summary>
+        private static int DimsOf(string s, int i)
+        {
+            int n = 0;
+            while (true)
+            {
+                while (i < s.Length && char.IsWhiteSpace(s[i])) i++;
+                if (i >= s.Length || s[i] != '[') return n;
+                n++;
+                while (i < s.Length && s[i] != ']') i++;
+                i++;
+            }
         }
 
         private sealed class Block { public int Start, End; public bool IsType; public string Name; public string Kind; }
