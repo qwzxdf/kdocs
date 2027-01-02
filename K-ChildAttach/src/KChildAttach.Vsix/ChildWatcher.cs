@@ -169,6 +169,8 @@ namespace KChildAttach
             if (found.Count > 0) await AttachAllAsync(found, st);
         }
 
+        private const int StartupTimeoutMs = 5000;
+
         private async Task AttachAllAsync(List<Native.Entry> found, Settings st)
         {
             // 先に全部を止めてから、1 つずつアタッチする(アタッチを待つあいだに、子が先へ進まないように)
@@ -192,6 +194,17 @@ namespace KChildAttach
 
                 foreach (var t in targets)
                 {
+                    // ntdllの初期化中にアタッチすると、初期ブレークポイントで止まってしまう。終わるまで進めてからアタッチする
+                    if (!t.Item3)
+                    {
+                        var hold = t.Item4 != IntPtr.Zero
+                            ? StartupHold.RunToEntryPoint(t.Item1.Pid, StartupTimeoutMs)
+                            : StartupHold.WaitInitialized(t.Item1.Pid, StartupTimeoutMs);
+                        if (hold == StartupHold.Result.Held) _pkg.Log("エントリ ポイントまで進めて止めました: " + t.Item1.Name);
+                        else if (hold != StartupHold.Result.AlreadyStarted)
+                            _pkg.Log("初期化の終わりを待てませんでした(" + hold + ")。アタッチ直後にntdllで止まることがあります: " + t.Item1.Name);
+                    }
+
                     string err = await _pkg.AttachAsync(t.Item1.Pid, t.Item3);
                     _pkg.Log(err == null
                         ? "アタッチしました: " + t.Item1.Name + " (PID " + t.Item1.Pid + ")"
